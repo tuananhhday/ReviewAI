@@ -79,7 +79,10 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
     timeoutRef.current = window.setTimeout(() => {
       try {
         const reply = generateAssistantReply(trimmed);
-        setMessages((prev) => [...prev, createMessage('assistant', reply.text, reply)]);
+        setMessages((prev) => [
+          ...prev,
+          createMessage('assistant', reply.text, { ...reply, isUserReply: true }),
+        ]);
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Không thể lấy phản hồi AI.';
         setMessages((prev) => [
@@ -102,10 +105,7 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
     setTyping(false);
     setMessages((prev) => [
       ...prev,
-      createMessage('assistant', 'Đã dừng phân tích. Bạn có thể chỉnh câu hỏi và gửi lại khi sẵn sàng.', {
-        topics: ['Đã dừng'],
-        confidence: 100,
-      }),
+      createMessage('assistant', 'Đã dừng phân tích. Bạn có thể chỉnh câu hỏi và gửi lại khi sẵn sàng.'),
     ]);
   };
 
@@ -180,6 +180,7 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
               >
                 {renderMarkdownLite(msg.text)}
                 {msg.role === 'assistant' &&
+                  msg.isUserReply &&
                   (msg.topics || confidenceTone || msg.evidence) && (
                     <div className="mt-sm space-y-sm border-t border-outline-variant/50 pt-sm">
                       {msg.topics && msg.topics.length > 0 && (
@@ -238,7 +239,7 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
                     ))}
                   </div>
                 )}
-                {msg.role === 'assistant' && (
+                {msg.role === 'assistant' && (msg.isUserReply || msg.error) && (
                   <div className="mt-sm flex flex-wrap items-center gap-xs text-[11px]">
                     {msg.error ? (
                       <button

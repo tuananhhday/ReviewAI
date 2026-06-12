@@ -8,6 +8,8 @@ export interface ChatMessage {
   evidence?: string[];
   reported?: boolean;
   error?: boolean;
+  /** True when this assistant message answers a user prompt (not welcome/system). */
+  isUserReply?: boolean;
 }
 
 export const QUICK_PROMPTS = [
@@ -172,10 +174,5 @@ export const WELCOME_MESSAGE = createMessage(
   'assistant',
   `Xin chào! Tôi là **Trợ lý ReviewAI** — hỏi tôi bất cứ điều gì về review, sentiment, cảnh báo hay hành động cần làm. Không cần mở từng trang.
 
-Thử một câu hỏi nhanh bên dưới, hoặc gõ câu hỏi của bạn.`,
-  {
-    topics: ['Hướng dẫn sử dụng'],
-    confidence: 95,
-    evidence: ['Tôi đang dùng mock data nội bộ của ReviewAI để minh họa phân tích.'],
-  }
+Thử một câu hỏi nhanh bên dưới, hoặc gõ câu hỏi của bạn.`
 );
