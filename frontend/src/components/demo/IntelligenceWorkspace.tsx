@@ -1,0 +1,407 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bot,
+  ClipboardList,
+  Lightbulb,
+  MessageSquareText,
+  Sparkles,
+  Target,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
+import { aspects, recurringIssues, reviews } from '@/lib/demo-data';
+import { BarChart, RadarChart, StackedBarChart } from './DemoCharts';
+import { DemoPageHeader } from './DemoPageHeader';
+
+type IssueItem = (typeof recurringIssues)[number];
+
+function cx(...classes: Array<string | false | null | undefined>) {
+  return classes.filter(Boolean).join(' ');
+}
+
+function issueConfidence(issue: IssueItem) {
+  if (issue.severity === 'Cao' && issue.reviews.length <= 2) return 63;
+  if (issue.severity === 'Cao') return 72;
+  return 84;
+}
+
+function issueQueueScore(issue: IssueItem) {
+  const severityScore = issue.severity === 'Cao' ? 35 : 18;
+  return severityScore + issue.impact * 5 + issue.frequency + (100 - issueConfidence(issue));
+}
+
+const aiEvidence = [
+  {
+    aspect: 'Phòng',
+    confidence: 78,
+    reason: 'Cụm phàn nàn về tiếng ồn xuất hiện ở nhiều review rating thấp.',
+    reviews: ['RV-1003: Phòng gần đường khá ồn vào ban đêm.', 'RV-1009: Đêm mất ngủ vì tiếng xe và tiếng nhạc từ đường.'],
+  },
+  {
+    aspect: 'Bữa sáng',
+    confidence: 74,
+    reason: 'Nội dung nhắc đến ít lựa chọn và thiếu món địa phương lặp lại trong nhóm EN/ES.',
+    reviews: ['RV-1002: Breakfast options were limited.', 'RV-1008: Breakfast needs more local food and fresh fruit.'],
+  },
+  {
+    aspect: 'Nhân viên',
+    confidence: 88,
+    reason: 'Review tích cực nhắc trực tiếp đến hỗ trợ nhanh và thái độ chuyên nghiệp.',
+    reviews: ['RV-1001: Nhân viên thân thiện, hỗ trợ nhanh.', 'RV-1007: Lễ tân xử lý yêu cầu đổi phòng rất nhanh.'],
+  },
+];
+
+function Card({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <section className={cx('rounded-lg border border-slate-200 bg-white p-5 shadow-sm', className)}>{children}</section>;
+}
+
+function SectionHeader({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {
+  return (
+    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 className="text-base font-semibold text-slate-950">{title}</h2>
+        {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function Badge({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <span className={cx('inline-flex rounded-full px-2.5 py-1 text-xs font-semibold', className)}>{children}</span>;
+}
+
+function IssueBadge({ issue, status }: { issue: IssueItem; status?: string }) {
+  const confidence = issueConfidence(issue);
+  return (
+    <div className="flex flex-wrap justify-end gap-2">
+      <Badge className={issue.severity === 'Cao' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}>{issue.severity}</Badge>
+      <Badge className={confidence < 70 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}>AI {confidence}%</Badge>
+      {status && <Badge className={status === 'Đã duyệt' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}>{status}</Badge>}
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  note,
+  icon,
+  tone = 'neutral',
+}: {
+  label: string;
+  value: string;
+  note: string;
+  icon: React.ReactNode;
+  tone?: 'neutral' | 'good' | 'risk';
+}) {
+  return (
+    <Card className={cx(tone === 'risk' && 'border-rose-200 bg-rose-50/40', tone === 'good' && 'border-emerald-200 bg-emerald-50/40')}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-slate-500">{label}</p>
+          <p className="mt-2 text-3xl font-bold text-slate-950">{value}</p>
+          <p className={cx('mt-2 text-sm font-semibold', tone === 'risk' ? 'text-rose-700' : tone === 'good' ? 'text-emerald-700' : 'text-slate-600')}>
+            {note}
+          </p>
+        </div>
+        <div className={cx('rounded-lg p-2', tone === 'risk' ? 'bg-rose-100 text-rose-700' : tone === 'good' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700')}>
+          {icon}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function RelatedReviewList({ ids }: { ids: string[] }) {
+  const related = reviews.filter((review) => ids.includes(review.id));
+  return (
+    <div className="space-y-3">
+      {related.map((review) => (
+        <article key={review.id} className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-semibold text-slate-950">{review.author}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{review.platform} · {review.date} · {review.aspect}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Badge className={review.sentiment === 'negative' ? 'bg-rose-50 text-rose-700' : review.sentiment === 'neutral' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}>
+                {review.sentiment === 'negative' ? 'Tiêu cực' : review.sentiment === 'neutral' ? 'Trung tính' : 'Tích cực'}
+              </Badge>
+              <Badge className="bg-amber-50 text-amber-700">{review.rating} sao</Badge>
+            </div>
+          </div>
+          <p className="mt-3 text-sm leading-6 text-slate-700">{review.content}</p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+export function AiAnalysisHome() {
+  const weakest = [...aspects].sort((a, b) => a.score - b.score)[0];
+  const strongest = [...aspects].sort((a, b) => b.score - a.score)[0];
+  const negativeHotspots = aspects.filter((item) => item.negative >= 23);
+  const averageScore = (aspects.reduce((sum, item) => sum + item.score, 0) / aspects.length).toFixed(1);
+
+  return (
+    <div className="space-y-6">
+      <DemoPageHeader
+        eyebrow="AI intelligence"
+        title="Phân tích cảm xúc và khía cạnh dịch vụ"
+        description="Gom sentiment theo khía cạnh, phát hiện điểm yếu vận hành và chuyển insight thành hành động ưu tiên."
+        action={
+          <Link href="/recurring-issues" className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">
+            <Target className="h-4 w-4" />
+            Xem vấn đề lặp lại
+          </Link>
+        }
+      />
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <StatCard label="Điểm dịch vụ TB" value={`${averageScore}/10`} note="Dựa trên 6 khía cạnh chính" icon={<Sparkles className="h-5 w-5" />} tone="good" />
+        <StatCard label="Điểm yếu nhất" value={weakest.name} note={`${weakest.score}/10 · ${weakest.negative}% tiêu cực`} icon={<TrendingDown className="h-5 w-5" />} tone="risk" />
+        <StatCard label="Điểm mạnh nhất" value={strongest.name} note={`${strongest.score}/10 · ${strongest.positive}% tích cực`} icon={<TrendingUp className="h-5 w-5" />} tone="good" />
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(360px,0.7fr)]">
+        <div className="space-y-6">
+          <Card>
+            <SectionHeader title="Sentiment theo khía cạnh" description="Tỷ lệ tích cực, trung tính và tiêu cực trên từng chủ đề dịch vụ." />
+            <StackedBarChart data={aspects.map((item) => ({ label: item.name, positive: item.positive, neutral: item.neutral, negative: item.negative }))} />
+            <div className="mt-4 flex flex-wrap gap-3 text-xs font-semibold text-slate-500">
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Tích cực</span>
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-amber-400" />Trung tính</span>
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-rose-500" />Tiêu cực</span>
+            </div>
+          </Card>
+
+          <Card>
+            <SectionHeader title="Điểm dịch vụ theo radar" description="Tổng hợp chất lượng theo các khía cạnh cốt lõi." />
+            <RadarChart labels={aspects.map((item) => item.name)} series={[{ name: 'ReviewAI Resort', color: '#0f766e', values: aspects.map((item) => item.score) }]} />
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card className="border-rose-200 bg-rose-50/40">
+            <div className="flex items-start gap-3">
+              <div className="rounded-lg bg-rose-100 p-2 text-rose-700"><AlertTriangle className="h-5 w-5" /></div>
+              <div>
+                <h2 className="font-semibold text-slate-950">Điểm cần ưu tiên</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-700">
+                  {weakest.name} đang có điểm {weakest.score}/10, liên quan trực tiếp đến sentiment tiêu cực và nên được chuyển thành hành động ưu tiên.
+                </p>
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <SectionHeader title="Hotspot tiêu cực" description="Các khía cạnh có tỷ lệ tiêu cực cao." />
+            <div className="space-y-3">
+              {negativeHotspots.map((item) => (
+                <div key={item.name} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="font-semibold text-slate-950">{item.name}</p>
+                    <Badge className="bg-rose-50 text-rose-700">{item.negative}% tiêu cực</Badge>
+                  </div>
+                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200">
+                    <div className="h-full rounded-full bg-rose-500" style={{ width: `${item.negative}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card>
+            <SectionHeader title="Evidence cho insight AI" description="Review gốc và lý do phân loại giúp kiểm chứng kết luận AI." />
+            <div className="space-y-3">
+              {aiEvidence.map((item) => (
+                <details key={item.aspect} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <summary className="cursor-pointer list-none">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="font-semibold text-slate-950">{item.aspect}</p>
+                        <p className="mt-1 text-xs text-slate-500">{item.reason}</p>
+                      </div>
+                      <Badge className={item.confidence < 80 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}>
+                        AI chắc chắn {item.confidence}%
+                      </Badge>
+                    </div>
+                  </summary>
+                  <ul className="mt-3 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-600">
+                    {item.reviews.map((review) => (
+                      <li key={review}>{review}</li>
+                    ))}
+                  </ul>
+                </details>
+              ))}
+            </div>
+          </Card>
+
+          <Card className="border-emerald-200 bg-emerald-50/50">
+            <div className="flex items-start gap-3">
+              <div className="rounded-lg bg-emerald-100 p-2 text-emerald-700"><Bot className="h-5 w-5" /></div>
+              <div>
+                <h2 className="font-semibold text-slate-950">Gợi ý AI</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-700">
+                  Dùng {strongest.name.toLowerCase()} làm thông điệp marketing, đồng thời ưu tiên xử lý các cụm phàn nàn liên quan đến {weakest.name.toLowerCase()} trong tuần này.
+                </p>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function RecurringIssuesHome() {
+  const [selectedId, setSelectedId] = useState(recurringIssues[0].id);
+  const [issueStatus, setIssueStatus] = useState<Record<string, string>>(() =>
+    Object.fromEntries(recurringIssues.map((issue) => [issue.id, issue.severity === 'Cao' ? 'Chờ duyệt' : 'Theo dõi'])),
+  );
+  const selected = recurringIssues.find((item) => item.id === selectedId) ?? recurringIssues[0];
+  const sorted = useMemo(() => [...recurringIssues].sort((a, b) => issueQueueScore(b) - issueQueueScore(a)), []);
+  const totalFrequency = recurringIssues.reduce((sum, item) => sum + item.frequency, 0);
+
+  const approveIssue = (id: string) => {
+    setIssueStatus((current) => ({ ...current, [id]: 'Đã duyệt' }));
+  };
+
+  const approveHighRisk = () => {
+    setIssueStatus((current) => ({
+      ...current,
+      ...Object.fromEntries(sorted.slice(0, 2).map((issue) => [issue.id, 'Đã duyệt'])),
+    }));
+  };
+
+  return (
+    <div className="space-y-6">
+      <DemoPageHeader
+        eyebrow="Vấn đề lặp lại"
+        title="Issue intelligence workspace"
+        description="Gom nhóm review tương tự, đo tần suất, impact và mở hành động xử lý theo từng cụm vấn đề."
+        action={
+          <Link href="/priorities" className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">
+            <ClipboardList className="h-4 w-4" />
+            Mở action board
+          </Link>
+        }
+      />
+
+      <div className="grid gap-4 md:grid-cols-4">
+        <StatCard label="Cụm vấn đề" value={String(recurringIssues.length)} note="Đang theo dõi" icon={<MessageSquareText className="h-5 w-5" />} />
+        <StatCard label="Tổng lượt nhắc" value={String(totalFrequency)} note="Trong tập review gần nhất" icon={<TrendingUp className="h-5 w-5" />} />
+        <StatCard label="Impact cao nhất" value={`${Math.max(...recurringIssues.map((item) => item.impact))}/10`} note="Ảnh hưởng trực tiếp rating" icon={<AlertTriangle className="h-5 w-5" />} tone="risk" />
+        <StatCard label="Đang chọn" value={selected.id} note={selected.aspect} icon={<Target className="h-5 w-5" />} tone="good" />
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(420px,1.1fr)]">
+        <div className="space-y-6">
+          <Card>
+            <SectionHeader title="Tần suất vấn đề" description="Chọn một cụm để xem review liên quan và hướng xử lý." />
+            <BarChart
+              data={recurringIssues.map((item) => ({ label: item.title, value: item.frequency, color: item.severity === 'Cao' ? '#dc2626' : '#f59e0b' }))}
+              activeLabel={selected.title}
+              onSelect={(label) => setSelectedId(recurringIssues.find((item) => item.title === label)?.id ?? selectedId)}
+            />
+          </Card>
+
+          <Card>
+            <SectionHeader
+              title="Queue cụm vấn đề"
+              description="Sắp xếp theo tần suất, impact, severity và confidence để duyệt cụm cần xử lý trước."
+              action={
+                <button type="button" onClick={approveHighRisk} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                  Duyệt 2 cụm đầu
+                </button>
+              }
+            />
+            <div className="space-y-3">
+              {sorted.map((issue) => (
+                <button
+                  key={issue.id}
+                  type="button"
+                  onClick={() => setSelectedId(issue.id)}
+                  className={cx(
+                    'w-full rounded-lg border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-sm',
+                    selected.id === issue.id ? 'border-emerald-300 bg-emerald-50/60 ring-4 ring-emerald-50' : 'border-slate-200 bg-white',
+                  )}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-slate-500">{issue.id} · {issue.aspect}</p>
+                      <h3 className="mt-1 font-semibold text-slate-950">{issue.title}</h3>
+                    </div>
+                    <IssueBadge issue={issue} status={issueStatus[issue.id]} />
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                    <div className="rounded-lg bg-slate-50 p-3"><span className="block text-xs font-semibold text-slate-500">Frequency</span><b>{issue.frequency}</b></div>
+                    <div className="rounded-lg bg-slate-50 p-3"><span className="block text-xs font-semibold text-slate-500">Impact</span><b>{issue.impact}/10</b></div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card className="xl:sticky xl:top-24">
+            <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-slate-500">{selected.id} · {selected.aspect}</p>
+                <h2 className="mt-1 text-xl font-bold text-slate-950">{selected.title}</h2>
+              </div>
+              <IssueBadge issue={selected} status={issueStatus[selected.id]} />
+            </div>
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <p className="text-xs font-semibold text-slate-500">Số lần xuất hiện</p>
+                <p className="mt-1 text-2xl font-bold text-slate-950">{selected.frequency}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <p className="text-xs font-semibold text-slate-500">Impact</p>
+                <p className="mt-1 text-2xl font-bold text-slate-950">{selected.impact}/10</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <p className="text-xs font-semibold text-slate-500">Review liên quan</p>
+                <p className="mt-1 text-2xl font-bold text-slate-950">{selected.reviews.length}</p>
+              </div>
+            </div>
+            <div className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+              <div className="flex items-start gap-3">
+                <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                <p className="text-sm leading-6 text-emerald-900">
+                  AI đề xuất mở hành động ưu tiên cho cụm “{selected.title}”, giao cho bộ phận phụ trách {selected.aspect.toLowerCase()} và theo dõi impact trong 7 ngày.
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={() => approveIssue(selected.id)} className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
+                Duyệt cụm vấn đề
+              </button>
+              <Link href="/priorities" className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
+                <Target className="h-4 w-4" />
+                Tạo hành động
+              </Link>
+              <Link href="/reviews" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                <ArrowRight className="h-4 w-4" />
+                Xem review gốc
+              </Link>
+            </div>
+          </Card>
+
+          <Card>
+            <SectionHeader title="Review liên quan" description="Các review đại diện cho cụm vấn đề đang chọn." />
+            <RelatedReviewList ids={selected.reviews} />
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,36 @@
+# ReviewAI is a Node.js / Next.js project, not a Python project.
+# Do not run: pip install -r requirements.txt
+#
+# Runtime requirements:
+# - Node.js 20 LTS or newer
+# - npm, included with Node.js
+#
+# Install JavaScript dependencies:
+#   npm install
+#
+# Windows PowerShell alternative when npm.ps1 is blocked:
+#   npm.cmd install
+#
+# Run development server:
+#   npm run dev
+#   npm.cmd run dev
+# The dev script uses Next.js Webpack mode to avoid Turbopack panics seen on Windows.
+#
+# Build production:
+#   npm run build
+#   npm.cmd run build
+#
+# Start production build after npm run build:
+#   npm start
+#   npm.cmd start
+#
+# Source of truth for packages:
+# - package.json
+# - package-lock.json
+#
+# Main dependencies:
+# - next 16.2.6
+# - react 19.2.6
+# - react-dom 19.2.6
+# - tailwindcss 4.3.0
+# - typescript 6.0.2

@@ -1,0 +1,347 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { AlertTriangle, Bot, MessageSquareReply, Star, TrendingUp } from 'lucide-react';
+import {
+  platformSummary,
+  reviews,
+  sentimentLabels,
+  sentimentSummary,
+  trendData,
+  type Platform,
+  type ReviewDemo,
+  type Sentiment,
+  type TimeRange,
+} from '@/lib/demo-data';
+import { BarChart, DonutChart, LineChart, StackedBarChart } from './DemoCharts';
+import { DemoPageHeader } from './DemoPageHeader';
+import { DashboardDemo as LegacyDashboardDemo } from './DemoViews';
+
+const rangeLabels: Record<TimeRange, string> = {
+  '7d': '7 ngày',
+  '30d': '30 ngày',
+  '90d': '90 ngày',
+};
+
+const sentimentByLabel: Record<string, Sentiment> = {
+  [sentimentLabels.positive]: 'positive',
+  [sentimentLabels.neutral]: 'neutral',
+  [sentimentLabels.negative]: 'negative',
+};
+
+function cx(...classes: Array<string | false | null | undefined>) {
+  return classes.filter(Boolean).join(' ');
+}
+
+function PageFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="space-y-6">
+      <DemoPageHeader
+        eyebrow="Tổng quan"
+        title="Dashboard phân tích review"
+        description="Theo dõi rating, cảm xúc khách hàng, nguồn đánh giá và các vấn đề nổi bật trên một màn hình làm việc."
+      />
+      {children}
+    </div>
+  );
+}
+
+function RangeControl({ value, onChange }: { value: TimeRange; onChange: (value: TimeRange) => void }) {
+  return (
+    <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+      {(Object.keys(rangeLabels) as TimeRange[]).map((range) => (
+        <button
+          key={range}
+          type="button"
+          onClick={() => onChange(range)}
+          className={cx(
+            'rounded-md px-3 py-1.5 text-sm font-medium transition',
+            value === range ? 'bg-slate-950 text-white' : 'text-slate-600 hover:bg-slate-100',
+          )}
+        >
+          {rangeLabels[range]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Card({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <h2 className="text-base font-semibold text-slate-950">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const dashboardEvidence = [
+  {
+    title: 'Phòng ồn đang kéo rating xuống',
+    confidence: 78,
+    route: '/recurring-issues',
+    proof: ['RV-1003: Phòng gần đường khá ồn vào ban đêm.', 'RV-1009: Đêm mất ngủ vì tiếng xe và tiếng nhạc từ đường.'],
+  },
+  {
+    title: 'Bữa sáng cần đa dạng hơn',
+    confidence: 74,
+    route: '/ai-analysis',
+    proof: ['RV-1002: Breakfast options were limited.', 'RV-1008: Breakfast needs more local food and fresh fruit.'],
+  },
+  {
+    title: 'Nhân viên là điểm mạnh marketing',
+    confidence: 86,
+    route: '/reviews',
+    proof: ['RV-1001: Nhân viên thân thiện, hỗ trợ nhanh.', 'RV-1007: Lễ tân xử lý yêu cầu đổi phòng rất nhanh.'],
+  },
+];
+
+function StatCard({
+  label,
+  value,
+  delta,
+  icon,
+  tone = 'positive',
+  sparkline,
+}: {
+  label: string;
+  value: string;
+  delta: string;
+  icon: React.ReactNode;
+  tone?: 'positive' | 'alert';
+  sparkline: string;
+}) {
+  return (
+    <div
+      className={cx(
+        'rounded-lg border bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md',
+        tone === 'alert' ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200',
+      )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-slate-500">{label}</p>
+          <p className="mt-2 text-3xl font-bold text-slate-950">{value}</p>
+        </div>
+        <div className={cx('rounded-lg p-2', tone === 'alert' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-50 text-emerald-700')}>
+          {icon}
+        </div>
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <p className={cx('text-sm font-semibold', tone === 'alert' ? 'text-rose-700' : 'text-emerald-700')}>{delta}</p>
+        <svg viewBox="0 0 84 28" className="h-7 w-20 shrink-0" aria-hidden="true">
+          <path d={sparkline} fill="none" stroke={tone === 'alert' ? '#dc2626' : '#0f766e'} strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+function ReviewList({ items }: { items: ReviewDemo[] }) {
+  if (!items.length) {
+    return <div className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Không có review phù hợp.</div>;
+  }
+
+  return (
+    <div className="space-y-3">
+      {items.map((review) => (
+        <article
+          key={review.id}
+          className={cx(
+            'rounded-lg border bg-white p-4',
+            review.sentiment === 'negative' ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200',
+          )}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-semibold text-slate-950">{review.author}</p>
+              <p className="text-xs text-slate-500">
+                {review.date} - {review.language} - {review.aspect}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <span
+                className={cx(
+                  'rounded-full px-2.5 py-1 text-xs font-semibold',
+                  review.platform === 'Google' && 'bg-blue-50 text-blue-700',
+                  review.platform === 'Booking' && 'bg-sky-50 text-sky-800',
+                  review.platform === 'Agoda' && 'bg-rose-50 text-rose-700',
+                  review.platform === 'TripAdvisor' && 'bg-emerald-50 text-emerald-700',
+                )}
+              >
+                {review.platform}
+              </span>
+              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">{review.rating} sao</span>
+              <span
+                className={cx(
+                  'rounded-full px-2.5 py-1 text-xs font-semibold',
+                  review.sentiment === 'positive' && 'bg-emerald-50 text-emerald-700',
+                  review.sentiment === 'neutral' && 'bg-amber-50 text-amber-700',
+                  review.sentiment === 'negative' && 'bg-rose-50 text-rose-700',
+                )}
+              >
+                {sentimentLabels[review.sentiment]}
+              </span>
+            </div>
+          </div>
+          <p className="mt-3 text-sm leading-6 text-slate-700">{review.content}</p>
+          {review.issue && <p className="mt-2 text-xs font-medium text-rose-700">Vấn đề: {review.issue}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link href="/reviews/reply" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700">
+              {review.sentiment === 'positive' ? 'Cảm ơn bằng AI' : 'Phản hồi AI'}
+            </Link>
+            <button type="button" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              Báo cáo phòng ban
+            </button>
+            <button type="button" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              Đánh dấu xử lý
+            </button>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+export function DashboardHome() {
+  const [range, setRange] = useState<TimeRange>('7d');
+  const [platform, setPlatform] = useState<string | undefined>();
+  const [sentiment, setSentiment] = useState<string | undefined>();
+
+  const visibleReviews = reviews.filter((review) => {
+    const platformMatch = !platform || review.platform === platform;
+    const selectedSentiment = sentiment ? sentimentByLabel[sentiment] : undefined;
+    const sentimentMatch = !selectedSentiment || review.sentiment === selectedSentiment;
+    return platformMatch && sentimentMatch;
+  });
+  const actionableReviews = [...visibleReviews].sort((a, b) => {
+    const weight = (review: ReviewDemo) => (review.sentiment === 'negative' ? 0 : review.sentiment === 'neutral' ? 1 : 2);
+    return weight(a) - weight(b) || a.rating - b.rating;
+  });
+  const latestTrend = trendData[range];
+  const averageRating = (reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length).toFixed(1);
+  const platformSentiment = (['Google', 'Booking', 'Agoda', 'TripAdvisor'] as Platform[]).map((label) => {
+    const source = reviews.filter((review) => review.platform === label);
+    const total = source.length || 1;
+    return {
+      label,
+      positive: Math.round((source.filter((review) => review.sentiment === 'positive').length / total) * 100),
+      neutral: Math.round((source.filter((review) => review.sentiment === 'neutral').length / total) * 100),
+      negative: Math.round((source.filter((review) => review.sentiment === 'negative').length / total) * 100),
+    };
+  });
+
+  return (
+    <PageFrame>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Rating trung bình" value={averageRating} delta="+0.2 so với kỳ trước" icon={<Star className="h-5 w-5" />} sparkline="M2 21 C12 18, 16 12, 25 15 S39 24, 48 16 S63 6, 82 8" />
+        <StatCard label="Tổng review" value="1,247" delta="+89 review mới" icon={<MessageSquareReply className="h-5 w-5" />} sparkline="M2 23 C11 20, 18 20, 25 16 S39 12, 47 14 S61 9, 82 5" />
+        <StatCard label="Sentiment tích cực" value="67%" delta="+5% trong 30 ngày" icon={<TrendingUp className="h-5 w-5" />} sparkline="M2 19 C13 11, 19 14, 27 12 S42 10, 51 9 S67 6, 82 4" />
+        <StatCard label="Cần xử lý" value="14" delta="4 vấn đề ưu tiên cao" icon={<AlertTriangle className="h-5 w-5" />} tone="alert" sparkline="M2 8 C12 10, 17 18, 27 14 S42 7, 52 12 S67 22, 82 18" />
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
+        <div className="space-y-6">
+          <Card title="Rating theo thời gian" action={<RangeControl value={range} onChange={setRange} />}>
+            <LineChart
+              points={latestTrend.map((item) => ({ label: item.label, value: item.rating, secondary: Math.max(1, item.rating - 0.18) }))}
+              suffix=" sao"
+              color="#0f766e"
+              secondaryColor="#94a3b8"
+            />
+            <div className="mt-2 flex justify-between px-2 text-xs font-semibold text-slate-500">
+              <span>1 sao</span>
+              <span>3 sao</span>
+              <span>5 sao</span>
+            </div>
+          </Card>
+
+          <Card
+            title="Review cần xử lý gấp"
+            action={
+              (platform || sentiment) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlatform(undefined);
+                    setSentiment(undefined);
+                  }}
+                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  Xóa lọc
+                </button>
+              )
+            }
+          >
+            <ReviewList items={actionableReviews.slice(0, 4)} />
+          </Card>
+
+          <div className="rounded-lg border border-emerald-100 bg-emerald-50/70 p-5">
+            <div className="flex flex-col gap-4 md:flex-row md:items-center">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white">
+                <Bot className="h-7 w-7" />
+              </div>
+              <div>
+                <div className="mb-1 flex items-center gap-2">
+                  <h2 className="text-base font-semibold text-emerald-950">AI nhận xét tuần này</h2>
+                  <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">Confidence 81%</span>
+                </div>
+                <p className="text-sm leading-6 text-emerald-900/80">
+                  Mức độ hài lòng chung đã cải thiện nhờ thái độ phục vụ tại sảnh chính. Tuy nhiên nhóm review về giá trị tương xứng đang giảm do phàn nàn chi phí dịch vụ đi kèm.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <Card title="Bằng chứng phía sau insight AI">
+            <div className="space-y-3">
+              {dashboardEvidence.map((item) => (
+                <article key={item.title} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-semibold text-slate-950">{item.title}</h3>
+                      <p className="mt-1 text-xs font-semibold text-emerald-700">AI tự đánh giá {item.confidence}%</p>
+                    </div>
+                    <Link href={item.route} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                      Mở ngữ cảnh
+                    </Link>
+                  </div>
+                  <ul className="mt-3 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-600">
+                    {item.proof.map((proof) => (
+                      <li key={proof}>{proof}</li>
+                    ))}
+                  </ul>
+                </article>
+              ))}
+            </div>
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card title="Sentiment theo nền tảng">
+            <StackedBarChart data={platformSentiment} />
+            <div className="mt-4 flex flex-wrap gap-3 text-xs font-semibold text-slate-500">
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Tích cực</span>
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-amber-400" />Trung tính</span>
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-rose-500" />Tiêu cực</span>
+            </div>
+          </Card>
+
+          <Card title="Review theo nền tảng">
+            <BarChart data={platformSummary()} activeLabel={platform} onSelect={setPlatform} />
+          </Card>
+
+          <Card title="Tỷ lệ sentiment">
+            <DonutChart data={sentimentSummary()} activeLabel={sentiment} onSelect={setSentiment} />
+          </Card>
+        </div>
+      </div>
+    </PageFrame>
+  );
+}
+
+export { LegacyDashboardDemo };

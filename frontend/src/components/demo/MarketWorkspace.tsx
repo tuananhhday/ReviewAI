@@ -1,0 +1,321 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import {
+  ArrowRight,
+  BarChart3,
+  CalendarDays,
+  CheckCircle2,
+  Eye,
+  LineChart as LineChartIcon,
+  Radar,
+  Sparkles,
+  Star,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
+import { competitors, trendData, type TimeRange } from '@/lib/demo-data';
+import { BarChart, LineChart, RadarChart } from './DemoCharts';
+import { DemoPageHeader } from './DemoPageHeader';
+
+function cx(...classes: Array<string | false | null | undefined>) {
+  return classes.filter(Boolean).join(' ');
+}
+
+const rangeLabels: Record<TimeRange, string> = {
+  '7d': '7 ngày',
+  '30d': '30 ngày',
+  '90d': '90 ngày',
+};
+
+function Card({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <section className={cx('rounded-lg border border-slate-200 bg-white p-5 shadow-sm', className)}>{children}</section>;
+}
+
+function SectionHeader({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {
+  return (
+    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 className="text-base font-semibold text-slate-950">{title}</h2>
+        {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function RangeControl({ value, onChange }: { value: TimeRange; onChange: (range: TimeRange) => void }) {
+  return (
+    <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+      {(Object.keys(rangeLabels) as TimeRange[]).map((range) => (
+        <button
+          key={range}
+          type="button"
+          onClick={() => onChange(range)}
+          className={cx(
+            'rounded-md px-3 py-1.5 text-sm font-medium transition',
+            value === range ? 'bg-slate-950 text-white' : 'text-slate-600 hover:bg-slate-100',
+          )}
+        >
+          {rangeLabels[range]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  note,
+  icon,
+  tone = 'neutral',
+}: {
+  label: string;
+  value: string;
+  note: string;
+  icon: React.ReactNode;
+  tone?: 'neutral' | 'good' | 'risk';
+}) {
+  return (
+    <Card className={cx(tone === 'good' && 'border-emerald-200 bg-emerald-50/40', tone === 'risk' && 'border-rose-200 bg-rose-50/40')}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-slate-500">{label}</p>
+          <p className="mt-2 text-3xl font-bold text-slate-950">{value}</p>
+          <p className={cx('mt-2 text-sm font-semibold', tone === 'good' ? 'text-emerald-700' : tone === 'risk' ? 'text-rose-700' : 'text-slate-600')}>{note}</p>
+        </div>
+        <div className={cx('rounded-lg p-2', tone === 'good' ? 'bg-emerald-100 text-emerald-700' : tone === 'risk' ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700')}>
+          {icon}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+export function TrendsHome() {
+  const [range, setRange] = useState<TimeRange>('30d');
+  const data = trendData[range];
+  const first = data[0];
+  const last = data[data.length - 1];
+  const ratingDelta = (last.rating - first.rating).toFixed(1);
+  const reviewDelta = last.reviews - first.reviews;
+  const sentimentDelta = last.positive - first.positive;
+  const forecast = Math.min(5, last.rating + 0.2).toFixed(1);
+
+  return (
+    <div className="space-y-6">
+      <DemoPageHeader
+        eyebrow="Xu hướng"
+        title="Trend analytics workspace"
+        description="Theo dõi biến động rating, sentiment và volume review theo thời gian để nhận diện mùa vụ, rủi ro và tín hiệu cải thiện."
+        action={<RangeControl value={range} onChange={setRange} />}
+      />
+
+      <div className="grid gap-4 md:grid-cols-4">
+        <StatCard label="Rating hiện tại" value={`${last.rating.toFixed(1)}★`} note={`${Number(ratingDelta) >= 0 ? '+' : ''}${ratingDelta} so với đầu kỳ`} icon={<Star className="h-5 w-5" />} tone={Number(ratingDelta) >= 0 ? 'good' : 'risk'} />
+        <StatCard label="Dự báo kỳ tới" value={`${forecast}★`} note="AI forecast dựa trên trend" icon={<Sparkles className="h-5 w-5" />} tone="good" />
+        <StatCard label="Review volume" value={String(last.reviews)} note={`${reviewDelta >= 0 ? '+' : ''}${reviewDelta} review`} icon={<BarChart3 className="h-5 w-5" />} tone="neutral" />
+        <StatCard label="Sentiment tích cực" value={`${last.positive}%`} note={`${sentimentDelta >= 0 ? '+' : ''}${sentimentDelta}% trong kỳ`} icon={<TrendingUp className="h-5 w-5" />} tone={sentimentDelta >= 0 ? 'good' : 'risk'} />
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.65fr)]">
+        <div className="space-y-6">
+          <Card>
+            <SectionHeader title="Rating theo thời gian" description="Đường chính là kỳ hiện tại, đường chấm là baseline trước đó." />
+            <LineChart
+              points={data.map((item) => ({ label: item.label, value: item.rating, secondary: Math.max(1, item.rating - 0.18) }))}
+              suffix=" sao"
+              color="#0f766e"
+              secondaryColor="#94a3b8"
+            />
+            <div className="mt-3 grid gap-3 md:grid-cols-3">
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+                <b>Annotation:</b> Rating tăng rõ ở giai đoạn cuối nhờ cải thiện dịch vụ tiền sảnh.
+              </div>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                <b>Rủi ro:</b> Nếu review tiêu cực về phòng ồn tăng, forecast có thể giảm 0.2 điểm.
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                <b>Next:</b> So sánh với đối thủ để xác nhận lợi thế theo khu vực.
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <SectionHeader title="Sentiment trend" description="Tích cực và tiêu cực theo cùng một trục để thấy khoảng cách chất lượng." />
+            <LineChart
+              points={data.map((item) => ({ label: item.label, value: item.positive, secondary: item.negative }))}
+              suffix="%"
+              color="#16a34a"
+              secondaryColor="#dc2626"
+            />
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <SectionHeader title="Khối lượng review" description="Volume giúp phân biệt trend thật với nhiễu dữ liệu." />
+            <BarChart data={data.map((item) => ({ label: item.label, value: item.reviews, color: '#0f766e' }))} />
+          </Card>
+
+          <Card className="border-emerald-200 bg-emerald-50/50">
+            <div className="flex items-start gap-3">
+              <div className="rounded-lg bg-emerald-100 p-2 text-emerald-700"><LineChartIcon className="h-5 w-5" /></div>
+              <div>
+                <h2 className="font-semibold text-slate-950">AI đọc xu hướng</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-700">
+                  Trend đang tích cực nhưng chưa bền vững. Cần duy trì phản hồi review tiêu cực trong 24h và xử lý cụm phòng ồn để bảo vệ rating kỳ tới.
+                </p>
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <SectionHeader title="Hành động đề xuất" />
+            <div className="space-y-3">
+              <Link href="/priorities" className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                Tạo hành động xử lý phòng ồn <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link href="/reports/export-pdf" className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                Xuất báo cáo trend <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CompetitorHome() {
+  const [visible, setVisible] = useState<Record<string, boolean>>(Object.fromEntries(competitors.map((item) => [item.name, true])));
+  const labels = ['Phòng', 'Dịch vụ', 'Bữa sáng', 'Vị trí', 'Giá trị'];
+  const reviewAi = competitors.find((item) => item.name === 'ReviewAI Resort') ?? competitors[0];
+  const topCompetitor = [...competitors].filter((item) => item.name !== reviewAi.name).sort((a, b) => b.rating - a.rating)[0];
+  const ratingGap = (reviewAi.rating - topCompetitor.rating).toFixed(1);
+  const series = competitors.map((item, index) => ({
+    name: item.name,
+    color: ['#0f766e', '#2563eb', '#dc2626', '#7c3aed'][index],
+    values: [item.room, item.service, item.food, item.location, item.value],
+    visible: visible[item.name],
+  }));
+  const comparisonRows = competitors.map((item) => ({
+    ...item,
+    average: ((item.room + item.service + item.food + item.location + item.value) / 5).toFixed(1),
+  }));
+
+  return (
+    <div className="space-y-6">
+      <DemoPageHeader
+        eyebrow="Competitive intelligence"
+        title="So sánh với đối thủ trong khu vực"
+        description="Theo dõi điểm mạnh/yếu của ReviewAI Resort so với các khách sạn cạnh tranh theo rating và khía cạnh dịch vụ."
+        action={
+          <Link href="/trends" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            <CalendarDays className="h-4 w-4" />
+            Xem xu hướng
+          </Link>
+        }
+      />
+
+      <div className="grid gap-4 md:grid-cols-4">
+        <StatCard label="Rating ReviewAI" value={String(reviewAi.rating)} note={`${Number(ratingGap) >= 0 ? '+' : ''}${ratingGap} so với ${topCompetitor.name}`} icon={<Star className="h-5 w-5" />} tone={Number(ratingGap) >= 0 ? 'good' : 'risk'} />
+        <StatCard label="Mạnh nhất" value="Dịch vụ" note={`${reviewAi.service}/10 so với nhóm`} icon={<CheckCircle2 className="h-5 w-5" />} tone="good" />
+        <StatCard label="Cần cải thiện" value="Bữa sáng" note={`${reviewAi.food}/10, thấp hơn đối thủ`} icon={<TrendingDown className="h-5 w-5" />} tone="risk" />
+        <StatCard label="Vị trí" value={String(reviewAi.location)} note="Lợi thế cạnh tranh ổn định" icon={<Radar className="h-5 w-5" />} tone="good" />
+      </div>
+
+      <Card>
+        <div className="flex flex-wrap gap-2">
+          {competitors.map((item) => (
+            <button
+              key={item.name}
+              type="button"
+              onClick={() => setVisible((current) => ({ ...current, [item.name]: !current[item.name] }))}
+              className={cx(
+                'rounded-lg border px-3 py-2 text-sm font-semibold',
+                visible[item.name] ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50',
+              )}
+            >
+              {item.name}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(360px,0.75fr)]">
+        <div className="space-y-6">
+          <Card>
+            <SectionHeader title="Radar dịch vụ" description="Bật/tắt từng đối thủ để so khía cạnh phòng, dịch vụ, bữa sáng, vị trí và giá trị." />
+            <RadarChart labels={labels} series={series} />
+          </Card>
+
+          <Card>
+            <SectionHeader title="Bảng so sánh chi tiết" description="Các chỉ số chính theo từng đối thủ." />
+            <div className="overflow-x-auto">
+              <table className="min-w-[760px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                    <th className="py-3 pr-3">Đối thủ</th>
+                    <th className="py-3 pr-3">Rating</th>
+                    <th className="py-3 pr-3">Phòng</th>
+                    <th className="py-3 pr-3">Dịch vụ</th>
+                    <th className="py-3 pr-3">Bữa sáng</th>
+                    <th className="py-3 pr-3">Vị trí</th>
+                    <th className="py-3 pr-3">TB</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {comparisonRows.map((item) => (
+                    <tr key={item.name} className={cx('border-b border-slate-100', item.name === reviewAi.name && 'bg-emerald-50/50')}>
+                      <td className="py-3 pr-3 font-semibold text-slate-950">{item.name}</td>
+                      <td className="py-3 pr-3 font-semibold text-slate-700">{item.rating}</td>
+                      <td className="py-3 pr-3 text-slate-600">{item.room}</td>
+                      <td className="py-3 pr-3 text-slate-600">{item.service}</td>
+                      <td className="py-3 pr-3 text-slate-600">{item.food}</td>
+                      <td className="py-3 pr-3 text-slate-600">{item.location}</td>
+                      <td className="py-3 pr-3 font-semibold text-slate-950">{item.average}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <SectionHeader title="Rating đối thủ" description="Xếp hạng tổng thể theo nguồn review." />
+            <BarChart data={[...competitors].sort((a, b) => b.rating - a.rating).map((item) => ({ label: item.name, value: item.rating, color: item.name === 'ReviewAI Resort' ? '#0f766e' : '#64748b' }))} maxValue={5} />
+          </Card>
+
+          <Card className="border-emerald-200 bg-emerald-50/50">
+            <div className="flex items-start gap-3">
+              <div className="rounded-lg bg-emerald-100 p-2 text-emerald-700"><Eye className="h-5 w-5" /></div>
+              <div>
+                <h2 className="font-semibold text-slate-950">Insight cạnh tranh</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-700">
+                  ReviewAI đang mạnh ở dịch vụ và vị trí, nhưng bữa sáng thấp hơn Sun Bay Resort. Nên ưu tiên nâng trải nghiệm buffet và đưa dịch vụ tiền sảnh vào thông điệp marketing.
+                </p>
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <SectionHeader title="Hành động đề xuất" />
+            <div className="space-y-3">
+              <Link href="/priorities" className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                Mở hành động cải thiện bữa sáng <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link href="/reports/export-pdf" className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                Xuất báo cáo đối thủ <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

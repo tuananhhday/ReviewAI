@@ -58,3 +58,13 @@ out/
 # AI logs — tracked structure, ignored content
 .ai-log/*.jsonl
 .ai-log/archive/
+
+# Team-private docs (local only — do not push)
+docs/PROJECT_STRUCTURE.md
+docs/BACKEND_BUILD_PLAN.md
+frontend/AI-INSTRUCTIONS.md
+frontend/USER_INTERACTIONS_SPEC.md
+frontend/README.md
+
+# Next.js stale cache moved aside on Windows
+frontend/_next_stale_*

@@ -1,0 +1,495 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bell,
+  Building2,
+  CheckCircle2,
+  Clock3,
+  CreditCard,
+  Globe2,
+  KeyRound,
+  LockKeyhole,
+  Mail,
+  MoreHorizontal,
+  Save,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Trash2,
+  Upload,
+  UserCog,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import { DemoPageHeader } from './DemoPageHeader';
+
+type UserStatus = 'Active' | 'Pending' | 'Locked';
+type UserRole = 'Admin' | 'Manager' | 'Editor' | 'Viewer';
+
+const users = [
+  { name: 'Lê Quang Minh', email: 'minh.le@reviewai.tourism', role: 'Admin' as UserRole, status: 'Active' as UserStatus, team: 'Executive', joined: '12/01/2024', lastSeen: '5 phút trước' },
+  { name: 'Nguyễn Thu Hà', email: 'ha.nguyen@reviewai.tourism', role: 'Manager' as UserRole, status: 'Active' as UserStatus, team: 'Guest Relation', joined: '18/02/2024', lastSeen: '22 phút trước' },
+  { name: 'Trần Quốc Bảo', email: 'bao.tran@reviewai.tourism', role: 'Editor' as UserRole, status: 'Active' as UserStatus, team: 'Operations', joined: '04/03/2024', lastSeen: 'Hôm nay' },
+  { name: 'Mai Linh', email: 'linh.mai@reviewai.tourism', role: 'Viewer' as UserRole, status: 'Pending' as UserStatus, team: 'F&B', joined: 'Đang mời', lastSeen: 'Chưa kích hoạt' },
+  { name: 'Oliver Smith', email: 'oliver@partner.travel', role: 'Viewer' as UserRole, status: 'Locked' as UserStatus, team: 'Partner', joined: '20/04/2024', lastSeen: '7 ngày trước' },
+];
+
+const roleMatrix = [
+  { role: 'Admin', users: 1, scope: 'Toàn quyền hệ thống', permissions: ['Quản lý billing', 'Quản lý người dùng', 'Xóa dữ liệu'] },
+  { role: 'Manager', users: 3, scope: 'Vận hành & báo cáo', permissions: ['Giao việc', 'Xuất báo cáo', 'Cấu hình cảnh báo'] },
+  { role: 'Editor', users: 5, scope: 'Xử lý review', permissions: ['Phản hồi review', 'Đánh dấu xử lý', 'Tạo action'] },
+  { role: 'Viewer', users: 3, scope: 'Chỉ xem dashboard', permissions: ['Xem dashboard', 'Xem báo cáo'] },
+];
+
+const auditLog = [
+  { time: '09:20', user: 'Lê Quang Minh', event: 'Bật xác thực 2 lớp cho workspace', type: 'success' },
+  { time: '08:40', user: 'Nguyễn Thu Hà', event: 'Mời Mai Linh vào nhóm F&B', type: 'info' },
+  { time: 'Hôm qua', user: 'Hệ thống', event: 'Khóa Oliver Smith do đăng nhập lỗi 5 lần', type: 'warning' },
+];
+
+function cx(...classes: Array<string | false | null | undefined>) {
+  return classes.filter(Boolean).join(' ');
+}
+
+function Card({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <section className={cx('rounded-lg border border-slate-200 bg-white p-5 shadow-sm', className)}>{children}</section>;
+}
+
+function SectionHeader({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {
+  return (
+    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 className="text-base font-semibold text-slate-950">{title}</h2>
+        {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function Badge({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <span className={cx('inline-flex rounded-full px-2.5 py-1 text-xs font-semibold', className)}>{children}</span>;
+}
+
+function statusClass(status: UserStatus) {
+  if (status === 'Active') return 'bg-emerald-50 text-emerald-700';
+  if (status === 'Pending') return 'bg-amber-50 text-amber-700';
+  return 'bg-rose-50 text-rose-700';
+}
+
+function roleClass(role: UserRole) {
+  if (role === 'Admin') return 'bg-slate-950 text-white';
+  if (role === 'Manager') return 'bg-blue-50 text-blue-700';
+  if (role === 'Editor') return 'bg-emerald-50 text-emerald-700';
+  return 'bg-slate-100 text-slate-700';
+}
+
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  helper,
+  tone = 'emerald',
+}: {
+  icon: React.ElementType;
+  label: string;
+  value: string;
+  helper: string;
+  tone?: 'emerald' | 'blue' | 'amber' | 'rose';
+}) {
+  const toneClass = {
+    emerald: 'bg-emerald-50 text-emerald-700',
+    blue: 'bg-blue-50 text-blue-700',
+    amber: 'bg-amber-50 text-amber-700',
+    rose: 'bg-rose-50 text-rose-700',
+  }[tone];
+
+  return (
+    <Card>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-slate-500">{label}</p>
+          <p className="mt-2 text-3xl font-bold text-slate-950">{value}</p>
+          <p className="mt-1 text-sm text-slate-500">{helper}</p>
+        </div>
+        <span className={cx('rounded-lg p-2', toneClass)}>
+          <Icon className="h-5 w-5" />
+        </span>
+      </div>
+    </Card>
+  );
+}
+
+function Toggle({ enabled, onChange }: { enabled: boolean; onChange: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onChange}
+      className={cx('flex h-6 w-11 items-center rounded-full p-1 transition', enabled ? 'bg-emerald-600' : 'bg-slate-300')}
+    >
+      <span className={cx('h-4 w-4 rounded-full bg-white transition', enabled && 'translate-x-5')} />
+    </button>
+  );
+}
+
+export function UsersHome() {
+  const [role, setRole] = useState<'All' | UserRole>('All');
+  const [query, setQuery] = useState('');
+  const visibleUsers = users.filter((user) => (role === 'All' || user.role === role) && `${user.name} ${user.email}`.toLowerCase().includes(query.toLowerCase()));
+
+  return (
+    <div className="space-y-6">
+      <DemoPageHeader
+        eyebrow="Người dùng"
+        title="Quản lý thành viên và phân quyền"
+        description="Theo dõi trạng thái tài khoản, vai trò truy cập và lời mời đang chờ kích hoạt trong không gian làm việc."
+        action={
+          <Link href="/users/new" className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700">
+            <UserPlus className="h-4 w-4" />
+            Thêm người dùng
+          </Link>
+        }
+      />
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <StatCard icon={Users} label="Tổng thành viên" value="12" helper="5 vai trò đang sử dụng" />
+        <StatCard icon={CheckCircle2} label="Đang hoạt động" value="10" helper="Online trong 7 ngày" />
+        <StatCard icon={Clock3} label="Lời mời chờ" value="2" helper="Cần kích hoạt email" tone="amber" />
+        <StatCard icon={AlertTriangle} label="Tài khoản khóa" value="1" helper="Cần kiểm tra bảo mật" tone="rose" />
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[1.45fr_0.9fr]">
+        <Card>
+          <SectionHeader
+            title="Danh sách thành viên"
+            description="Tìm nhanh người dùng, lọc theo vai trò và xử lý quyền truy cập."
+            action={
+              <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                <SlidersHorizontal className="h-4 w-4" />
+                Bộ lọc
+              </button>
+            }
+          />
+          <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                placeholder="Tìm theo tên hoặc email"
+              />
+            </div>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+              {(['All', 'Admin', 'Manager', 'Editor', 'Viewer'] as const).map((item) => (
+                <button key={item} type="button" onClick={() => setRole(item)} className={cx('rounded-md px-3 py-1.5 text-sm font-semibold', role === item ? 'bg-slate-950 text-white' : 'text-slate-600 hover:bg-slate-100')}>
+                  {item === 'All' ? 'Tất cả' : item}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-lg border border-slate-200">
+            <div className="hidden grid-cols-[1.5fr_0.8fr_0.8fr_0.9fr_56px] bg-slate-50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 lg:grid">
+              <span>Người dùng</span>
+              <span>Vai trò</span>
+              <span>Trạng thái</span>
+              <span>Hoạt động</span>
+              <span />
+            </div>
+            <div className="divide-y divide-slate-200">
+              {visibleUsers.map((user) => (
+                <div key={user.email} className="grid gap-3 bg-white p-4 lg:grid-cols-[1.5fr_0.8fr_0.8fr_0.9fr_56px] lg:items-center">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-sm font-bold text-emerald-700">
+                      {user.name.split(' ').slice(-1)[0].slice(0, 1)}
+                    </span>
+                    <div>
+                      <p className="font-semibold text-slate-950">{user.name}</p>
+                      <p className="text-sm text-slate-500">{user.email}</p>
+                    </div>
+                  </div>
+                  <Badge className={roleClass(user.role)}>{user.role}</Badge>
+                  <Badge className={statusClass(user.status)}>{user.status}</Badge>
+                  <div className="text-sm text-slate-600">
+                    <p>{user.lastSeen}</p>
+                    <p className="text-xs text-slate-400">{user.team}</p>
+                  </div>
+                  <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">
+                    <MoreHorizontal className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Card>
+
+        <div className="space-y-6">
+          <Card>
+            <SectionHeader title="Ma trận quyền" description="Tóm tắt quyền theo vai trò." />
+            <div className="space-y-3">
+              {roleMatrix.map((item) => (
+                <div key={item.role} className="rounded-lg border border-slate-200 bg-white p-4">
+                  <div className="flex items-center justify-between">
+                    <Badge className={roleClass(item.role as UserRole)}>{item.role}</Badge>
+                    <span className="text-sm font-semibold text-slate-500">{item.users} người</span>
+                  </div>
+                  <p className="mt-3 text-sm font-semibold text-slate-950">{item.scope}</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-500">{item.permissions.join(' · ')}</p>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card>
+            <SectionHeader title="Nhật ký bảo mật" description="Hoạt động quản trị gần nhất." />
+            <div className="space-y-3">
+              {auditLog.map((item) => (
+                <div key={`${item.time}-${item.event}`} className="rounded-lg bg-slate-50 p-3">
+                  <p className="text-xs font-semibold text-slate-500">{item.time} · {item.user}</p>
+                  <p className="mt-1 text-sm text-slate-700">{item.event}</p>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function NewUserHome() {
+  const [role, setRole] = useState<UserRole>('Viewer');
+  const [sendInvite, setSendInvite] = useState(true);
+
+  return (
+    <div className="space-y-6">
+      <DemoPageHeader
+        eyebrow="Thêm người dùng"
+        title="Mời thành viên mới"
+        description="Tạo lời mời truy cập, chọn vai trò và giới hạn quyền ngay từ đầu để đội vận hành làm việc an toàn."
+        action={
+          <Link href="/users" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
+            Quay lại danh sách
+          </Link>
+        }
+      />
+
+      <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+        <Card>
+          <SectionHeader title="Thông tin lời mời" description="Email mời sẽ dẫn người dùng tới bước thiết lập mật khẩu và xác thực." />
+          <div className="space-y-5">
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="text-sm font-semibold text-slate-700">
+                Họ và tên
+                <input className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="Mai Linh" />
+              </label>
+              <label className="text-sm font-semibold text-slate-700">
+                Email công việc
+                <input className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="linh.mai@reviewai.tourism" />
+              </label>
+            </div>
+            <label className="text-sm font-semibold text-slate-700">
+              Đội phụ trách
+              <select className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="F&B">
+                <option>Guest Relation</option>
+                <option>Operations</option>
+                <option>F&B</option>
+                <option>Executive</option>
+              </select>
+            </label>
+            <div>
+              <p className="text-sm font-semibold text-slate-700">Vai trò</p>
+              <div className="mt-2 grid gap-3 md:grid-cols-2">
+                {roleMatrix.map((item) => (
+                  <button
+                    key={item.role}
+                    type="button"
+                    onClick={() => setRole(item.role as UserRole)}
+                    className={cx('rounded-lg border p-4 text-left transition', role === item.role ? 'border-emerald-300 bg-emerald-50 ring-4 ring-emerald-50' : 'border-slate-200 bg-white hover:bg-slate-50')}
+                  >
+                    <p className="font-semibold text-slate-950">{item.role}</p>
+                    <p className="mt-1 text-sm text-slate-500">{item.scope}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <span>
+                <span className="block text-sm font-semibold text-slate-950">Gửi email mời ngay</span>
+                <span className="text-sm text-slate-500">Người dùng nhận liên kết kích hoạt tài khoản.</span>
+              </span>
+              <Toggle enabled={sendInvite} onChange={() => setSendInvite((value) => !value)} />
+            </label>
+            <button type="button" className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700">
+              <Mail className="h-4 w-4" />
+              Gửi lời mời
+            </button>
+          </div>
+        </Card>
+
+        <Card>
+          <SectionHeader title="Preview quyền truy cập" description={`Vai trò đang chọn: ${role}`} />
+          <div className="space-y-3">
+            {(roleMatrix.find((item) => item.role === role)?.permissions ?? []).map((permission) => (
+              <div key={permission} className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm font-medium text-slate-700">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                {permission}
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 rounded-lg bg-amber-50 p-4 text-sm leading-6 text-amber-800">
+            Vai trò có thể đổi sau trong trang quản lý người dùng. Với tài khoản đối tác, nên bắt đầu bằng Viewer.
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+export function SettingsHome() {
+  const [dailyReport, setDailyReport] = useState(true);
+  const [twoFactor, setTwoFactor] = useState(true);
+  const [apiAlerts, setApiAlerts] = useState(true);
+
+  return (
+    <div className="space-y-6">
+      <DemoPageHeader
+        eyebrow="Cài đặt"
+        title="Cài đặt hệ thống"
+        description="Quản lý hồ sơ doanh nghiệp, bảo mật, ngôn ngữ, gói dịch vụ và các thiết lập tự động hóa cho không gian làm việc của bạn."
+        action={
+          <button type="button" className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700">
+            <Save className="h-4 w-4" />
+            Lưu thay đổi
+          </button>
+        }
+      />
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <StatCard icon={Building2} label="Workspace" value="Dalat Palace" helper="Asia/Bangkok · VND" />
+        <StatCard icon={ShieldCheck} label="Bảo mật" value="Tốt" helper="2FA đang bật" />
+        <StatCard icon={Globe2} label="Ngôn ngữ" value="10+" helper="VI là ngôn ngữ chính" tone="blue" />
+        <StatCard icon={CreditCard} label="Gói dịch vụ" value="Pro" helper="Gia hạn 15/10/2026" tone="amber" />
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[1.25fr_0.95fr]">
+        <div className="space-y-6">
+          <Card>
+            <SectionHeader title="Thông tin workspace" description="Cấu hình nhận diện doanh nghiệp và chuẩn hiển thị." />
+            <div className="grid gap-5 md:grid-cols-[220px_1fr]">
+              <button type="button" className="flex h-44 flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-sm font-semibold text-slate-500 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700">
+                <Upload className="mb-2 h-5 w-5" />
+                Tải logo lên
+              </button>
+              <div className="grid gap-4 md:grid-cols-2">
+                <label className="text-sm font-semibold text-slate-700">
+                  Tên khách sạn/Resort
+                  <input className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="Dalat Palace Heritage Hotel" />
+                </label>
+                <label className="text-sm font-semibold text-slate-700">
+                  Múi giờ
+                  <select className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="Asia/Bangkok">
+                    <option value="Asia/Bangkok">(GMT+07:00) Bangkok, Hanoi, Jakarta</option>
+                    <option value="Asia/Singapore">(GMT+08:00) Singapore, Kuala Lumpur</option>
+                  </select>
+                </label>
+                <label className="text-sm font-semibold text-slate-700">
+                  Tiền tệ
+                  <select className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="VND">
+                    <option value="VND">VND</option>
+                    <option value="USD">USD</option>
+                    <option value="EUR">EUR</option>
+                  </select>
+                </label>
+                <label className="text-sm font-semibold text-slate-700">
+                  Ngôn ngữ phân tích chính
+                  <select className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="vi">
+                    <option value="vi">Tiếng Việt</option>
+                    <option value="en">English</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <SectionHeader title="Tự động hóa" description="Quy tắc gửi báo cáo, cảnh báo và kiểm soát dữ liệu." />
+            <div className="space-y-3">
+              {[
+                { title: 'Báo cáo tóm tắt hàng ngày', desc: 'Gửi cho quản lý lúc 08:00 mỗi ngày.', enabled: dailyReport, onChange: () => setDailyReport((value) => !value), icon: Bell },
+                { title: 'Cảnh báo lỗi tích hợp API', desc: 'Thông báo khi connector lỗi hoặc token hết hạn.', enabled: apiAlerts, onChange: () => setApiAlerts((value) => !value), icon: AlertTriangle },
+                { title: 'Xác thực hai lớp bắt buộc', desc: 'Yêu cầu 2FA cho Admin và Manager.', enabled: twoFactor, onChange: () => setTwoFactor((value) => !value), icon: LockKeyhole },
+              ].map((item) => (
+                <div key={item.title} className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="rounded-lg bg-emerald-50 p-2 text-emerald-700">
+                      <item.icon className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <p className="font-semibold text-slate-950">{item.title}</p>
+                      <p className="mt-1 text-sm text-slate-500">{item.desc}</p>
+                    </div>
+                  </div>
+                  <Toggle enabled={item.enabled} onChange={item.onChange} />
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <SectionHeader title="Hồ sơ tài khoản" description="Tài khoản quản trị hiện tại." />
+            <div className="flex items-center gap-4">
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-xl font-bold text-emerald-700">M</span>
+              <div>
+                <p className="font-semibold text-slate-950">Lê Quang Minh</p>
+                <p className="text-sm text-slate-500">minh.le@luxurydalat.resort</p>
+                <Badge className="mt-2 bg-slate-950 text-white">Administrator</Badge>
+              </div>
+            </div>
+            <div className="mt-5 grid gap-2">
+              <button type="button" className="inline-flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                <span className="inline-flex items-center gap-2">
+                  <KeyRound className="h-4 w-4" />
+                  Đổi mật khẩu
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+              <Link href="/users" className="inline-flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                <span className="inline-flex items-center gap-2">
+                  <UserCog className="h-4 w-4" />
+                  Quản lý người dùng
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </Card>
+
+          <Card className="border-slate-900 bg-slate-950 text-white">
+            <SectionHeader title="Gói dịch vụ" description="Pro Plan · tự động gia hạn" />
+            <p className="text-3xl font-bold">$199</p>
+            <p className="mt-1 text-sm text-slate-300">Gia hạn tiếp theo: 15/10/2026</p>
+            <div className="mt-5 grid gap-2">
+              <button type="button" className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-400">Nâng cấp Enterprise</button>
+              <button type="button" className="rounded-lg bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15">Quản lý thanh toán</button>
+            </div>
+          </Card>
+
+          <Card className="border-rose-200 bg-rose-50/50">
+            <SectionHeader title="Vùng nguy hiểm" description="Các thao tác ảnh hưởng dữ liệu workspace." />
+            <button type="button" className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">
+              <Trash2 className="h-4 w-4" />
+              Vô hiệu hóa workspace
+            </button>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
