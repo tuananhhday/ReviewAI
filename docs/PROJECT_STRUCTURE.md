@@ -1,0 +1,409 @@
+# Cấu trúc thư mục dự án C2-App-143
+
+> Tài liệu mô tả toàn bộ cấu trúc repo, vai trò từng thư mục/file, và luồng AI logging.
+> Cập nhật: tháng 6/2026
+
+---
+
+## Tổng quan kiến trúc
+
+```
+C2-App-143/
+│
+├── 🎨 frontend/         ReviewAI — Next.js 16 (giao diện người dùng)
+├── 🧠 src/              Backend + AI Agent (Python / FastAPI + LangGraph)
+├── 🧪 tests/            Kiểm thử backend tự động
+├── 📖 docs/             Tài liệu kỹ thuật + guidebook
+├── 🔌 scripts/          AI logging hooks + tiện ích setup
+├── 🤖 .cursor/ ...      Cấu hình hook theo từng AI tool
+├── 📊 .ai-log/          Log sử dụng AI (tự động, không commit nội dung)
+├── 🐳 Docker/CI         Dockerfile, docker-compose, GitHub Actions
+└── 📝 JOURNAL/WORKLOG   Nhật ký học tập & quyết định kỹ thuật
+```
+
+**Kiến trúc 3 tầng:**
+
+```
+frontend/  ──HTTP──►  src/api/  ──►  src/agents/  ──►  LLM / tools
+(Next.js)             (FastAPI)        (LangGraph)
+```
+
+---
+
+## ⚠️ Quy tắc bắt buộc khi sửa Frontend
+
+**Trước khi chỉnh sửa bất kỳ file nào trong `frontend/`**, developer và AI agent **phải đọc** 3 tài liệu sau (theo thứ tự):
+
+| # | File | Mục đích |
+|---|------|----------|
+| 1 | [`frontend/AI-INSTRUCTIONS.md`](../frontend/AI-INSTRUCTIONS.md) | Quy tắc coding, kiến trúc, prompt mẫu, hai luồng UI/data |
+| 2 | [`frontend/README.md`](../frontend/README.md) | Bản đồ thư mục, stack, lệnh chạy, cấu trúc route |
+| 3 | [`frontend/USER_INTERACTIONS_SPEC.md`](../frontend/USER_INTERACTIONS_SPEC.md) | Hành vi UI/UX, navigation, form, button — source of truth cho test |
+
+**Không được:**
+- Sửa frontend mà chưa đọc 3 file trên
+- Phá vỡ pattern `types/` → `services/` → `app/api/` khi thêm tính năng data
+- Commit `node_modules/`, `.next/`, `dist/`, `.env.local`
+- Giữ `.git` lồng trong `frontend/` — frontend là phần của monorepo `C2-App-143`
+
+**Nếu còn `.git` lồng trong `frontend/`**, xóa một lần:
+
+```bash
+rm -rf frontend/.git
+```
+
+---
+
+## Cây thư mục chi tiết
+
+```
+C2-App-143/
+│
+├── frontend/                         # ⭐ FRONTEND — ReviewAI Tourism Intelligence Platform
+│   ├── AI-INSTRUCTIONS.md            # 📌 BẮT BUỘC ĐỌC trước khi sửa frontend
+│   ├── README.md                     # 📌 BẮT BUỘC ĐỌC — bản đồ dự án frontend
+│   ├── USER_INTERACTIONS_SPEC.md     # 📌 BẮT BUỘC ĐỌC — spec tương tác người dùng
+│   ├── package.json                  # Next.js 16, React 19, Tailwind v4
+│   ├── next.config.mjs
+│   ├── tsconfig.json
+│   ├── public/                       # Static assets (brand-icons, resorts, hero…)
+│   ├── scripts/                      # Tooling: extract-styles, convert-pages, verify-setup
+│   └── src/
+│       ├── app/                      # Next.js App Router
+│       │   ├── (app)/                # Layout app chính (dashboard, reviews, AI…)
+│       │   │   ├── dashboard/
+│       │   │   ├── reviews/
+│       │   │   ├── ai-analysis/
+│       │   │   ├── ai-assistant/
+│       │   │   ├── alerts/
+│       │   │   ├── competitor/
+│       │   │   ├── priorities/
+│       │   │   ├── trends/
+│       │   │   ├── recurring-issues/
+│       │   │   ├── reports/
+│       │   │   ├── settings/
+│       │   │   ├── users/
+│       │   │   ├── integrations/
+│       │   │   └── layout.tsx
+│       │   ├── api/                  # Next.js API routes (mock data hiện tại)
+│       │   ├── login/ register/ onboarding/ …
+│       │   ├── layout.tsx
+│       │   └── globals.css
+│       ├── components/               # React components (ai/, layout/, demo/, HtmlPage…)
+│       ├── config/                   # routes.ts, app-nav.ts
+│       ├── content/                  # HTML Stitch demo content (*.ts)
+│       ├── lib/                      # Utilities, mock-data, navigation
+│       ├── services/                 # Data layer (gọi API / mock)
+│       ├── styles/                   # stitch-components.css
+│       └── types/                    # TypeScript types
+│
+├── src/                              # ⭐ BACKEND — FastAPI + LangGraph Agent
+│   ├── main.py                       # Entry point FastAPI, CORS, mount router
+│   ├── config.py                     # Pydantic Settings — đọc biến từ .env
+│   │
+│   ├── api/                          # Lớp HTTP API
+│   │   └── routes.py                 # POST /api/v1/chat, GET /api/v1/status
+│   │
+│   ├── agents/                       # LangGraph AI Agent
+│   │   ├── graph.py                  # Định nghĩa state graph (nodes + edges)
+│   │   ├── state.py                  # AgentState schema (TypedDict)
+│   │   ├── nodes/
+│   │   │   └── example_node.py       # analyze_node, respond_node (mẫu)
+│   │   └── tools/
+│   │       └── example_tool.py       # Tool mẫu cho agent (@tool)
+│   │
+│   ├── models/
+│   │   └── schemas.py                # Pydantic: ChatRequest, ChatResponse
+│   │
+│   └── services/
+│       └── llm.py                    # Wrapper gọi LLM (OpenAI qua LangChain)
+│
+├── tests/                            # pytest suite (backend)
+│   ├── conftest.py
+│   ├── test_agents/test_graph.py
+│   └── test_api/test_routes.py
+│
+├── scripts/                          # Scripts tiện ích & AI logging
+│   ├── _pyrun.sh / _pyrun.cmd
+│   ├── log_hook.py                   # Hook tự động: Cursor, Claude, Codex, Gemini, Copilot
+│   ├── log_antigravity.py            # Quét transcript Antigravity khi git push
+│   ├── log_manual.py                 # Log thủ công: ChatGPT, Gemini Web, v.v.
+│   ├── submit_log.py                 # Gửi .ai-log/session.jsonl lên server chấm điểm
+│   ├── setup_hooks.sh / setup_hooks.ps1
+│   └── setup.sh
+│
+├── .ai-log/                          # AI usage logs (auto-generated, jsonl gitignored)
+├── .cursor/ .claude/ .codex/ .gemini/ .github/ .agents/
+│
+├── docs/
+│   ├── PROJECT_STRUCTURE.md          # ← File này
+│   ├── architecture_diagram.md
+│   └── guide/                        # Technical Guidebook (10 chương)
+│
+├── eval/                             # Bằng chứng đánh giá agent
+├── presentation/                     # Slide Demo Day
+│
+├── .env                              # ⚠️ Biến môi trường THẬT — KHÔNG commit
+├── .env.example
+├── Dockerfile                        # Backend container
+├── docker-compose.yml
+├── Makefile
+├── requirements.txt                  # Python dependencies (backend)
+├── ruff.toml
+│
+├── ARCHITECTURE.md
+├── README.md
+├── README_boilerplate.md
+├── JOURNAL.md
+└── WORKLOG.md
+```
+
+> **Phân biệt `src/`:** `src/` ở root = Python backend. `frontend/src/` = Next.js frontend — hai project khác nhau, không trùng.
+
+---
+
+## Vai trò từng phần
+
+### `frontend/` — ReviewAI Platform (Next.js)
+
+| Thành phần | Vai trò |
+|------------|---------|
+| `src/app/(app)/` | ~30 màn hình dashboard (reviews, AI, alerts, reports…) |
+| `src/app/api/` | API routes Next.js (mock data, sẵn sàng nối backend) |
+| `src/components/` | UI components: `HtmlPage`, layout, AI chat widget |
+| `src/content/` | HTML Stitch demo (luồng UI tạm thời) |
+| `src/services/` + `src/types/` | Luồng data chuẩn (ưu tiên khi thêm tính năng) |
+| `src/config/routes.ts` | Định nghĩa route — đồng bộ với `USER_INTERACTIONS_SPEC.md` |
+
+**Chạy frontend:**
+
+```bash
+cd frontend
+npm install
+npm run dev
+# → http://localhost:3000
+```
+
+**Nối backend** (khi sẵn sàng): tạo `frontend/.env.local`:
+
+```env
+NEXT_PUBLIC_API_URL=http://localhost:8000
+```
+
+Backend `.env` cần `CORS_ORIGINS=http://localhost:3000`.
+
+### `src/` — Backend & Agent
+
+| File / thư mục | Vai trò |
+|----------------|---------|
+| `main.py` | FastAPI app, CORS, `/health` |
+| `config.py` | Đọc `.env`: API keys, port, CORS |
+| `api/routes.py` | `POST /api/v1/chat`, `GET /api/v1/status` |
+| `agents/graph.py` | Pipeline LangGraph: analyze → respond |
+| `agents/nodes/` | Logic từng bước agent |
+| `agents/tools/` | Tools cho agent |
+| `services/llm.py` | Kết nối OpenAI / LLM |
+
+**Luồng xử lý:**
+
+```
+User (frontend) → POST /api/v1/chat → routes.py → agent.ainvoke() → LangGraph → LLM → response
+```
+
+---
+
+## AI Product UX — bài học từ workshop 22/04/2026
+
+Nguồn tham khảo: [AI Product Design · UX Patterns & Prototyping](https://vibery-studio.github.io/ai20k-build-phase/resources/workshop-0422/slides.html).
+
+Workshop nhấn mạnh rằng chất lượng sản phẩm AI không chỉ nằm ở việc LLM trả lời hay, mà nằm ở **trải nghiệm tin cậy**: user hiểu AI đang làm gì, có quyền sửa khi AI sai, và luôn có đường phục hồi khi lỗi xảy ra.
+
+### Framework T-C-R bắt buộc cho tính năng AI
+
+| Chữ | Ý nghĩa | Áp dụng vào ReviewAI |
+|-----|---------|----------------------|
+| **T — Transparency** | Cho user thấy AI đang làm gì, dựa vào đâu, tự tin mức nào | AI Assistant, AI Analysis, Dashboard insight phải có topic, confidence, bằng chứng review gốc hoặc lý do phân loại |
+| **C — Control** | User có thể dừng, sửa, duyệt, override, báo sai | Chat có Stop/Retry/Report wrong answer; reply review phải cho sửa nháp trước khi gửi |
+| **R — Recovery** | Khi lỗi hoặc input mơ hồ, app có cảnh báo và đường quay lại | Input quá ngắn chỉ cảnh báo, không chặn; lỗi API hiển thị retry; trạng thái loading không để màn hình trống |
+
+### 7 UI pattern AI cần nhớ
+
+| Pattern | Khi dùng | Màn hình ReviewAI phù hợp |
+|---------|----------|---------------------------|
+| **Chat + context panel** | User hỏi đáp với AI, cần panel bên cạnh để hiện nguồn/trạng thái/confidence | `/ai-assistant`, floating AI widget |
+| **Upload → dashboard** | User đưa dữ liệu thô, AI tổng hợp thành KPI/chart/insight | Import review, dashboard, reports |
+| **Query → structured result** | User hỏi bằng tiếng tự nhiên, AI trả bảng/chart/kết quả có cấu trúc | `/ai-analysis`, `/trends`, dashboard query sau này |
+| **Wizard + inline audit** | Form nhiều bước, AI kiểm tra ngay khi user nhập | `/onboarding/*`, `/settings`, cấu hình nguồn dữ liệu |
+| **Draft → approve → send** | AI soạn nháp, user duyệt rồi mới gửi ra ngoài | `/reviews/reply` |
+| **Queue + approval** | AI xử lý hàng loạt, người dùng duyệt theo hàng đợi | `/reviews`, `/alerts`, `/recurring-issues`, `/priorities` |
+| **Real-time streaming** | Voice/chat/live task cần phản hồi liên tục | AI chat streaming trong tương lai |
+
+### Nguyên tắc UX cho ReviewAI
+
+- Không để insight AI là "hộp đen": mỗi insight quan trọng nên có `confidence`, `topic/aspect`, và 3-5 review gốc làm bằng chứng.
+- Với hành động không thể thu hồi như gửi phản hồi lên OTA/email, luôn dùng luồng **draft → preview → approve → send**.
+- Với queue review/alert/issue, ưu tiên item mà AI **kém chắc chắn hoặc rủi ro cao** lên trước để con người kiểm tra.
+- Loading phải có trạng thái rõ: skeleton, typing, progress, hoặc text "đang phân tích"; không để vùng AI trống.
+- Lỗi API/LLM phải có nút thử lại và giữ lại input cuối cùng của user.
+- Cảnh báo input mơ hồ nên là **warn only**, không block, trừ khi đó là lỗi bắt buộc về bảo mật/pháp lý.
+- Khi user báo AI sai, lưu feedback đó để hiện trong dashboard nội bộ hoặc queue kiểm duyệt.
+
+### Kế hoạch chỉnh sửa ReviewAI theo T-C-R
+
+| Giai đoạn | Mục tiêu | File/khu vực chính | Kết quả mong muốn |
+|----------|----------|--------------------|-------------------|
+| 1 | Nâng AI Assistant thành **Chat + context panel** | `frontend/src/components/ai/`, `frontend/src/lib/ai-assistant-mock.ts`, `frontend/src/app/(app)/ai-assistant/page.tsx` | Mỗi câu trả lời có topic, confidence, link liên quan, nút Stop/Retry/Report |
+| 2 | Chuẩn hóa `/reviews/reply` thành **Draft → approve → send** | `frontend/src/content/review-reply.ts` hoặc component React mới, `frontend/src/types/reviews.ts`, `frontend/src/services/reviews.ts` | User sửa nháp, xem preview, xác nhận trước khi gửi |
+| 3 | Biến reviews/alerts/issues thành **Queue + approval** | `frontend/src/content/reviews.ts`, `alerts.ts`, `recurring-issues.ts`, `priorities.ts` hoặc các component demo tương ứng | Có filter, bulk action, trạng thái xử lý, sắp xếp theo severity/confidence |
+| 4 | Thêm evidence cho dashboard/AI analysis | `frontend/src/lib/mock-data.ts`, `frontend/src/types/dashboard.ts`, `frontend/src/services/dashboard.ts`, `frontend/src/content/ai-analysis.ts` | KPI/insight có review mẫu và lý do AI phân tích |
+| 5 | Thêm Recovery chung cho luồng AI | `frontend/src/components/ai/AiChatPanel.tsx`, `frontend/src/components/AiAssistantView.tsx`, `src/api/routes.py` khi nối backend thật | Warning input ngắn, error bubble, retry, giữ lại last prompt |
+| 6 | Cập nhật spec/test sau khi UI thật hơn | `frontend/USER_INTERACTIONS_SPEC.md`, tests frontend nếu có | Spec phản ánh đúng T-C-R và không còn mô tả nhầm placeholder là tính năng thật |
+
+**Thứ tự ưu tiên đề xuất:** làm giai đoạn 1 trước, vì AI Assistant là nơi thể hiện T-C-R rõ nhất và có thể tái dùng pattern cho các trang khác. Sau đó làm `/reviews/reply`, vì đây là luồng có rủi ro cao nhất nếu AI gửi nội dung ra ngoài mà thiếu bước duyệt.
+
+### `tests/` — Kiểm thử backend
+
+```bash
+pytest
+# hoặc: make test
+```
+
+### `scripts/` — AI Logging
+
+| Script | Khi nào chạy |
+|--------|--------------|
+| `log_hook.py` | Mỗi prompt trong IDE (tự động) |
+| `log_antigravity.py` | Trước `git push` |
+| `log_manual.py` | ChatGPT / web tool (thủ công) |
+| `submit_log.py` | Sau log_antigravity khi push |
+
+---
+
+## Biến môi trường
+
+### Root `.env` (backend)
+
+```env
+OPENAI_API_KEY=sk-...
+DATABASE_URL=sqlite:///./data/app.db
+AI_LOG_SERVER=https://ai-logs.note.transformerlabs.ai/api/ingest
+AI_LOG_API_KEY=<key-rieng-cua-doi>
+CORS_ORIGINS=http://localhost:3000,http://localhost:5173
+```
+
+### `frontend/.env.local` (frontend — tạo khi cần)
+
+```env
+NEXT_PUBLIC_API_URL=http://localhost:8000
+```
+
+---
+
+## AI Logging — Cách hoạt động
+
+```
+IDE hook → log_hook.py → .ai-log/session.jsonl
+Web tool → log_manual.py → .ai-log/session.jsonl
+git push → log_antigravity.py + submit_log.py → AI_LOG_SERVER
+```
+
+Cài hook (một lần):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup_hooks.ps1
+```
+
+---
+
+## Lệnh thường dùng
+
+```bash
+# ── Backend ──
+source .venv/Scripts/activate
+pip install -r requirements.txt
+uvicorn src.main:app --reload --port 8000
+# Swagger: http://localhost:8000/docs
+
+# ── Frontend ──
+cd frontend
+npm install
+npm run dev
+# App: http://localhost:3000
+
+# ── Test & lint backend ──
+pytest
+ruff check src/
+```
+
+---
+
+## Deliverables Demo Day — map file
+
+| # | Deliverable | Vị trí |
+|---|-------------|--------|
+| 1 | Source code | `src/` + `frontend/` |
+| 2 | README | `README.md` |
+| 3 | Architecture | `docs/architecture_diagram.md`, `ARCHITECTURE.md` |
+| 4 | AI logs | LangSmith + `.ai-log/` |
+| 5 | Live URL | Backend Render + Frontend Vercel |
+| 6–7 | Video + Pitch | `presentation/` |
+| 8 | Journal | `JOURNAL.md` |
+| 9 | Worklog | `WORKLOG.md` |
+| 10 | Evaluation | `eval/` |
+
+---
+
+## Quy tắc Git & Push (bắt buộc)
+
+Áp dụng cho **mọi thành viên team** và **AI agent** (Cursor, Claude, Copilot, v.v.) khi làm việc trên repo này.
+
+### Không tự động push
+
+- **KHÔNG** tự ý `git push` sau khi commit, sửa code, hay hoàn thành task
+- **KHÔNG** push lên remote trừ khi user **yêu cầu rõ ràng** (ví dụ: "push lên", "đẩy code lên GitHub")
+- **KHÔNG** force push (`git push --force`) trừ khi user chỉ định cụ thể
+- Commit local được phép khi user yêu cầu; push luôn cần xác nhận riêng
+
+### Chỉ push vào nhánh phụ `hieu-dev`
+
+Nhánh làm việc duy nhất khi push:
+
+| Mục | Giá trị |
+|-----|---------|
+| Nhánh | `hieu-dev` |
+| URL | https://github.com/AI20K-Build-Cohort-2/C2-App-143/tree/hieu-dev |
+
+**Không push** trực tiếp lên `main`, `developer`, hay nhánh khác — trừ khi user chỉ định khác.
+
+**Lệnh push đúng** (chỉ chạy khi được bảo):
+
+```bash
+git checkout hieu-dev
+git push origin hieu-dev
+```
+
+Hoặc lần đầu set upstream:
+
+```bash
+git push -u origin hieu-dev
+```
+
+### Tóm tắt cho AI agent
+
+```
+✅ Được: sửa code local, commit khi user yêu cầu
+❌ Không: tự push sau mỗi task
+✅ Push: chỉ khi user nói rõ + chỉ nhánh hieu-dev
+❌ Không: push main / developer / nhánh khác (mặc định)
+```
+
+---
+
+## Ghi chú
+
+- `.ai-log/*.jsonl` bị **gitignore**
+- `.env` và `frontend/.env.local` **không commit**
+- `node_modules/`, `.next/` **không commit**
+- `frontend/` không có `.git` riêng — thuộc monorepo `C2-App-143`
+- Nhánh push mặc định: **`hieu-dev`** — xem [Quy tắc Git & Push](#quy-tắc-git--push-bắt-buộc)
+- Nhánh chính (`main`) chỉ đồng bộ khi team/ BTC quyết định merge — không push trực tiếp từ dev
