@@ -58,3 +58,11 @@ out/
 # AI logs — tracked structure, ignored content
 .ai-log/*.jsonl
 .ai-log/archive/
+
+backend/.env
+
+backend/node_modules
+
+backend/dist
+
+backend/uploads
