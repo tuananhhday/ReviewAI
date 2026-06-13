@@ -4,7 +4,39 @@
 >
 > Phạm vi: backend Python trong `src/`, test trong `tests/`, cấu hình deploy/Docker/CI liên quan. Frontend chỉ cần thay đổi tối thiểu khi nối API.
 >
-> Cập nhật: 2026-06-12
+> Cập nhật: 2026-06-13
+
+---
+
+## 0. Frontend contract handoff
+
+Backend dev must read these frontend handoff files before implementing API routes used by the Next.js frontend:
+
+| File | Purpose |
+|---|---|
+| `frontend/docs/API_CONTRACT.md` | Endpoint request/response shapes expected by frontend |
+| `frontend/docs/FRONTEND_PRD_ALIGNMENT.md` | Current frontend alignment state versus PRD/schema |
+| `frontend/docs/CLEANUP_BACKLOG.md` | Legacy/demo frontend files that must not be used as backend contract |
+| `frontend/src/types/schema.ts` | Frontend normalized entity and enum definitions |
+
+Core backend implementation should match the normalized flow below:
+
+```text
+import_batches
+-> review_records
+-> review_translations
+-> review_aspects
+-> sentiment_results
+-> issue_clusters
+-> review_issue_mappings
+-> insights
+-> recommendations
+-> trend_metrics
+```
+
+Do not design the backend from legacy flat demo fields such as `review.aspect`, `review.sentiment`, `review.issue`, `recurringIssues`, or `priorities`. Those are marked in frontend code with `TODO(contract-cleanup)`.
+
+> Trạng thái frontend (2026-06-13): các mock API route normalized đã tồn tại trong `frontend/src/app/api/` (`analysis`, `analysis/run`, `analysis/status/[jobId]`, `dashboard/issues`, `dashboard/trends`, `recommendations`, `reviews/import`) cùng service tương ứng (`analysis.ts`, `imports.ts`, `issues.ts`, `recommendations.ts`) và entity `frontend/src/types/schema.ts`. Backend chỉ cần khớp shape trong `frontend/docs/API_CONTRACT.md` để frontend swap mock sang real fetch.
 
 ---
 
@@ -660,14 +692,18 @@ python -m src.db.seed
 
 | Frontend route | Backend endpoint |
 |---|---|
-| `/dashboard` | `/api/v1/dashboard/summary`, `/dashboard/insights` |
-| `/reviews` | `/api/v1/reviews` |
+| `/dashboard` | `/api/v1/dashboard/summary`, `/api/v1/dashboard/issues`, `/api/v1/dashboard/trends` |
+| `/reviews` | `/api/v1/reviews` or compatibility shim for current `GET /api/reviews` shape |
+| `/reviews/import` | `/api/v1/reviews/import` |
 | `/reviews/reply` | `/api/v1/reviews/{id}/reply-draft`, `/reply-drafts/{id}/approve`, `/send` |
+| `/ai-analysis` | `/api/v1/analysis`, `/api/v1/analysis/run`, `/api/v1/analysis/status/{job_id}` |
 | `/ai-assistant` | `/api/v1/assistant/chat` |
 | `/alerts` | `/api/v1/alerts` |
-| `/recurring-issues` | `/api/v1/issues` |
-| `/priorities` | `/api/v1/actions` |
+| `/recurring-issues` | `/api/v1/dashboard/issues` or `/api/v1/issues` with the `IssueCluster` evidence shape |
+| `/priorities` | `/api/v1/recommendations` |
 | `/reports` | `/api/v1/reports` |
+
+For exact frontend mock endpoint shapes, mirror `frontend/docs/API_CONTRACT.md` first. The `/api/v1/*` names above are backend-facing equivalents; keep a thin frontend proxy or service mapping if route names differ.
 
 ---
 

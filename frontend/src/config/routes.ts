@@ -75,6 +75,12 @@ export const routes: PageRoute[] = [
     layout: 'app',
   },
   {
+    id: 'reviews-import',
+    route: '/reviews/import',
+    title: 'Import review',
+    layout: 'app',
+  },
+  {
     id: 'ai-analysis',
     route: '/ai-analysis',
     title: 'Phân tích AI',

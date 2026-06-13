@@ -1,3 +1,30 @@
 export type { DashboardData, Metric, AspectSentiment, Issue, Review, ActionItem } from './dashboard';
 export type { ReviewsData, ReviewListItem, ReviewSentiment } from './reviews';
 export type { AlertsData, AlertItem, AlertSeverity } from './alerts';
+export type {
+  AnalysisJob,
+  AnalysisJobStatus,
+  Aspect,
+  Hotel,
+  HotelPlatformAccount,
+  ImportBatch,
+  Insight,
+  IssueCluster,
+  ModelRun,
+  Organization,
+  PeriodType,
+  PlatformCode,
+  ProcessingStatus,
+  PromptVersion,
+  Recommendation,
+  RecommendationStatus,
+  ReviewAspect,
+  ReviewIssueMapping,
+  ReviewPlatform,
+  ReviewRecord,
+  ReviewTranslation,
+  SentimentLabel,
+  SentimentResult,
+  SeverityLevel,
+  TrendMetric,
+} from './schema';

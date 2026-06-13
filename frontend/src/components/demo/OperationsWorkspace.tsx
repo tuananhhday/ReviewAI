@@ -12,11 +12,39 @@ import {
   TrendingUp,
   UserPlus,
 } from 'lucide-react';
-import { alerts as seedAlerts, priorities as seedPriorities } from '@/lib/demo-data';
+import { alerts as seedAlerts, recommendationRecords } from '@/lib/demo-data';
 import { DemoPageHeader } from './DemoPageHeader';
 
 type AlertItem = (typeof seedAlerts)[number];
-type PriorityItem = (typeof seedPriorities)[number];
+
+type PriorityItem = {
+  id: string;
+  title: string;
+  owner: string;
+  impact: number;
+  urgency: number;
+  priorityScore: number;
+  status: string;
+  expected: string;
+};
+
+const recommendationStatusLabel = {
+  new: 'Mới',
+  in_progress: 'Đang xử lý',
+  done: 'Hoàn thành',
+  dismissed: 'Từ chối',
+} as const;
+
+const seedPriorities: PriorityItem[] = recommendationRecords.map((item) => ({
+  id: item.id,
+  title: item.title,
+  owner: item.owner,
+  impact: item.impactScore,
+  urgency: item.urgencyScore,
+  priorityScore: item.priorityScore,
+  status: recommendationStatusLabel[item.status],
+  expected: item.expectedOutcome,
+}));
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(' ');
@@ -145,7 +173,7 @@ function PriorityMatrix({
       <div className="absolute inset-y-5 left-1/2 border-l border-dashed border-slate-300" />
       <span className="absolute left-5 top-4 text-xs font-semibold text-slate-500">Tác động cao</span>
       <span className="absolute bottom-4 right-5 text-xs font-semibold text-slate-500">Khẩn cấp cao</span>
-      {items.map((item) => {
+      {items.map((item, index) => {
         const x = 18 + (item.urgency / 10) * 76;
         const y = 90 - (item.impact / 10) * 76;
         return (
@@ -160,7 +188,7 @@ function PriorityMatrix({
             style={{ left: `${x}%`, top: `${y}%` }}
             title={item.title}
           >
-            {item.id.replace('ACT-', '')}
+            {index + 1}
           </button>
         );
       })}
@@ -306,7 +334,7 @@ export function PrioritiesHome() {
     setItems((current) => current.map((item) => (item.id === selected.id ? { ...item, status } : item)));
   };
 
-  const sorted = useMemo(() => [...items].sort((a, b) => b.impact + b.urgency - (a.impact + a.urgency)), [items]);
+  const sorted = useMemo(() => [...items].sort((a, b) => b.priorityScore - a.priorityScore), [items]);
 
   const startTopActions = () => {
     const ids = new Set(sorted.slice(0, 2).map((item) => item.id));
@@ -372,7 +400,7 @@ export function PrioritiesHome() {
             </div>
             <PriorityBadge item={selected} />
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
               <p className="text-xs font-semibold text-slate-500">Impact</p>
               <p className="mt-1 text-2xl font-bold text-slate-950">{selected.impact}/10</p>
@@ -380,6 +408,10 @@ export function PrioritiesHome() {
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
               <p className="text-xs font-semibold text-slate-500">Urgency</p>
               <p className="mt-1 text-2xl font-bold text-slate-950">{selected.urgency}/10</p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <p className="text-xs font-semibold text-slate-500">Priority</p>
+              <p className="mt-1 text-2xl font-bold text-slate-950">{selected.priorityScore}</p>
             </div>
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
               <p className="text-xs font-semibold text-slate-500">Expected</p>

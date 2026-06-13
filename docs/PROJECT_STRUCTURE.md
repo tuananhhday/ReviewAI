@@ -1,7 +1,7 @@
 # Cấu trúc thư mục dự án C2-App-143
 
 > Tài liệu mô tả toàn bộ cấu trúc repo, vai trò từng thư mục/file, và luồng AI logging.
-> Cập nhật: tháng 6/2026
+> Cập nhật: 2026-06-13
 
 ---
 
@@ -39,6 +39,9 @@ frontend/  ──HTTP──►  src/api/  ──►  src/agents/  ──►  LLM
 | 1 | [`frontend/AI-INSTRUCTIONS.md`](../frontend/AI-INSTRUCTIONS.md) | Quy tắc coding, kiến trúc, prompt mẫu, hai luồng UI/data |
 | 2 | [`frontend/README.md`](../frontend/README.md) | Bản đồ thư mục, stack, lệnh chạy, cấu trúc route |
 | 3 | [`frontend/USER_INTERACTIONS_SPEC.md`](../frontend/USER_INTERACTIONS_SPEC.md) | Hành vi UI/UX, navigation, form, button — source of truth cho test |
+| 4 | [`frontend/docs/API_CONTRACT.md`](../frontend/docs/API_CONTRACT.md) | Contract endpoint/request/response frontend expects from backend |
+| 5 | [`frontend/docs/FRONTEND_PRD_ALIGNMENT.md`](../frontend/docs/FRONTEND_PRD_ALIGNMENT.md) | Trang thai frontend so voi PRD/schema nhom |
+| 6 | [`frontend/docs/CLEANUP_BACKLOG.md`](../frontend/docs/CLEANUP_BACKLOG.md) | File legacy/demo can don sau, khong dung lam backend contract |
 
 **Không được:**
 - Sửa frontend mà chưa đọc 3 file trên
@@ -63,6 +66,10 @@ C2-App-143/
 │   ├── AI-INSTRUCTIONS.md            # 📌 BẮT BUỘC ĐỌC trước khi sửa frontend
 │   ├── README.md                     # 📌 BẮT BUỘC ĐỌC — bản đồ dự án frontend
 │   ├── USER_INTERACTIONS_SPEC.md     # 📌 BẮT BUỘC ĐỌC — spec tương tác người dùng
+│   ├── docs/                         # Frontend/backend handoff docs
+│   │   ├── API_CONTRACT.md           # Endpoint/request/response contract
+│   │   ├── FRONTEND_PRD_ALIGNMENT.md # Frontend alignment against PRD/schema
+│   │   └── CLEANUP_BACKLOG.md        # Legacy/demo cleanup notes
 │   ├── package.json                  # Next.js 16, React 19, Tailwind v4
 │   ├── next.config.mjs
 │   ├── tsconfig.json
@@ -86,16 +93,22 @@ C2-App-143/
 │       │   │   ├── integrations/
 │       │   │   └── layout.tsx
 │       │   ├── api/                  # Next.js API routes (mock data hiện tại)
+│       │   │   ├── dashboard/ reviews/ alerts/ health/      # legacy view endpoints
+│       │   │   ├── analysis/ analysis/run/ analysis/status/[jobId]/
+│       │   │   ├── dashboard/issues/ dashboard/trends/
+│       │   │   ├── recommendations/
+│       │   │   └── reviews/import/                          # normalized endpoints (xem API_CONTRACT.md)
 │       │   ├── login/ register/ onboarding/ …
 │       │   ├── layout.tsx
 │       │   └── globals.css
-│       ├── components/               # React components (ai/, layout/, demo/, HtmlPage…)
-│       ├── config/                   # routes.ts, app-nav.ts
+│       ├── components/               # React components (ai/, layout/, demo/, import/, HtmlPage…)
+│       │   └── import/               # ReviewImportWizard
+│       ├── config/                   # routes.ts (34 trang), app-nav.ts
 │       ├── content/                  # HTML Stitch demo content (*.ts)
-│       ├── lib/                      # Utilities, mock-data, navigation
-│       ├── services/                 # Data layer (gọi API / mock)
+│       ├── lib/                      # Utilities, mock-data, demo-data, navigation
+│       ├── services/                 # Data layer: dashboard, reviews, alerts (legacy) + analysis, imports, issues, recommendations (normalized)
 │       ├── styles/                   # stitch-components.css
-│       └── types/                    # TypeScript types
+│       └── types/                    # TypeScript types: dashboard/reviews/alerts (legacy) + schema.ts (normalized entities)
 │
 ├── src/                              # ⭐ BACKEND — FastAPI + LangGraph Agent
 │   ├── main.py                       # Entry point FastAPI, CORS, mount router
@@ -168,12 +181,18 @@ C2-App-143/
 
 | Thành phần | Vai trò |
 |------------|---------|
+| `docs/` | Frontend/backend handoff docs: API contract, PRD alignment, cleanup backlog |
 | `src/app/(app)/` | ~30 màn hình dashboard (reviews, AI, alerts, reports…) |
+| `src/app/(app)/reviews/import/` | Route import review theo normalized import batch flow |
 | `src/app/api/` | API routes Next.js (mock data, sẵn sàng nối backend) |
+| `src/app/api/analysis`, `dashboard/issues`, `dashboard/trends`, `recommendations`, `reviews/import` | Normalized mock API routes documented in `frontend/docs/API_CONTRACT.md` |
 | `src/components/` | UI components: `HtmlPage`, layout, AI chat widget |
+| `src/components/import/` | Review import wizard (`ReviewImportWizard`) |
 | `src/content/` | HTML Stitch demo (luồng UI tạm thời) |
 | `src/services/` + `src/types/` | Luồng data chuẩn (ưu tiên khi thêm tính năng) |
-| `src/config/routes.ts` | Định nghĩa route — đồng bộ với `USER_INTERACTIONS_SPEC.md` |
+| `src/services/analysis.ts`, `imports.ts`, `issues.ts`, `recommendations.ts` | Service normalized cho analysis job, import batch, issue cluster, recommendation |
+| `src/types/schema.ts` | Normalized ReviewAI entity/enums used for backend handoff |
+| `src/config/routes.ts` | Định nghĩa 34 route — đồng bộ với `USER_INTERACTIONS_SPEC.md` |
 
 **Chạy frontend:**
 

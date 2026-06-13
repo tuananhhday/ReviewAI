@@ -56,6 +56,7 @@ export const APP_NAV_FOOTER: NavItem[] = [
 export const PAGE_TITLES: Record<string, string> = {
   dashboard: 'Trang chủ',
   reviews: 'Đánh giá',
+  'reviews-import': 'Import review',
   'ai-analysis': 'Phân tích AI',
   'ai-assistant': 'Trợ lý AI',
   'recurring-issues': 'Vấn đề lặp lại',

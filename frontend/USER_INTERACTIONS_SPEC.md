@@ -146,6 +146,20 @@ Luu y quan trong: mot so HTML demo co `onclick="..."` nhu `switchTab(...)`, `tog
 | Xem ban dich | Ky vong san pham: toggle ban dich; hien tai demo action. |
 | Pagination | Demo action; click khong doi page that. |
 
+### `/reviews/import`
+
+Component: `src/components/import/ReviewImportWizard.tsx`. Wizard 3 buoc: Chon nguon -> Preview -> Tao batch.
+
+| Tuong tac | Hanh vi ky vong |
+| --- | --- |
+| Quay lai review | Den `/reviews`. |
+| Chon file (input type file) | Cap nhat ten file theo file user chon va chuyen sang buoc Preview. |
+| Dung file demo | Set ten file demo `reviews_google_demo.csv` va chuyen sang buoc Preview. |
+| Xem preview | Chuyen sang buoc Preview (hien 5 dong dau review_records sau mapping). |
+| Xac nhan import va chay AI | Chi enable tu buoc Preview tro di; chuyen sang buoc Tao batch, status batch thanh `queued`. Hien tai mock, chua goi API that. |
+| Theo doi AI | Sau khi tao batch, den `/ai-analysis`. |
+| Xem issue clusters | Sau khi tao batch, den `/recurring-issues`. |
+
 ### `/reviews/reply`
 
 | Tuong tac | Hanh vi ky vong |

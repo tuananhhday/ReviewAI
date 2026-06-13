@@ -41,8 +41,10 @@ Cấu trúc chính (đọc README.md):
 - src/app/ — routes (public | onboarding | (app) shell) + app/api/
 - src/content/ — HTML Stitch export (demo UI, đang chuyển dần sang React)
 - src/components/ — layout (AppSidebar, AppHeader), HtmlPage, AiChat*
-- src/config/ — app-nav.ts (menu), routes.ts (manifest 33 trang)
+- src/config/ — app-nav.ts (menu), routes.ts (manifest 34 trang)
 - src/types/ + src/services/ + src/lib/mock-data*.ts — tầng dữ liệu (pattern Fronend)
+- src/types/schema.ts — normalized entity/enum (ReviewRecord, IssueCluster, Recommendation…) cho backend handoff
+- docs/ — API_CONTRACT.md, FRONTEND_PRD_ALIGNMENT.md, CLEANUP_BACKLOG.md (handoff backend)
 - scripts/ — convert-pages, generate-next-pages, update-map
 
 Layout app: src/app/(app)/layout.tsx bọc AppLayoutShell (sidebar + header + AiChatWidget).
@@ -118,7 +120,12 @@ Thêm route mới: [path, ví dụ: /insights]
 | Mock dashboard | `src/lib/mock-data.ts` |
 | Mock reviews/alerts | `src/lib/mock-data-extra.ts` |
 | Gọi data server-side | `src/services/*.ts` |
-| API REST nội bộ | `src/app/api/*/route.ts` |
+| Service normalized (analysis/import/issue/recommendation) | `src/services/analysis.ts`, `imports.ts`, `issues.ts`, `recommendations.ts` |
+| Entity/enum normalized | `src/types/schema.ts` |
+| Wizard import review | `src/components/import/ReviewImportWizard.tsx`, route `/reviews/import` |
+| Contract API cho backend | `docs/API_CONTRACT.md` |
+| Trạng thái PRD / cleanup backlog | `docs/FRONTEND_PRD_ALIGNMENT.md`, `docs/CLEANUP_BACKLOG.md` |
+| API REST nội bộ | `src/app/api/*/route.ts` (normalized: `analysis`, `dashboard/issues`, `dashboard/trends`, `recommendations`, `reviews/import`) |
 | Theme / font / CSS global | `src/app/globals.css` |
 | Style từ Stitch | `src/styles/stitch-components.css` — import trong `src/app/layout.tsx` |
 | Yêu cầu môi trường / cách chạy | `requirements.txt`, `package.json`, `README.md` |
@@ -144,7 +151,7 @@ Thêm route mới: [path, ví dụ: /insights]
 12. Nav public landing dùng: **Tính năng | Dành cho ai | Tích hợp | Demo**. Không thêm lại "Bảng giá" nếu không có yêu cầu rõ ràng.
 13. Ba trang public marketing (`/`, `/danh-cho-ai`, `/tich-hop`) đang dùng chung các class hero cao cấp trong `globals.css`: `hero-premium-bg`, `hero-title`, `hero-insight`, `hero-copy`, `hero-cta-primary`, `hero-cta-secondary`, `dashboard-preview-frame`, `integration-preview-frame`.
 14. **CSS Stitch:** luôn import `@/styles/stitch-components.css` trong `layout.tsx`. Không `@import` file này trong `globals.css`.
-15. Sau khi sửa code, route, UI, hành vi click/form, cấu trúc thư mục hoặc quy tắc vận hành, luôn rà soát và cập nhật đồng bộ 3 file tài liệu nếu bị ảnh hưởng: `AI-INSTRUCTIONS.md`, `README.md`, `USER_INTERACTIONS_SPEC.md`.
+15. Sau khi sửa code, route, UI, hành vi click/form, cấu trúc thư mục hoặc quy tắc vận hành, luôn rà soát và cập nhật đồng bộ 3 file tài liệu nếu bị ảnh hưởng: `AI-INSTRUCTIONS.md`, `README.md`, `USER_INTERACTIONS_SPEC.md`. Nếu đổi entity/enum hoặc shape API normalized, cập nhật thêm `src/types/schema.ts`, `docs/API_CONTRACT.md` và `docs/CLEANUP_BACKLOG.md` trong cùng PR.
 16. `requirements.txt` chỉ ghi yêu cầu môi trường cho người mới tải repo. Không thêm package Python vào file này nếu dự án vẫn là Next.js; dependency JavaScript phải nằm trong `package.json` / `package-lock.json`.
 
 ---

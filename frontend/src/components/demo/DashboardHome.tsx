@@ -4,7 +4,13 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Bot, MessageSquareReply, Star, TrendingUp } from 'lucide-react';
 import {
+  getIssueEvidence,
+  importBatches,
+  insights,
+  issueClusters,
   platformSummary,
+  recommendationRecords,
+  reviewRecords,
   reviews,
   sentimentLabels,
   sentimentSummary,
@@ -16,6 +22,7 @@ import {
 } from '@/lib/demo-data';
 import { BarChart, DonutChart, LineChart, StackedBarChart } from './DemoCharts';
 import { DemoPageHeader } from './DemoPageHeader';
+// TODO(contract-cleanup): remove LegacyDashboardDemo after DemoViews.tsx is deleted.
 import { DashboardDemo as LegacyDashboardDemo } from './DemoViews';
 
 const rangeLabels: Record<TimeRange, string> = {
@@ -79,26 +86,18 @@ function Card({ title, action, children }: { title: string; action?: React.React
   );
 }
 
-const dashboardEvidence = [
-  {
-    title: 'Phòng ồn đang kéo rating xuống',
-    confidence: 78,
-    route: '/recurring-issues',
-    proof: ['RV-1003: Phòng gần đường khá ồn vào ban đêm.', 'RV-1009: Đêm mất ngủ vì tiếng xe và tiếng nhạc từ đường.'],
-  },
-  {
-    title: 'Bữa sáng cần đa dạng hơn',
-    confidence: 74,
-    route: '/ai-analysis',
-    proof: ['RV-1002: Breakfast options were limited.', 'RV-1008: Breakfast needs more local food and fresh fruit.'],
-  },
-  {
-    title: 'Nhân viên là điểm mạnh marketing',
-    confidence: 86,
-    route: '/reviews',
-    proof: ['RV-1001: Nhân viên thân thiện, hỗ trợ nhanh.', 'RV-1007: Lễ tân xử lý yêu cầu đổi phòng rất nhanh.'],
-  },
-];
+const dashboardEvidence = insights.map((insight) => {
+  const proof = insight.issueClusterId
+    ? getIssueEvidence(insight.issueClusterId).map(({ mapping, review }) => `${review?.id ?? mapping.reviewId}: ${mapping.evidenceQuote}`)
+    : ['RV-1001: Nhân viên thân thiện, hỗ trợ nhanh.', 'RV-1007: Lễ tân xử lý yêu cầu đổi phòng rất nhanh.'];
+
+  return {
+    title: insight.title,
+    confidence: Math.round(insight.confidence * 100),
+    route: insight.issueClusterId ? '/recurring-issues' : '/reviews',
+    proof,
+  };
+});
 
 function StatCard({
   label,
@@ -224,6 +223,7 @@ export function DashboardHome() {
   });
   const latestTrend = trendData[range];
   const averageRating = (reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length).toFixed(1);
+  const importedReviewCount = importBatches.reduce((sum, batch) => sum + batch.importedRows, 0);
   const platformSentiment = (['Google', 'Booking', 'Agoda', 'TripAdvisor'] as Platform[]).map((label) => {
     const source = reviews.filter((review) => review.platform === label);
     const total = source.length || 1;
@@ -239,9 +239,9 @@ export function DashboardHome() {
     <PageFrame>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Rating trung bình" value={averageRating} delta="+0.2 so với kỳ trước" icon={<Star className="h-5 w-5" />} sparkline="M2 21 C12 18, 16 12, 25 15 S39 24, 48 16 S63 6, 82 8" />
-        <StatCard label="Tổng review" value="1,247" delta="+89 review mới" icon={<MessageSquareReply className="h-5 w-5" />} sparkline="M2 23 C11 20, 18 20, 25 16 S39 12, 47 14 S61 9, 82 5" />
+        <StatCard label="Tổng review" value={importedReviewCount.toLocaleString('vi-VN')} delta={`${reviewRecords.length} review đã chuẩn hóa`} icon={<MessageSquareReply className="h-5 w-5" />} sparkline="M2 23 C11 20, 18 20, 25 16 S39 12, 47 14 S61 9, 82 5" />
         <StatCard label="Sentiment tích cực" value="67%" delta="+5% trong 30 ngày" icon={<TrendingUp className="h-5 w-5" />} sparkline="M2 19 C13 11, 19 14, 27 12 S42 10, 51 9 S67 6, 82 4" />
-        <StatCard label="Cần xử lý" value="14" delta="4 vấn đề ưu tiên cao" icon={<AlertTriangle className="h-5 w-5" />} tone="alert" sparkline="M2 8 C12 10, 17 18, 27 14 S42 7, 52 12 S67 22, 82 18" />
+        <StatCard label="Cần xử lý" value={String(issueClusters.length)} delta={`${recommendationRecords.length} hành động từ issue cluster`} icon={<AlertTriangle className="h-5 w-5" />} tone="alert" sparkline="M2 8 C12 10, 17 18, 27 14 S42 7, 52 12 S67 22, 82 18" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">

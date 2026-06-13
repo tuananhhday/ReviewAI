@@ -49,7 +49,7 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
   const [lastPrompt, setLastPrompt] = useState('');
   const [reportingId, setReportingId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState('');
-  const timeoutRef = useRef<ReturnType<typeof window.setTimeout> | null>(null);
+  const timeoutRef = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

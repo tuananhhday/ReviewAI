@@ -9,6 +9,10 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 ## 📂 Cấu trúc thư mục dự án (Folder Structure)
 
 ```text
+├── docs/
+│   ├── API_CONTRACT.md
+│   ├── CLEANUP_BACKLOG.md
+│   └── FRONTEND_PRD_ALIGNMENT.md
 ├── public/
 │   ├── brand-icons/
 │   │   ├── agoda.ico
@@ -66,6 +70,8 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   │   │   │   │   └── page.tsx
 │   │   │   │   └── page.tsx
 │   │   │   ├── reviews/
+│   │   │   │   ├── import/
+│   │   │   │   │   └── page.tsx
 │   │   │   │   ├── reply/
 │   │   │   │   │   └── page.tsx
 │   │   │   │   └── page.tsx
@@ -81,11 +87,26 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   │   ├── api/
 │   │   │   ├── alerts/
 │   │   │   │   └── route.ts
+│   │   │   ├── analysis/
+│   │   │   │   ├── run/
+│   │   │   │   │   └── route.ts
+│   │   │   │   ├── status/
+│   │   │   │   │   └── [jobId]/
+│   │   │   │   │       └── route.ts
+│   │   │   │   └── route.ts
 │   │   │   ├── dashboard/
+│   │   │   │   ├── issues/
+│   │   │   │   │   └── route.ts
+│   │   │   │   ├── trends/
+│   │   │   │   │   └── route.ts
 │   │   │   │   └── route.ts
 │   │   │   ├── health/
 │   │   │   │   └── route.ts
+│   │   │   ├── recommendations/
+│   │   │   │   └── route.ts
 │   │   │   └── reviews/
+│   │   │       ├── import/
+│   │   │       │   └── route.ts
 │   │   │       └── route.ts
 │   │   ├── danh-cho-ai/
 │   │   │   └── page.tsx
@@ -134,6 +155,8 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   │   │   ├── OperationsWorkspace.tsx
 │   │   │   ├── ReportsWorkspace.tsx
 │   │   │   └── ReviewWorkspace.tsx
+│   │   ├── import/
+│   │   │   └── ReviewImportWizard.tsx
 │   │   ├── layout/
 │   │   │   ├── AppHeader.tsx
 │   │   │   ├── AppLayout.tsx
@@ -188,8 +211,12 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   │   └── utils.ts
 │   ├── services/
 │   │   ├── alerts.ts
+│   │   ├── analysis.ts
 │   │   ├── dashboard.ts
+│   │   ├── imports.ts
 │   │   ├── index.ts
+│   │   ├── issues.ts
+│   │   ├── recommendations.ts
 │   │   └── reviews.ts
 │   ├── styles/
 │   │   └── stitch-components.css
@@ -197,7 +224,8 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │       ├── alerts.ts
 │       ├── dashboard.ts
 │       ├── index.ts
-│       └── reviews.ts
+│       ├── reviews.ts
+│       └── schema.ts
 ├── AI-INSTRUCTIONS.md
 ├── dev-server.err.log
 ├── dev-server.log
@@ -268,7 +296,7 @@ graph LR
 
 ---
 
-## 🗺 Bản đồ route (33 trang)
+## 🗺 Bản đồ route (34 trang)
 
 | Route | ID | Layout |
 |-------|-----|--------|
@@ -286,6 +314,7 @@ graph LR
 | `/onboarding/complete` | onboarding-complete | onboarding |
 | `/dashboard` | dashboard | app |
 | `/reviews` | reviews | app |
+| `/reviews/import` | reviews-import | app |
 | `/reviews/reply` | review-reply | app |
 | `/ai-analysis` | ai-analysis | app |
 | `/ai-assistant` | ai-assistant | app |
@@ -311,6 +340,23 @@ Manifest đầy đủ: `src/config/routes.ts` · Menu sidebar: `src/config/app-n
 ---
 
 ## 🔌 API nội bộ
+
+Contract đầy đủ (request/response shape) ở [`docs/API_CONTRACT.md`](./docs/API_CONTRACT.md).
+
+**Endpoint normalized (luồng chuẩn — backend nên implement theo nhóm này):**
+
+| Endpoint | Service | Mô tả |
+|----------|---------|-------|
+| `GET /api/reviews/import` | `getImportBatchesData()` | Danh sách import batch |
+| `POST /api/reviews/import` | `createReviewImport()` | Tạo import batch + queue analysis job |
+| `GET /api/analysis` | `getAnalysisOverviewData()` | Job, model run, prompt version |
+| `POST /api/analysis/run` | `runAnalysisJob()` | Chạy/retry analysis job |
+| `GET /api/analysis/status/[jobId]` | `getAnalysisStatus()` | Trạng thái 1 job |
+| `GET /api/dashboard/issues` | `getIssuesData()` | Issue cluster + aspect + review evidence |
+| `GET /api/dashboard/trends` | — | Trend metrics normalized |
+| `GET /api/recommendations` | `getRecommendationsData()` | Recommendation + issue/insight context |
+
+**Endpoint legacy (view-model demo — không dùng làm contract backend):**
 
 | Endpoint | Service | Mô tả |
 |----------|---------|-------|
@@ -436,4 +482,10 @@ npm run update-map
 ## 🔗 Tài liệu liên quan
 
 - [AI-INSTRUCTIONS.md](./AI-INSTRUCTIONS.md) — prompt mẫu & quy tắc cho AI
+- [USER_INTERACTIONS_SPEC.md](./USER_INTERACTIONS_SPEC.md) — spec hành vi UI/UX, source of truth cho test
+- [docs/API_CONTRACT.md](./docs/API_CONTRACT.md) — contract endpoint/request/response cho backend
+- [docs/FRONTEND_PRD_ALIGNMENT.md](./docs/FRONTEND_PRD_ALIGNMENT.md) — trạng thái frontend so với PRD/schema
+- [docs/CLEANUP_BACKLOG.md](./docs/CLEANUP_BACKLOG.md) — file legacy/demo cần dọn sau
+- [`src/types/schema.ts`](./src/types/schema.ts) — normalized entity & enum của ReviewAI
+- [../docs/PROJECT_STRUCTURE.md](../docs/PROJECT_STRUCTURE.md), [../docs/BACKEND_BUILD_PLAN.md](../docs/BACKEND_BUILD_PLAN.md) — cấu trúc repo & kế hoạch backend
 - Repo **Fronend** — mẫu kiến trúc Dashboard React + shadcn (1 trang)

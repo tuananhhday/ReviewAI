@@ -20,7 +20,7 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
-import { platformSummary, priorities, reports, reviews, sentimentSummary, trendData } from '@/lib/demo-data';
+import { importBatches, platformSummary, recommendationRecords, reports, sentimentSummary, trendData } from '@/lib/demo-data';
 import { BarChart, DonutChart, LineChart } from './DemoCharts';
 import { DemoPageHeader } from './DemoPageHeader';
 
@@ -28,6 +28,15 @@ type Report = (typeof reports)[number];
 
 const reportTypes = ['Tổng quan', 'AI Intelligence', 'Đối thủ', 'Ưu tiên hành động'];
 const exportSections = ['KPI tổng quan', 'Rating theo thời gian', 'Sentiment & nền tảng', 'Review tiêu biểu', 'Hành động ưu tiên'];
+const importedReviewCount = importBatches.reduce((sum, batch) => sum + batch.importedRows, 0);
+const reportPriorities = recommendationRecords.map((item) => ({
+  id: item.id,
+  title: item.title,
+  owner: item.owner,
+  expected: item.expectedOutcome,
+  priorityScore: item.priorityScore,
+}));
+const highPriorityCount = reportPriorities.filter((item) => item.priorityScore >= 400).length;
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(' ');
@@ -164,8 +173,8 @@ function ReportPreview({ report }: { report: Report }) {
       />
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard icon={Star} label="Rating" value={String(report.score)} helper={report.range} />
-        <StatCard icon={FileText} label="Review" value={String(reviews.length)} helper="Tổng hợp từ 4 nền tảng" tone="blue" />
-        <StatCard icon={Lightbulb} label="Action" value={String(priorities.length)} helper="2 ưu tiên cao" tone="amber" />
+        <StatCard icon={FileText} label="Review" value={importedReviewCount.toLocaleString('vi-VN')} helper="Tổng hợp từ import batch" tone="blue" />
+        <StatCard icon={Lightbulb} label="Action" value={String(reportPriorities.length)} helper={`${highPriorityCount} ưu tiên cao`} tone="amber" />
       </div>
       <div className="mt-6">
         <LineChart points={trendData['7d'].map((item) => ({ label: item.label, value: item.rating }))} suffix=" sao" color="#059669" />
@@ -247,7 +256,7 @@ export function ReportsHome() {
 
 export function ReportDetailHome() {
   const report = reports[0];
-  const topPriority = priorities[0];
+  const topPriority = reportPriorities[0];
 
   return (
     <div className="space-y-6">
@@ -271,8 +280,8 @@ export function ReportDetailHome() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard icon={CalendarDays} label="Kỳ báo cáo" value="7 ngày" helper={report.range} />
         <StatCard icon={Star} label="Rating" value={String(report.score)} helper="+0.2 so với kỳ trước" />
-        <StatCard icon={FileText} label="Review phân tích" value="1,247" helper="Đã loại trùng dữ liệu" tone="blue" />
-        <StatCard icon={Lightbulb} label="Ưu tiên cao" value="2" helper="Cần xử lý trong 72h" tone="rose" />
+        <StatCard icon={FileText} label="Review phân tích" value={importedReviewCount.toLocaleString('vi-VN')} helper="Đã loại trùng dữ liệu" tone="blue" />
+        <StatCard icon={Lightbulb} label="Ưu tiên cao" value={String(highPriorityCount)} helper="Cần xử lý trong 72h" tone="rose" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1.35fr_0.9fr]">
@@ -285,7 +294,7 @@ export function ReportDetailHome() {
           <Card>
             <SectionHeader title="Hành động ưu tiên" description="Những việc nên đưa vào kế hoạch vận hành tuần tới." />
             <div className="space-y-3">
-              {priorities.map((priority) => (
+              {reportPriorities.map((priority) => (
                 <div key={priority.id} className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_120px_120px] sm:items-center">
                   <div>
                     <p className="text-xs font-semibold text-slate-500">{priority.id} · {priority.owner}</p>
@@ -428,11 +437,11 @@ export function ReportExportHome() {
                     Rating
                   </span>
                   <span className="rounded-lg bg-slate-50 p-3 text-sm">
-                    <b className="block text-2xl text-slate-950">{reviews.length}</b>
+                    <b className="block text-2xl text-slate-950">{importedReviewCount.toLocaleString('vi-VN')}</b>
                     Review mẫu
                   </span>
                   <span className="rounded-lg bg-slate-50 p-3 text-sm">
-                    <b className="block text-2xl text-slate-950">{priorities.length}</b>
+                    <b className="block text-2xl text-slate-950">{reportPriorities.length}</b>
                     Action
                   </span>
                 </div>

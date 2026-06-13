@@ -1,5 +1,8 @@
 'use client';
 
+// TODO(contract-cleanup): legacy all-in-one demo views kept for compatibility.
+// Do not use this file as backend contract; use dedicated workspace components
+// and docs/API_CONTRACT.md instead.
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import Link from 'next/link';

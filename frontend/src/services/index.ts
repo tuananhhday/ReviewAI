@@ -10,3 +10,7 @@
 export { getDashboardData } from './dashboard';
 export { getReviewsData } from './reviews';
 export { getAlertsData } from './alerts';
+export { getAnalysisOverviewData, getAnalysisStatus, runAnalysisJob } from './analysis';
+export { getIssuesData } from './issues';
+export { getRecommendationsData } from './recommendations';
+export { createReviewImport, getImportBatchesData } from './imports';

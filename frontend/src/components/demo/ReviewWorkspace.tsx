@@ -13,8 +13,18 @@ import {
   Search,
   Send,
   Sparkles,
+  Upload,
 } from 'lucide-react';
-import { reviews, sentimentLabels, type Platform, type ReviewDemo, type Sentiment } from '@/lib/demo-data';
+import {
+  getReviewAspectAnalysis,
+  importBatches,
+  reviewRecords,
+  reviews,
+  sentimentLabels,
+  type Platform,
+  type ReviewDemo,
+  type Sentiment,
+} from '@/lib/demo-data';
 import { DemoPageHeader } from './DemoPageHeader';
 
 function cx(...classes: Array<string | false | null | undefined>) {
@@ -97,6 +107,8 @@ function ReviewCard({
   onApprove?: (review: ReviewDemo) => void;
 }) {
   const confidence = reviewConfidence(review);
+  const normalized = reviewRecords.find((item) => item.id === review.id);
+  const aspectAnalysis = getReviewAspectAnalysis(review.id);
   return (
     <article
       className={cx(
@@ -109,7 +121,7 @@ function ReviewCard({
         <button type="button" onClick={() => onSelect?.(review)} className="min-w-0 text-left">
           <p className="font-semibold text-slate-950">{review.author}</p>
           <p className="mt-0.5 text-xs text-slate-500">
-            {review.date} · {review.language} · {review.aspect}
+            {review.date} · {review.language} · {normalized?.processingStatus ?? 'imported'}
           </p>
         </button>
         <ReviewMetaBadges review={review} />
@@ -117,6 +129,18 @@ function ReviewCard({
       <button type="button" onClick={() => onSelect?.(review)} className="mt-3 block text-left text-sm leading-6 text-slate-700">
         {review.content}
       </button>
+      {aspectAnalysis.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {aspectAnalysis.map(({ reviewAspect, aspect, sentiment }) => (
+            <Badge
+              key={reviewAspect.id}
+              className={sentiment?.label === 'negative' ? 'bg-rose-50 text-rose-700' : sentiment?.label === 'neutral' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}
+            >
+              {aspect?.name ?? review.aspect} · {Math.round(reviewAspect.confidence * 100)}%
+            </Badge>
+          ))}
+        </div>
+      )}
       {review.issue && <p className="mt-2 text-xs font-semibold text-rose-700">Vấn đề: {review.issue}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <Badge className={confidence < 70 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}>
@@ -205,6 +229,7 @@ export function ReviewsHome() {
   const unresolvedCount = reviews.filter((review) => review.issue).length;
   const queueItems = [...filtered].sort((a, b) => reviewQueueScore(b) - reviewQueueScore(a));
   const pendingCount = Object.values(queueStatus).filter((status) => status === 'Chờ duyệt').length;
+  const importedReviewCount = importBatches.reduce((sum, batch) => sum + batch.importedRows, 0);
 
   const approveReview = (review: ReviewDemo) => {
     setQueueStatus((current) => ({ ...current, [review.id]: 'Đã duyệt' }));
@@ -224,18 +249,24 @@ export function ReviewsHome() {
         title="Quản lý review tập trung"
         description="Tìm kiếm, phân loại và xử lý review từ Google, Booking, Agoda và TripAdvisor trong một workspace vận hành."
         action={
-          <Link href="/reviews/reply" className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">
-            <Sparkles className="h-4 w-4" />
-            Mở trình phản hồi AI
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/reviews/import" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              <Upload className="h-4 w-4" />
+              Import review
+            </Link>
+            <Link href="/reviews/reply" className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">
+              <Sparkles className="h-4 w-4" />
+              Mở trình phản hồi AI
+            </Link>
+          </div>
         }
       />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Card>
           <p className="text-sm font-medium text-slate-500">Tổng review</p>
-          <p className="mt-2 text-3xl font-bold text-slate-950">{reviews.length}</p>
-          <p className="mt-2 text-sm font-semibold text-emerald-700">+89 review mới</p>
+          <p className="mt-2 text-3xl font-bold text-slate-950">{importedReviewCount.toLocaleString('vi-VN')}</p>
+          <p className="mt-2 text-sm font-semibold text-emerald-700">{reviewRecords.length} review đã chuẩn hóa</p>
         </Card>
         <Card className="border-rose-200 bg-rose-50/40">
           <p className="text-sm font-medium text-slate-500">Tiêu cực</p>

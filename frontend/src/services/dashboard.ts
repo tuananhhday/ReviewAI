@@ -1,3 +1,5 @@
+// TODO(contract-cleanup): legacy dashboard view-model service. Backend contract
+// should expose normalized aggregate endpoints documented in docs/API_CONTRACT.md.
 import { mockDashboardData } from '@/lib/mock-data';
 import { simulateLatency } from '@/lib/api';
 import type { DashboardData } from '@/types/dashboard';
