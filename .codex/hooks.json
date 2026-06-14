@@ -5,8 +5,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "name": "log-prompt",
-            "command": "bash scripts/_pyrun.sh scripts/log_hook.py --tool=codex",
+            "command": "node scripts\\log_hook_node.js --tool=codex",
             "timeout": 10
           }
         ]
@@ -16,8 +17,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "name": "log-stop",
-            "command": "bash scripts/_pyrun.sh scripts/log_hook.py --tool=codex",
+            "command": "node scripts\\log_hook_node.js --tool=codex",
             "timeout": 10
           }
         ]
