@@ -155,7 +155,7 @@ POST /api/chat/hotels/{hotelId}/ask
 
 ## Cach noi data tu dong
 
-Neu backend dang chay o `http://localhost:8000`, co the seed toan bo demo data bang mot lenh:
+Neu backend dang chay o `http://localhost:3005`, co the seed toan bo demo data bang mot lenh:
 
 ```bash
 npm run seed:demo
@@ -177,5 +177,5 @@ Lenh nay se tu dong:
 Neu backend chay khac host hoac tai khoan admin khac, dung bien moi truong:
 
 ```bash
-BASE_URL=http://localhost:8000 ADMIN_EMAIL=admin@ai20k.com ADMIN_PASSWORD=123456 npm run seed:demo
+BASE_URL=http://localhost:3005 ADMIN_EMAIL=admin@ai20k.com ADMIN_PASSWORD=123456 npm run seed:demo
 ```
