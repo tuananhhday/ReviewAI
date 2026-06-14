@@ -59,5 +59,14 @@ out/
 .ai-log/*.jsonl
 .ai-log/archive/
 
+backend/.env
+
+backend/node_modules
+
+backend/dist
+
+backend/uploads
+
 # Next.js stale cache moved aside on Windows
 frontend/_next_stale_*
+
