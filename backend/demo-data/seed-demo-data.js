@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const BASE_URL = process.env.BASE_URL || 'http://localhost:8000';
+const BASE_URL = process.env.BASE_URL || 'http://localhost:3005';
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@ai20k.com';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '123456';
 const stamp = Date.now();
@@ -183,11 +183,16 @@ async function main() {
   };
 
   const resultPath = path.join(__dirname, 'last-seed-result.json');
-  fs.writeFileSync(resultPath, `${JSON.stringify(summary, null, 2)}\n`, 'utf8');
 
   console.log('\nDemo data connected successfully.');
   console.log(JSON.stringify(summary, null, 2));
-  console.log(`\nSaved summary: ${resultPath}`);
+
+  try {
+    fs.writeFileSync(resultPath, `${JSON.stringify(summary, null, 2)}\n`, 'utf8');
+    console.log(`\nSaved summary: ${resultPath}`);
+  } catch (error) {
+    console.warn(`\nCould not save summary file: ${error.message}`);
+  }
 }
 
 main().catch((error) => {

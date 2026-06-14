@@ -33,7 +33,7 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
 
-  const port = process.env.APP_PORT || 8000;
+  const port = process.env.APP_PORT || 3005;
   await app.listen(port);
 
   console.log(`Backend running: http://localhost:${port}`);

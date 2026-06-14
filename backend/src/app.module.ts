@@ -25,6 +25,8 @@ import { TrendMetricsModule } from './modules/trend-metrics/trend-metrics.module
 import { CompetitorComparisonsModule } from './modules/competitor-comparisons/competitor-comparisons.module';
 import { DashboardReportsModule } from './modules/dashboard-reports/dashboard-reports.module';
 import { ReviewEmbeddingsModule } from './modules/review-embeddings/review-embeddings.module';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
 
 @Module({
   imports: [
@@ -68,5 +70,7 @@ import { ReviewEmbeddingsModule } from './modules/review-embeddings/review-embed
     DashboardReportsModule,
     ReviewEmbeddingsModule,
   ],
+  controllers: [AppController],
+  providers: [AppService],
 })
 export class AppModule {}
