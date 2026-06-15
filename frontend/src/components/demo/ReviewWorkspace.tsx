@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import {
   getReviewAspectAnalysis,
-  importBatches,
   reviewRecords,
   reviews,
   sentimentLabels,
@@ -25,7 +24,28 @@ import {
   type ReviewDemo,
   type Sentiment,
 } from '@/lib/demo-data';
+import type { ReviewListItem, ReviewsData } from '@/types/reviews';
 import { DemoPageHeader } from './DemoPageHeader';
+
+const platformSet = new Set<Platform>(['Google', 'Booking', 'Agoda', 'TripAdvisor']);
+
+function toPlatform(value: string): Platform {
+  return platformSet.has(value as Platform) ? (value as Platform) : 'Google';
+}
+
+function mapListItemToReview(item: ReviewListItem): ReviewDemo {
+  return {
+    id: item.id,
+    platform: toPlatform(item.platform),
+    author: item.author,
+    rating: item.rating,
+    sentiment: item.sentiment,
+    language: item.language,
+    date: (item.createdAt ?? '').slice(0, 10),
+    aspect: '',
+    content: item.excerpt,
+  };
+}
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(' ');
@@ -203,18 +223,63 @@ function makeReply(review: ReviewDemo, tone = 'Chuyên nghiệp', language = 'Th
 }
 
 export function ReviewsHome() {
+  const [allReviews, setAllReviews] = useState<ReviewDemo[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [usingFallback, setUsingFallback] = useState(false);
+
   const [query, setQuery] = useState('');
   const [platform, setPlatform] = useState<'all' | Platform>('all');
   const [sentiment, setSentiment] = useState<'all' | Sentiment>('all');
   const [rating, setRating] = useState('all');
-  const [selected, setSelected] = useState<ReviewDemo>(reviews.find((review) => review.sentiment === 'negative') ?? reviews[0]);
-  const [queueStatus, setQueueStatus] = useState<Record<string, string>>(() =>
-    Object.fromEntries(reviews.map((review) => [review.id, review.sentiment === 'positive' ? 'Tự động' : 'Chờ duyệt'])),
-  );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [queueStatus, setQueueStatus] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let active = true;
+
+    const applyReviews = (mapped: ReviewDemo[], totalCount: number, fallback: boolean) => {
+      if (!active) return;
+      setAllReviews(mapped);
+      setTotal(totalCount);
+      setUsingFallback(fallback);
+      setQueueStatus(
+        Object.fromEntries(
+          mapped.map((review) => [review.id, review.sentiment === 'positive' ? 'Tự động' : 'Chờ duyệt']),
+        ),
+      );
+      setSelectedId(
+        (prev) =>
+          prev ?? (mapped.find((review) => review.sentiment === 'negative')?.id ?? mapped[0]?.id ?? null),
+      );
+    };
+
+    fetch('/api/reviews')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+        return (await response.json()) as ReviewsData;
+      })
+      .then((data) => {
+        applyReviews(data.items.map(mapListItemToReview), data.total, false);
+        setError(null);
+      })
+      .catch(() => {
+        applyReviews(reviews, reviews.length, true);
+        setError('Không tải được dữ liệu trực tiếp, đang hiển thị dữ liệu mẫu.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filtered = useMemo(
     () =>
-      reviews.filter((review) => {
+      allReviews.filter((review) => {
         const text = `${review.author} ${review.content} ${review.issue ?? ''} ${review.aspect}`.toLowerCase();
         const textMatch = text.includes(query.toLowerCase());
         const platformMatch = platform === 'all' || review.platform === platform;
@@ -222,14 +287,15 @@ export function ReviewsHome() {
         const ratingMatch = rating === 'all' || review.rating >= Number(rating);
         return textMatch && platformMatch && sentimentMatch && ratingMatch;
       }),
-    [query, platform, sentiment, rating],
+    [allReviews, query, platform, sentiment, rating],
   );
 
-  const negativeCount = reviews.filter((review) => review.sentiment === 'negative').length;
-  const unresolvedCount = reviews.filter((review) => review.issue).length;
+  const selected = allReviews.find((review) => review.id === selectedId) ?? null;
+  const negativeCount = allReviews.filter((review) => review.sentiment === 'negative').length;
+  const unresolvedCount = allReviews.filter((review) => review.issue).length;
   const queueItems = [...filtered].sort((a, b) => reviewQueueScore(b) - reviewQueueScore(a));
   const pendingCount = Object.values(queueStatus).filter((status) => status === 'Chờ duyệt').length;
-  const importedReviewCount = importBatches.reduce((sum, batch) => sum + batch.importedRows, 0);
+  const importedReviewCount = total;
 
   const approveReview = (review: ReviewDemo) => {
     setQueueStatus((current) => ({ ...current, [review.id]: 'Đã duyệt' }));
@@ -262,11 +328,27 @@ export function ReviewsHome() {
         }
       />
 
+      {loading && (
+        <Card className="border-blue-200 bg-blue-50/50">
+          <p className="text-sm font-semibold text-blue-700">Đang tải review từ hệ thống…</p>
+        </Card>
+      )}
+      {!loading && error && (
+        <Card className="border-amber-200 bg-amber-50/60">
+          <p className="text-sm font-semibold text-amber-800">{error}</p>
+        </Card>
+      )}
+      {!loading && !error && usingFallback && (
+        <Card className="border-amber-200 bg-amber-50/60">
+          <p className="text-sm font-semibold text-amber-800">Đang hiển thị dữ liệu mẫu (backend chưa sẵn sàng).</p>
+        </Card>
+      )}
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Card>
           <p className="text-sm font-medium text-slate-500">Tổng review</p>
           <p className="mt-2 text-3xl font-bold text-slate-950">{importedReviewCount.toLocaleString('vi-VN')}</p>
-          <p className="mt-2 text-sm font-semibold text-emerald-700">{reviewRecords.length} review đã chuẩn hóa</p>
+          <p className="mt-2 text-sm font-semibold text-emerald-700">{allReviews.length} review đang hiển thị</p>
         </Card>
         <Card className="border-rose-200 bg-rose-50/40">
           <p className="text-sm font-medium text-slate-500">Tiêu cực</p>
@@ -329,12 +411,17 @@ export function ReviewsHome() {
               <ReviewCard
                 key={review.id}
                 review={review}
-                selected={selected.id === review.id}
+                selected={selected?.id === review.id}
                 status={queueStatus[review.id]}
-                onSelect={setSelected}
+                onSelect={(item) => setSelectedId(item.id)}
                 onApprove={approveReview}
               />
             ))}
+            {!loading && queueItems.length === 0 && (
+              <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
+                Không có review nào khớp bộ lọc hiện tại.
+              </p>
+            )}
           </div>
         </Card>
 
@@ -344,28 +431,38 @@ export function ReviewsHome() {
               <h2 className="text-base font-semibold text-slate-950">Chi tiết review</h2>
               <p className="mt-1 text-sm text-slate-500">Chọn review để xem ngữ cảnh và hành động.</p>
             </div>
-            <ReviewMetaBadges review={selected} />
+            {selected && <ReviewMetaBadges review={selected} />}
           </div>
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-            <p className="font-semibold text-slate-950">{selected.author}</p>
-            <p className="mt-1 text-xs text-slate-500">{selected.date} · {selected.language} · {selected.aspect}</p>
-            <p className="mt-3 text-sm leading-6 text-slate-700">{selected.content}</p>
-            {selected.issue && <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">Vấn đề: {selected.issue}</p>}
-          </div>
-          <div className="mt-4 grid gap-2">
-            <Link href={`/reviews/reply?review=${selected.id}`} className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
-              <Bot className="h-4 w-4" />
-              Phản hồi nhanh bằng AI
-            </Link>
-            <button type="button" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-              <Flag className="h-4 w-4" />
-              Báo cáo phòng ban
-            </button>
-            <button type="button" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-              <CheckCircle2 className="h-4 w-4" />
-              Đánh dấu đã xử lý
-            </button>
-          </div>
+          {selected ? (
+            <>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <p className="font-semibold text-slate-950">{selected.author}</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {[selected.date, selected.language, selected.aspect].filter(Boolean).join(' · ')}
+                </p>
+                <p className="mt-3 text-sm leading-6 text-slate-700">{selected.content}</p>
+                {selected.issue && <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">Vấn đề: {selected.issue}</p>}
+              </div>
+              <div className="mt-4 grid gap-2">
+                <Link href={`/reviews/reply?review=${selected.id}`} className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
+                  <Bot className="h-4 w-4" />
+                  Phản hồi nhanh bằng AI
+                </Link>
+                <button type="button" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                  <Flag className="h-4 w-4" />
+                  Báo cáo phòng ban
+                </button>
+                <button type="button" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Đánh dấu đã xử lý
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
+              {loading ? 'Đang tải review…' : 'Chọn một review để xem chi tiết.'}
+            </p>
+          )}
         </Card>
       </div>
     </div>

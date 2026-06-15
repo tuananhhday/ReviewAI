@@ -3,10 +3,62 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Database, FileSpreadsheet, PlayCircle, Upload } from 'lucide-react';
-import { analysisJobs, importBatches, reviewRecords } from '@/lib/demo-data';
 import { DemoPageHeader } from '@/components/demo/DemoPageHeader';
 
 type ImportStep = 'upload' | 'preview' | 'done';
+type ImportFormat = 'json' | 'csv';
+
+interface PreviewRow {
+  id: string;
+  rating: string;
+  language: string;
+  status: string;
+  content: string;
+}
+
+interface ImportResultSummary {
+  importBatchId: string | null;
+  totalRows: number;
+  importedCount: number;
+  failedCount: number;
+  pipelineTriggered: boolean;
+  source: 'backend' | 'mock';
+}
+
+const demoReviews = [
+  {
+    platformId: 'google',
+    externalReviewId: 'demo-001',
+    authorName: 'Demo Guest 1',
+    originalRating: '5',
+    normalizedRating: '5',
+    reviewText: 'Nhân viên thân thiện, phòng sạch và view biển tuyệt đẹp.',
+    language: 'vi',
+    reviewDate: '2026-06-10',
+  },
+  {
+    platformId: 'booking',
+    externalReviewId: 'demo-002',
+    authorName: 'Demo Guest 2',
+    originalRating: '3',
+    normalizedRating: '3',
+    reviewText: 'Breakfast options were limited for a 5-star resort.',
+    language: 'en',
+    reviewDate: '2026-06-11',
+  },
+  {
+    platformId: 'agoda',
+    externalReviewId: 'demo-003',
+    authorName: 'Demo Guest 3',
+    originalRating: '2',
+    normalizedRating: '2',
+    reviewText: 'Phòng gần đường khá ồn vào ban đêm, cách âm chưa tốt.',
+    language: 'vi',
+    reviewDate: '2026-06-12',
+  },
+];
+
+const demoFileContent = JSON.stringify(demoReviews, null, 2);
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(' ');
@@ -30,18 +82,120 @@ function StepPill({ active, done, label }: { active?: boolean; done?: boolean; l
   );
 }
 
+function formatFromName(name: string): ImportFormat {
+  return name.toLowerCase().endsWith('.csv') ? 'csv' : 'json';
+}
+
+function buildPreview(format: ImportFormat, content: string): PreviewRow[] {
+  if (!content.trim()) return [];
+
+  if (format === 'json') {
+    try {
+      const parsed = JSON.parse(content) as unknown;
+      const rows = Array.isArray(parsed) ? parsed : [parsed];
+      return rows.slice(0, 5).map((raw, index) => {
+        const item = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+        return {
+          id: String(item.externalReviewId ?? item.id ?? `row-${index + 1}`),
+          rating: String(item.normalizedRating ?? item.originalRating ?? '-'),
+          language: String(item.language ?? '-'),
+          status: String(item.processingStatus ?? 'imported'),
+          content: String(item.reviewText ?? item.originalText ?? ''),
+        };
+      });
+    } catch {
+      return [];
+    }
+  }
+
+  const lines = content.split(/\r?\n/).filter((line) => line.trim());
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(',').map((header) => header.trim());
+  return lines.slice(1, 6).map((line, index) => {
+    const cells = line.split(',');
+    const record: Record<string, string> = {};
+    headers.forEach((header, position) => {
+      record[header] = (cells[position] ?? '').trim();
+    });
+    return {
+      id: record.externalReviewId || `row-${index + 1}`,
+      rating: record.normalizedRating || record.originalRating || '-',
+      language: record.language || '-',
+      status: record.processingStatus || 'imported',
+      content: record.reviewText || '',
+    };
+  });
+}
+
 export function ReviewImportWizard() {
   const [step, setStep] = useState<ImportStep>('upload');
-  const [fileName, setFileName] = useState('reviews_google_demo.csv');
-  const batch = importBatches[0];
-  const job = analysisJobs[0];
-  const previewRows = useMemo(() => reviewRecords.slice(0, 5), []);
+  const [fileName, setFileName] = useState('reviews_google_demo.json');
+  const [format, setFormat] = useState<ImportFormat>('json');
+  const [content, setContent] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [result, setResult] = useState<ImportResultSummary | null>(null);
+
+  const previewRows = useMemo(() => buildPreview(format, content), [format, content]);
   const isPreview = step === 'preview';
   const isDone = step === 'done';
+  const canImport = (isPreview || isDone) && content.trim().length > 0 && !importing;
 
   const chooseDemoFile = () => {
-    setFileName('reviews_google_demo.csv');
+    setFileName('reviews_google_demo.json');
+    setFormat('json');
+    setContent(demoFileContent);
+    setResult(null);
+    setImportError(null);
     setStep('preview');
+  };
+
+  const handleFile = async (file: File) => {
+    const nextFormat = formatFromName(file.name);
+    const text = await file.text();
+    setFileName(file.name);
+    setFormat(nextFormat);
+    setContent(text);
+    setResult(null);
+    setImportError(null);
+    setStep('preview');
+  };
+
+  const runImport = async () => {
+    if (!content.trim()) return;
+    setImporting(true);
+    setImportError(null);
+
+    try {
+      const response = await fetch('/api/reviews/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ format, content, runPipeline: true }),
+      });
+
+      if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+
+      const source = response.headers.get('x-data-source') === 'backend' ? 'backend' : 'mock';
+      const payload = (await response.json()) as {
+        import?: { importBatchId?: string | null; totalRows?: number; importedCount?: number; failedCount?: number };
+        pipeline?: unknown;
+      };
+      const importInfo = payload.import ?? {};
+
+      setResult({
+        importBatchId: importInfo.importBatchId ?? null,
+        totalRows: importInfo.totalRows ?? previewRows.length,
+        importedCount: importInfo.importedCount ?? 0,
+        failedCount: importInfo.failedCount ?? 0,
+        pipelineTriggered: Boolean(payload.pipeline),
+        source,
+      });
+      setStep('done');
+    } catch {
+      setImportError('Không thể import. Kiểm tra backend hoặc định dạng dữ liệu rồi thử lại.');
+    } finally {
+      setImporting(false);
+    }
   };
 
   return (
@@ -63,6 +217,12 @@ export function ReviewImportWizard() {
         <StepPill label="3. Tạo batch" active={isDone} done={isDone} />
       </div>
 
+      {importError && (
+        <Card className="border-rose-200 bg-rose-50/60">
+          <p className="text-sm font-semibold text-rose-700">{importError}</p>
+        </Card>
+      )}
+
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(360px,0.9fr)]">
         <Card>
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -76,15 +236,14 @@ export function ReviewImportWizard() {
           <label className="mt-5 flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center hover:border-emerald-300 hover:bg-emerald-50/40">
             <FileSpreadsheet className="h-10 w-10 text-emerald-700" />
             <span className="mt-3 text-sm font-semibold text-slate-950">{fileName}</span>
-            <span className="mt-1 text-xs font-semibold text-slate-500">CSV, JSON, XLSX tối đa 20MB</span>
+            <span className="mt-1 text-xs font-semibold text-slate-500">CSV hoặc JSON (mảng review), tối đa 20MB</span>
             <input
               type="file"
-              accept=".csv,.json,.xlsx"
+              accept=".csv,.json"
               className="sr-only"
               onChange={(event) => {
                 const file = event.target.files?.[0];
-                if (file) setFileName(file.name);
-                setStep('preview');
+                if (file) void handleFile(file);
               }}
             />
           </label>
@@ -97,7 +256,8 @@ export function ReviewImportWizard() {
             <button
               type="button"
               onClick={() => setStep('preview')}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              disabled={!content.trim()}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
             >
               Xem preview
               <ArrowRight className="h-4 w-4" />
@@ -109,36 +269,40 @@ export function ReviewImportWizard() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-slate-950">Import batch</h2>
-              <p className="mt-1 text-sm text-slate-500">{batch.id} · {batch.sourceType.toUpperCase()}</p>
+              <p className="mt-1 text-sm text-slate-500">
+                {result?.importBatchId ? `${result.importBatchId} · ${format.toUpperCase()}` : `Chưa tạo · ${format.toUpperCase()}`}
+              </p>
             </div>
             <Database className="h-5 w-5 text-emerald-700" />
           </div>
           <div className="mt-5 grid grid-cols-2 gap-3">
             <div className="rounded-lg border border-slate-200 bg-white p-3">
               <p className="text-xs font-semibold text-slate-500">Rows</p>
-              <p className="mt-1 text-2xl font-bold text-slate-950">{batch.totalRows.toLocaleString('vi-VN')}</p>
+              <p className="mt-1 text-2xl font-bold text-slate-950">{(result?.totalRows ?? previewRows.length).toLocaleString('vi-VN')}</p>
             </div>
             <div className="rounded-lg border border-slate-200 bg-white p-3">
               <p className="text-xs font-semibold text-slate-500">Imported</p>
-              <p className="mt-1 text-2xl font-bold text-slate-950">{batch.importedRows.toLocaleString('vi-VN')}</p>
+              <p className="mt-1 text-2xl font-bold text-slate-950">{(result?.importedCount ?? 0).toLocaleString('vi-VN')}</p>
             </div>
             <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <p className="text-xs font-semibold text-slate-500">Job</p>
-              <p className="mt-1 text-sm font-bold text-slate-950">{job.id}</p>
+              <p className="text-xs font-semibold text-slate-500">Nguồn</p>
+              <p className="mt-1 text-sm font-bold text-slate-950">{result ? result.source : '—'}</p>
             </div>
             <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <p className="text-xs font-semibold text-slate-500">Status</p>
-              <p className="mt-1 text-sm font-bold text-emerald-700">{isDone ? 'queued' : batch.status}</p>
+              <p className="text-xs font-semibold text-slate-500">Pipeline</p>
+              <p className="mt-1 text-sm font-bold text-emerald-700">
+                {result ? (result.pipelineTriggered ? 'đã chạy' : 'bỏ qua') : isDone ? 'queued' : '—'}
+              </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => setStep('done')}
-            disabled={!isPreview && !isDone}
+            onClick={runImport}
+            disabled={!canImport}
             className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
           >
             <PlayCircle className="h-4 w-4" />
-            Xác nhận import và chạy AI
+            {importing ? 'Đang import…' : 'Xác nhận import và chạy AI'}
           </button>
         </Card>
       </div>
@@ -151,44 +315,57 @@ export function ReviewImportWizard() {
           </div>
           <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{fileName}</span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead>
-              <tr className="text-left text-xs font-semibold uppercase text-slate-500">
-                <th className="px-3 py-2">Review</th>
-                <th className="px-3 py-2">Rating</th>
-                <th className="px-3 py-2">Language</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2">Content</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {previewRows.map((row) => (
-                <tr key={row.id}>
-                  <td className="whitespace-nowrap px-3 py-3 font-semibold text-slate-950">{row.externalReviewId}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-slate-700">{row.normalizedRating}/5</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-slate-700">{row.language}</td>
-                  <td className="whitespace-nowrap px-3 py-3">
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">{row.processingStatus}</span>
-                  </td>
-                  <td className="min-w-[360px] px-3 py-3 text-slate-600">{row.originalText}</td>
+        {previewRows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200 text-sm">
+              <thead>
+                <tr className="text-left text-xs font-semibold uppercase text-slate-500">
+                  <th className="px-3 py-2">Review</th>
+                  <th className="px-3 py-2">Rating</th>
+                  <th className="px-3 py-2">Language</th>
+                  <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2">Content</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {previewRows.map((row) => (
+                  <tr key={row.id}>
+                    <td className="whitespace-nowrap px-3 py-3 font-semibold text-slate-950">{row.id}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-slate-700">{row.rating}/5</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-slate-700">{row.language}</td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">{row.status}</span>
+                    </td>
+                    <td className="min-w-[360px] px-3 py-3 text-slate-600">{row.content}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
+            Chọn file hoặc dùng file demo để xem preview. JSON phải là một mảng review.
+          </p>
+        )}
       </Card>
 
-      {isDone && (
+      {isDone && result && (
         <Card className="border-emerald-200 bg-emerald-50/50">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="text-base font-semibold text-emerald-950">Import đã sẵn sàng cho AI analysis</h2>
-              <p className="mt-1 text-sm text-emerald-700">Batch {batch.id} đã nối với job {job.id}; bước kế tiếp là theo dõi tiến độ và xem issue clusters.</p>
+              <h2 className="text-base font-semibold text-emerald-950">
+                Đã import {result.importedCount}/{result.totalRows} review
+                {result.failedCount > 0 ? ` (${result.failedCount} lỗi)` : ''}
+              </h2>
+              <p className="mt-1 text-sm text-emerald-700">
+                {result.source === 'backend'
+                  ? `Batch ${result.importBatchId ?? 'mới'} đã lưu vào DB${result.pipelineTriggered ? ' và pipeline AI đã chạy.' : '.'}`
+                  : 'Đang dùng dữ liệu mẫu (backend chưa sẵn sàng).'}
+              </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Link href="/ai-analysis" className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
-                Theo dõi AI
+              <Link href="/reviews" className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
+                Xem review mới
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link href="/recurring-issues" className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">

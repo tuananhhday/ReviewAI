@@ -15,14 +15,14 @@ Tài liệu này giúp **bất kỳ AI nào** (Cursor, Claude, GPT, Gemini…) l
 | Framework | Next.js 16 App Router | `src/app/` |
 | UI hiện tại | HTML Stitch + `HtmlPage` | **Tạm thời** — demo đủ ~30 trang |
 | UI mục tiêu | React components + props | Học từ repo **Fronend** |
-| Data | `types/` → `services/` → `app/api/` | Mock trước, API/DB sau |
+| Data | `types/` → `services/` → `app/api/` | Backend-first proxy, mock fallback khi offline |
 | Style | Tailwind v4, font **Be Vietnam Pro** | `src/app/globals.css` + `src/styles/stitch-components.css` (import trong `layout.tsx`) |
 | Path alias | `@/*` → `src/*` | |
 
 **Hai luồng song song (quan trọng):**
 
 1. **Luồng UI demo (hiện tại):** `src/content/*.ts` → `page.tsx` → `HtmlPage` (client, `dangerouslySetInnerHTML`)
-2. **Luồng data chuẩn (Fronend):** `lib/mock-data*.ts` → `services/*.ts` → `app/api/` hoặc Server Component
+2. **Luồng data chuẩn (Fronend):** `services/*.ts` gọi backend qua `lib/backend-api.ts`, map bằng `services/backend-adapters.ts`, trả qua `app/api/` với `x-data-source`, và chỉ dùng `lib/mock-data*.ts`/`lib/demo-data.ts` làm fallback offline
 
 Khi thêm tính năng mới: ưu tiên luồng **2**. Chỉ dùng luồng **1** nếu cần demo UI nhanh từ Stitch.
 
@@ -42,10 +42,10 @@ Cấu trúc chính (đọc README.md):
 - src/content/ — HTML Stitch export (demo UI, đang chuyển dần sang React)
 - src/components/ — layout (AppSidebar, AppHeader), HtmlPage, AiChat*
 - src/config/ — app-nav.ts (menu), routes.ts (manifest 34 trang)
-- src/types/ + src/services/ + src/lib/mock-data*.ts — tầng dữ liệu (pattern Fronend)
+- src/types/ + src/services/ + src/lib/backend-api.ts + src/lib/mock-data*.ts — tầng dữ liệu backend-first (pattern Fronend)
 - src/types/schema.ts — normalized entity/enum (ReviewRecord, IssueCluster, Recommendation…) cho backend handoff
 - docs/ — API_CONTRACT.md, FRONTEND_PRD_ALIGNMENT.md, CLEANUP_BACKLOG.md (handoff backend)
-- scripts/ — convert-pages, generate-next-pages, update-map
+- scripts/ — convert-pages, generate-next-pages, update-map, test-backend-connection
 
 Layout app: src/app/(app)/layout.tsx bọc AppLayoutShell (sidebar + header + AiChatWidget).
 
@@ -84,8 +84,8 @@ Tôi muốn thêm: [mô tả, ví dụ: thẻ KPI mới trên Dashboard].
 Quy trình:
 1. Interface trong src/types/[domain].ts
 2. Mock trong src/lib/mock-data.ts hoặc mock-data-extra.ts
-3. Service src/services/[domain].ts — export async function getXxxData()
-4. API (tuỳ chọn): src/app/api/[domain]/route.ts gọi service
+3. Service `src/services/[domain].ts` — export async function `getXxxData()`, gọi backend trước và fallback mock khi offline
+4. API (tuỳ chọn): `src/app/api/[domain]/route.ts` gọi service và trả `jsonWithSource(result)`
 5. Component React trong src/components/[domain]/
 6. Page Server Component: src/app/(app)/.../page.tsx gọi service, truyền props
 7. Cập nhật src/config/app-nav.ts + scripts/generate-next-pages.mjs nếu thêm route mới
@@ -120,17 +120,21 @@ Thêm route mới: [path, ví dụ: /insights]
 | Mock dashboard | `src/lib/mock-data.ts` |
 | Mock reviews/alerts | `src/lib/mock-data-extra.ts` |
 | Gọi data server-side | `src/services/*.ts` |
-| Service normalized (analysis/import/issue/recommendation) | `src/services/analysis.ts`, `imports.ts`, `issues.ts`, `recommendations.ts` |
+| Backend connector/JWT proxy | `src/lib/backend-api.ts` |
+| Data source debug header | `src/services/data-source.ts`, `src/app/api/*/route.ts` |
+| Backend adapters | `src/services/backend-adapters.ts` |
+| Service backend-first | `src/services/reviews.ts`, `dashboard.ts`, `issues.ts`, `recommendations.ts`, `trends.ts`, `analysis.ts`, `imports.ts`, `chat.ts` |
 | Entity/enum normalized | `src/types/schema.ts` |
 | Wizard import review | `src/components/import/ReviewImportWizard.tsx`, route `/reviews/import` |
 | Contract API cho backend | `docs/API_CONTRACT.md` |
 | Trạng thái PRD / cleanup backlog | `docs/FRONTEND_PRD_ALIGNMENT.md`, `docs/CLEANUP_BACKLOG.md` |
-| API REST nội bộ | `src/app/api/*/route.ts` (normalized: `analysis`, `dashboard/issues`, `dashboard/trends`, `recommendations`, `reviews/import`) |
+| API REST nội bộ | `src/app/api/*/route.ts` (`reviews`, `dashboard`, `dashboard/issues`, `dashboard/trends`, `recommendations`, `analysis`, `reviews/import`, `chat`) |
 | Theme / font / CSS global | `src/app/globals.css` |
 | Style từ Stitch | `src/styles/stitch-components.css` — import trong `src/app/layout.tsx` |
 | Yêu cầu môi trường / cách chạy | `requirements.txt`, `package.json`, `README.md` |
 | Kiểm tra setup trước dev/build | `scripts/verify-setup.mjs` (chạy tự động qua `predev` / `prebuild`) |
-| Trợ lý AI chat | `src/components/ai/`, `src/lib/ai-assistant-mock.ts` |
+| Trợ lý AI chat | `src/components/ai/AiChatPanel.tsx`, `src/app/api/chat/route.ts`, `src/services/chat.ts`, fallback `src/lib/ai-assistant-mock.ts` |
+| Smoke test backend/frontend | `scripts/test-backend-connection.mjs`, `npm.cmd run smoke` |
 | Regenerate page.tsx | `scripts/generate-next-pages.mjs` |
 
 ---
@@ -151,7 +155,7 @@ Thêm route mới: [path, ví dụ: /insights]
 12. Nav public landing dùng: **Tính năng | Dành cho ai | Tích hợp | Demo**. Không thêm lại "Bảng giá" nếu không có yêu cầu rõ ràng.
 13. Ba trang public marketing (`/`, `/danh-cho-ai`, `/tich-hop`) đang dùng chung các class hero cao cấp trong `globals.css`: `hero-premium-bg`, `hero-title`, `hero-insight`, `hero-copy`, `hero-cta-primary`, `hero-cta-secondary`, `dashboard-preview-frame`, `integration-preview-frame`.
 14. **CSS Stitch:** luôn import `@/styles/stitch-components.css` trong `layout.tsx`. Không `@import` file này trong `globals.css`.
-15. Sau khi sửa code, route, UI, hành vi click/form, cấu trúc thư mục hoặc quy tắc vận hành, luôn rà soát và cập nhật đồng bộ 3 file tài liệu nếu bị ảnh hưởng: `AI-INSTRUCTIONS.md`, `README.md`, `USER_INTERACTIONS_SPEC.md`. Nếu đổi entity/enum hoặc shape API normalized, cập nhật thêm `src/types/schema.ts`, `docs/API_CONTRACT.md` và `docs/CLEANUP_BACKLOG.md` trong cùng PR.
+15. Sau khi sửa code, route, UI, hành vi click/form, cấu trúc thư mục hoặc quy tắc vận hành, luôn rà soát và cập nhật đồng bộ 3 file tài liệu nếu bị ảnh hưởng: `AI-INSTRUCTIONS.md`, `README.md`, `USER_INTERACTIONS_SPEC.md`. Nếu đổi entity/enum, backend route, `x-data-source`, import/chat contract hoặc shape API normalized, cập nhật thêm `src/types/schema.ts`, `docs/API_CONTRACT.md`, `docs/FRONTEND_PRD_ALIGNMENT.md` và `docs/CLEANUP_BACKLOG.md` trong cùng PR.
 16. `requirements.txt` chỉ ghi yêu cầu môi trường cho người mới tải repo. Không thêm package Python vào file này nếu dự án vẫn là Next.js; dependency JavaScript phải nằm trong `package.json` / `package-lock.json`.
 
 ---
@@ -160,10 +164,11 @@ Thêm route mới: [path, ví dụ: /insights]
 
 ```text
 Sau khi tạo/sửa/xóa file hoặc thư mục, hãy:
-1. Chạy npm run update-map để cập nhật cây thư mục trong README.md.
+1. Chạy `npm run update-map` nếu thay đổi nhiều file/thư mục; nếu script chưa bắt kịp cấu trúc mới, cập nhật README thủ công.
 2. Kiểm tra README.md và AI-INSTRUCTIONS.md còn khớp thực tế không.
-3. Chạy npm run build — báo lỗi nếu fail.
-4. Nếu đang ở Windows PowerShell và `npm` bị chặn, thay bằng `npm.cmd` cho các lệnh npm.
+3. Chạy `npx tsc --noEmit`, `npm run lint`, và `npm run build` nếu môi trường không bị file lock.
+4. Nếu backend/frontend đang chạy, chạy `npm.cmd run smoke` để kiểm tra proxy/source.
+5. Nếu đang ở Windows PowerShell và `npm` bị chặn, thay bằng `npm.cmd` cho các lệnh npm.
 ```
 
 ---
@@ -172,13 +177,15 @@ Sau khi tạo/sửa/xóa file hoặc thư mục, hãy:
 
 ```text
 Trước khi bàn giao:
-1. npm run build — phải compile 100% thành công (verify-setup chạy tự động).
-2. Xác nhận route mới không 404 (liệt kê path đã thêm/sửa).
-3. Layout app: sidebar + header hiển thị đúng; public/onboarding không có sidebar.
-4. Không import react-router-dom.
-5. Không @import stitch-components.css trong globals.css — chỉ import trong layout.tsx.
-6. Tóm tắt file đã đổi và lý do (1–2 câu/file).
-7. Nếu đã bật dev server local để kiểm tra, tắt server sau khi xong hoặc báo rõ URL/server còn chạy.
+1. `npx tsc --noEmit` và `npm run lint` phải pass.
+2. `npm run build` nên pass; nếu Windows báo `EPERM` ở `.next` do file lock, ghi rõ đây là lỗi môi trường và đã kiểm tra bằng typecheck/lint.
+3. Nếu thay đổi proxy/service/backend integration, chạy hoặc hướng dẫn chạy `npm.cmd run smoke`.
+4. Xác nhận route mới không 404 (liệt kê path đã thêm/sửa).
+5. Layout app: sidebar + header hiển thị đúng; public/onboarding không có sidebar.
+6. Không import react-router-dom.
+7. Không @import stitch-components.css trong globals.css — chỉ import trong layout.tsx.
+8. Tóm tắt file đã đổi và lý do (1–2 câu/file).
+9. Nếu đã bật dev server local để kiểm tra, tắt server sau khi xong hoặc báo rõ URL/server còn chạy.
 ```
 
 ---
@@ -187,7 +194,7 @@ Trước khi bàn giao:
 
 - Demo web: `npm run build` → deploy Vercel/Netlify (SPA rewrite không cần — App Router xử lý route).
 - API cùng domain: thêm `src/app/api/.../route.ts`, client gọi `/api/...`.
-- Khi có DB: **chỉ sửa `services/`** — giữ nguyên types và API route signature nếu có thể.
+- Khi backend/DB đổi field: ưu tiên sửa `services/backend-adapters.ts` và service tương ứng; giữ nguyên types và API route signature nếu có thể.
 
 ---
 

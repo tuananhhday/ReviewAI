@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -15,7 +15,8 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import { competitors, trendData, type TimeRange } from '@/lib/demo-data';
+import { competitors, trendData, type TimePoint, type TimeRange } from '@/lib/demo-data';
+import type { TrendMetric } from '@/types/schema';
 import { BarChart, LineChart, RadarChart } from './DemoCharts';
 import { DemoPageHeader } from './DemoPageHeader';
 
@@ -28,6 +29,25 @@ const rangeLabels: Record<TimeRange, string> = {
   '30d': '30 ngày',
   '90d': '90 ngày',
 };
+
+const rangeSize: Record<TimeRange, number> = {
+  '7d': 7,
+  '30d': 30,
+  '90d': 90,
+};
+
+function metricToPoint(metric: TrendMetric): TimePoint {
+  const period = metric.periodStart ?? '';
+  const label = period.length >= 10 ? `${period.slice(8, 10)}/${period.slice(5, 7)}` : period;
+  return {
+    label,
+    rating: metric.averageRating,
+    positive: metric.positivePercent,
+    neutral: metric.neutralPercent,
+    negative: metric.negativePercent,
+    reviews: metric.reviewCount,
+  };
+}
 
 function Card({ children, className }: { children: React.ReactNode; className?: string }) {
   return <section className={cx('rounded-lg border border-slate-200 bg-white p-5 shadow-sm', className)}>{children}</section>;
@@ -96,13 +116,50 @@ function StatCard({
 
 export function TrendsHome() {
   const [range, setRange] = useState<TimeRange>('30d');
-  const data = trendData[range];
-  const first = data[0];
-  const last = data[data.length - 1];
-  const ratingDelta = (last.rating - first.rating).toFixed(1);
-  const reviewDelta = last.reviews - first.reviews;
-  const sentimentDelta = last.positive - first.positive;
-  const forecast = Math.min(5, last.rating + 0.2).toFixed(1);
+  const [backendPoints, setBackendPoints] = useState<TimePoint[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [usingFallback, setUsingFallback] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    fetch('/api/dashboard/trends')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+        return (await response.json()) as TrendMetric[];
+      })
+      .then((data) => {
+        if (!active) return;
+        const points = [...data]
+          .sort((a, b) => (a.periodStart ?? '').localeCompare(b.periodStart ?? ''))
+          .map(metricToPoint);
+        setBackendPoints(points);
+        setUsingFallback(false);
+        setError(null);
+      })
+      .catch(() => {
+        if (!active) return;
+        setUsingFallback(true);
+        setError('Không tải được dữ liệu trực tiếp, đang hiển thị dữ liệu mẫu.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const data = usingFallback ? trendData[range] : backendPoints.slice(-rangeSize[range]);
+  const hasData = data.length > 0;
+  const first = hasData ? data[0] : undefined;
+  const last = hasData ? data[data.length - 1] : undefined;
+  const ratingDelta = first && last ? (last.rating - first.rating).toFixed(1) : '0.0';
+  const reviewDelta = first && last ? last.reviews - first.reviews : 0;
+  const sentimentDelta = first && last ? last.positive - first.positive : 0;
+  const forecast = last ? Math.min(5, last.rating + 0.2).toFixed(1) : '0.0';
 
   return (
     <div className="space-y-6">
@@ -113,6 +170,24 @@ export function TrendsHome() {
         action={<RangeControl value={range} onChange={setRange} />}
       />
 
+      {loading && (
+        <Card className="border-blue-200 bg-blue-50/50">
+          <p className="text-sm font-semibold text-blue-700">Đang tải dữ liệu xu hướng từ hệ thống…</p>
+        </Card>
+      )}
+      {!loading && error && (
+        <Card className="border-amber-200 bg-amber-50/60">
+          <p className="text-sm font-semibold text-amber-800">{error}</p>
+        </Card>
+      )}
+      {!loading && !error && !hasData && (
+        <Card className="border-amber-200 bg-amber-50/60">
+          <p className="text-sm font-semibold text-amber-800">Chưa có dữ liệu xu hướng cho khoảng thời gian này.</p>
+        </Card>
+      )}
+
+      {hasData && first && last && (
+      <>
       <div className="grid gap-4 md:grid-cols-4">
         <StatCard label="Rating hiện tại" value={`${last.rating.toFixed(1)}★`} note={`${Number(ratingDelta) >= 0 ? '+' : ''}${ratingDelta} so với đầu kỳ`} icon={<Star className="h-5 w-5" />} tone={Number(ratingDelta) >= 0 ? 'good' : 'risk'} />
         <StatCard label="Dự báo kỳ tới" value={`${forecast}★`} note="AI forecast dựa trên trend" icon={<Sparkles className="h-5 w-5" />} tone="good" />
@@ -185,6 +260,8 @@ export function TrendsHome() {
           </Card>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

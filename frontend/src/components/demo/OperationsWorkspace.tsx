@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -13,6 +13,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { alerts as seedAlerts, recommendationRecords } from '@/lib/demo-data';
+import type { Recommendation } from '@/types/schema';
 import { DemoPageHeader } from './DemoPageHeader';
 
 type AlertItem = (typeof seedAlerts)[number];
@@ -28,6 +29,10 @@ type PriorityItem = {
   expected: string;
 };
 
+interface RecommendationView {
+  recommendation: Recommendation;
+}
+
 const recommendationStatusLabel = {
   new: 'Mới',
   in_progress: 'Đang xử lý',
@@ -35,16 +40,20 @@ const recommendationStatusLabel = {
   dismissed: 'Từ chối',
 } as const;
 
-const seedPriorities: PriorityItem[] = recommendationRecords.map((item) => ({
-  id: item.id,
-  title: item.title,
-  owner: item.owner,
-  impact: item.impactScore,
-  urgency: item.urgencyScore,
-  priorityScore: item.priorityScore,
-  status: recommendationStatusLabel[item.status],
-  expected: item.expectedOutcome,
-}));
+function mapRecommendationToPriority(item: Recommendation): PriorityItem {
+  return {
+    id: item.id,
+    title: item.title,
+    owner: item.owner,
+    impact: item.impactScore,
+    urgency: item.urgencyScore,
+    priorityScore: item.priorityScore,
+    status: recommendationStatusLabel[item.status],
+    expected: item.expectedOutcome,
+  };
+}
+
+const seedPriorities: PriorityItem[] = recommendationRecords.map(mapRecommendationToPriority);
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(' ');
@@ -326,11 +335,48 @@ export function AlertsHome() {
 }
 
 export function PrioritiesHome() {
-  const [items, setItems] = useState(seedPriorities);
-  const [selectedId, setSelectedId] = useState(seedPriorities[0].id);
-  const selected = items.find((item) => item.id === selectedId) ?? items[0];
+  const [items, setItems] = useState<PriorityItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [usingFallback, setUsingFallback] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    const applyPriorities = (mapped: PriorityItem[], fallback: boolean) => {
+      if (!active) return;
+      setItems(mapped);
+      setUsingFallback(fallback);
+      setSelectedId((prev) => prev ?? mapped[0]?.id ?? null);
+    };
+
+    fetch('/api/recommendations')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+        return (await response.json()) as RecommendationView[];
+      })
+      .then((data) => {
+        applyPriorities(data.map((item) => mapRecommendationToPriority(item.recommendation)), false);
+        setError(null);
+      })
+      .catch(() => {
+        applyPriorities(seedPriorities, true);
+        setError('Không tải được dữ liệu trực tiếp, đang hiển thị dữ liệu mẫu.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selected = items.find((item) => item.id === selectedId) ?? null;
 
   const updateStatus = (status: string) => {
+    if (!selected) return;
     setItems((current) => current.map((item) => (item.id === selected.id ? { ...item, status } : item)));
   };
 
@@ -356,6 +402,22 @@ export function PrioritiesHome() {
           </Link>
         }
       />
+
+      {loading && (
+        <Card className="border-blue-200 bg-blue-50/50">
+          <p className="text-sm font-semibold text-blue-700">Đang tải hành động ưu tiên từ hệ thống…</p>
+        </Card>
+      )}
+      {!loading && error && (
+        <Card className="border-amber-200 bg-amber-50/60">
+          <p className="text-sm font-semibold text-amber-800">{error}</p>
+        </Card>
+      )}
+      {!loading && !error && usingFallback && (
+        <Card className="border-amber-200 bg-amber-50/60">
+          <p className="text-sm font-semibold text-amber-800">Đang hiển thị dữ liệu mẫu (backend chưa sẵn sàng).</p>
+        </Card>
+      )}
 
       <div className="grid gap-4 md:grid-cols-4">
         <Card>
@@ -389,50 +451,58 @@ export function PrioritiesHome() {
             </div>
             <Target className="h-5 w-5 text-emerald-700" />
           </div>
-          <PriorityMatrix items={items} selectedId={selectedId} onSelect={setSelectedId} />
+          <PriorityMatrix items={items} selectedId={selectedId ?? ''} onSelect={setSelectedId} />
         </Card>
 
         <Card className="xl:sticky xl:top-24">
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-slate-500">{selected.id} · {selected.owner}</p>
-              <h2 className="mt-1 text-xl font-bold text-slate-950">{selected.title}</h2>
-            </div>
-            <PriorityBadge item={selected} />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-              <p className="text-xs font-semibold text-slate-500">Impact</p>
-              <p className="mt-1 text-2xl font-bold text-slate-950">{selected.impact}/10</p>
-            </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-              <p className="text-xs font-semibold text-slate-500">Urgency</p>
-              <p className="mt-1 text-2xl font-bold text-slate-950">{selected.urgency}/10</p>
-            </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-              <p className="text-xs font-semibold text-slate-500">Priority</p>
-              <p className="mt-1 text-2xl font-bold text-slate-950">{selected.priorityScore}</p>
-            </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-              <p className="text-xs font-semibold text-slate-500">Expected</p>
-              <p className="mt-1 text-sm font-bold text-emerald-700">{selected.expected}</p>
-            </div>
-          </div>
-          <div className="mt-4 grid gap-2">
-            {['Mới', 'Đang xử lý', 'Hoàn thành'].map((status) => (
-              <button
-                key={status}
-                type="button"
-                onClick={() => updateStatus(status)}
-                className={cx(
-                  'rounded-lg border px-3 py-2 text-sm font-semibold',
-                  selected.status === status ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50',
-                )}
-              >
-                {status}
-              </button>
-            ))}
-          </div>
+          {selected ? (
+            <>
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-slate-500">{selected.id} · {selected.owner}</p>
+                  <h2 className="mt-1 text-xl font-bold text-slate-950">{selected.title}</h2>
+                </div>
+                <PriorityBadge item={selected} />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-xs font-semibold text-slate-500">Impact</p>
+                  <p className="mt-1 text-2xl font-bold text-slate-950">{selected.impact}/10</p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-xs font-semibold text-slate-500">Urgency</p>
+                  <p className="mt-1 text-2xl font-bold text-slate-950">{selected.urgency}/10</p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-xs font-semibold text-slate-500">Priority</p>
+                  <p className="mt-1 text-2xl font-bold text-slate-950">{selected.priorityScore}</p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-xs font-semibold text-slate-500">Expected</p>
+                  <p className="mt-1 text-sm font-bold text-emerald-700">{selected.expected}</p>
+                </div>
+              </div>
+              <div className="mt-4 grid gap-2">
+                {['Mới', 'Đang xử lý', 'Hoàn thành'].map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => updateStatus(status)}
+                    className={cx(
+                      'rounded-lg border px-3 py-2 text-sm font-semibold',
+                      selected.status === status ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50',
+                    )}
+                  >
+                    {status}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
+              {loading ? 'Đang tải hành động…' : 'Không có hành động để hiển thị.'}
+            </p>
+          )}
         </Card>
       </div>
 
@@ -469,6 +539,11 @@ export function PrioritiesHome() {
               </div>
             </button>
           ))}
+          {!loading && sorted.length === 0 && (
+            <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500 md:col-span-2 xl:col-span-4">
+              Chưa có hành động ưu tiên nào.
+            </p>
+          )}
         </div>
       </Card>
     </div>

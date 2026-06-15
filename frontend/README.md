@@ -34,6 +34,7 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   ├── convert-pages.mjs
 │   ├── extract-styles.mjs
 │   ├── generate-next-pages.mjs
+│   ├── test-backend-connection.mjs
 │   ├── update-map.mjs
 │   └── verify-setup.mjs
 ├── src/
@@ -99,6 +100,8 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   │   │   │   │   └── route.ts
 │   │   │   │   ├── trends/
 │   │   │   │   │   └── route.ts
+│   │   │   │   └── route.ts
+│   │   │   ├── chat/
 │   │   │   │   └── route.ts
 │   │   │   ├── health/
 │   │   │   │   └── route.ts
@@ -203,6 +206,7 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   ├── lib/
 │   │   ├── ai-assistant-mock.ts
 │   │   ├── api.ts
+│   │   ├── backend-api.ts
 │   │   ├── demo-data.ts
 │   │   ├── mock-data-extra.ts
 │   │   ├── mock-data.ts
@@ -212,12 +216,16 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   ├── services/
 │   │   ├── alerts.ts
 │   │   ├── analysis.ts
+│   │   ├── backend-adapters.ts
+│   │   ├── chat.ts
 │   │   ├── dashboard.ts
+│   │   ├── data-source.ts
 │   │   ├── imports.ts
 │   │   ├── index.ts
 │   │   ├── issues.ts
 │   │   ├── recommendations.ts
-│   │   └── reviews.ts
+│   │   ├── reviews.ts
+│   │   └── trends.ts
 │   ├── styles/
 │   │   └── stitch-components.css
 │   └── types/
@@ -253,7 +261,7 @@ Dự án có **hai tầng** đang chạy song song:
 | Tầng | Mục đích | Thư mục chính |
 |------|----------|---------------|
 | **UI demo** | Hiển thị nhanh từ thiết kế Stitch | `src/content/`, `HtmlPage` |
-| **Data/API** | Chuẩn lâu dài (mock → DB/API) | `types/`, `services/`, `app/api/` |
+| **Data/API** | Backend-first proxy + mock fallback | `types/`, `services/`, `app/api/` |
 
 ### Layout 3 loại trang
 
@@ -273,16 +281,17 @@ Route group `(app)` trong `src/app/(app)/` — mọi trang con dùng chung sideb
 
 ```mermaid
 graph TD
-    Mock[lib/mock-data*.ts] -->|mock| Service[services/*.ts]
+    Backend[NestJS backend :3005] -->|fetchBackend + JWT| Service[services/*.ts]
+    Mock[lib/mock-data*.ts] -->|offline fallback| Service
     Service -->|getXxxData| API[app/api/*/route.ts]
     Service -->|getXxxData| Page[app/.../page.tsx Server Component]
     Page -->|props| UI[components/...]
 ```
 
-1. Dữ liệu thô: `src/lib/mock-data.ts`, `mock-data-extra.ts`
-2. Service: `src/services/*.ts` — sau này thay mock bằng DB/fetch
-3. API cùng domain: `src/app/api/dashboard|reviews|alerts/route.ts`
-4. Page: gọi service hoặc render component React
+1. Backend connector: `src/lib/backend-api.ts` logs in with `BACKEND_ADMIN_EMAIL` / `BACKEND_ADMIN_PASSWORD` and sends JWT requests to `BACKEND_API_URL`.
+2. Service layer: `src/services/*.ts` maps backend responses through `src/services/backend-adapters.ts`.
+3. API routes: `src/app/api/*/route.ts` return JSON plus `x-data-source: backend|mock`.
+4. Mock data: `src/lib/mock-data*.ts` and `src/lib/demo-data.ts` stay as deterministic fallback for offline/dev cases.
 
 ### Luồng UI demo (hiện tại — nhiều trang)
 
@@ -347,22 +356,23 @@ Contract đầy đủ (request/response shape) ở [`docs/API_CONTRACT.md`](./do
 
 | Endpoint | Service | Mô tả |
 |----------|---------|-------|
-| `GET /api/reviews/import` | `getImportBatchesData()` | Danh sách import batch |
-| `POST /api/reviews/import` | `createReviewImport()` | Tạo import batch + queue analysis job |
-| `GET /api/analysis` | `getAnalysisOverviewData()` | Job, model run, prompt version |
-| `POST /api/analysis/run` | `runAnalysisJob()` | Chạy/retry analysis job |
-| `GET /api/analysis/status/[jobId]` | `getAnalysisStatus()` | Trạng thái 1 job |
-| `GET /api/dashboard/issues` | `getIssuesData()` | Issue cluster + aspect + review evidence |
-| `GET /api/dashboard/trends` | — | Trend metrics normalized |
-| `GET /api/recommendations` | `getRecommendationsData()` | Recommendation + issue/insight context |
+| `GET /api/reviews/import` | `getImportBatchesData()` | Backend import batches first, mock fallback |
+| `POST /api/reviews/import` | `createReviewImport()` | Real JSON/CSV import + optional backend pipeline |
+| `GET /api/analysis` | `getAnalysisOverviewData()` | Backend jobs, model runs, prompt versions first |
+| `POST /api/analysis/run` | `runAnalysisJob()` | Run backend pipeline first |
+| `GET /api/analysis/status/[jobId]` | `getAnalysisStatus()` | Status for one job |
+| `GET /api/dashboard/issues` | `getIssuesData()` | Backend issue clusters + review evidence first |
+| `GET /api/dashboard/trends` | `getTrendMetricsData()` | Backend trend metrics/dashboard trends first |
+| `GET /api/recommendations` | `getRecommendationsData()` | Backend recommendations first |
+| `POST /api/chat` | `askAssistant()` | Backend hotel chat first, mock fallback |
 
 **Endpoint legacy (view-model demo — không dùng làm contract backend):**
 
 | Endpoint | Service | Mô tả |
 |----------|---------|-------|
 | `GET /api/health` | — | Health check |
-| `GET /api/dashboard` | `getDashboardData()` | Metrics, sentiment, issues… |
-| `GET /api/reviews` | `getReviewsData()` | Danh sách review mock |
+| `GET /api/dashboard` | `getDashboardData()` | Backend hotel dashboard mapped to current view model |
+| `GET /api/reviews` | `getReviewsData()` | Backend review records mapped to current view model |
 | `GET /api/alerts` | `getAlertsData()` | Cảnh báo mock |
 
 ---
@@ -372,12 +382,35 @@ Contract đầy đủ (request/response shape) ở [`docs/API_CONTRACT.md`](./do
 Yêu cầu môi trường được ghi trong `requirements.txt`. Lưu ý: đây là dự án **Node.js / Next.js**, không phải Python, nên không dùng `pip install -r requirements.txt`. Dependency cài thật nằm trong `package.json` và `package-lock.json`.
 
 ```bash
-cd reviewai-platform
+cd frontend
 npm install
 npm run dev
 ```
 
 Mở [http://localhost:3000](http://localhost:3000) · Dashboard: [http://localhost:3000/dashboard](http://localhost:3000/dashboard)
+
+### Ket noi NestJS backend local
+
+Chay backend o port `3005`, seed demo data, roi tao `frontend/.env.local`:
+
+```env
+BACKEND_API_URL=http://localhost:3005
+BACKEND_API_TIMEOUT_MS=2500
+BACKEND_DEMO_HOTEL_ID=1
+BACKEND_ADMIN_EMAIL=admin@ai20k.com
+BACKEND_ADMIN_PASSWORD=123456
+# Optional fallback when platform names cannot be resolved from backend platforms.
+BACKEND_DEMO_PLATFORM_ID=1
+```
+
+Sau khi backend va frontend dang chay:
+
+```powershell
+$env:EXPECT_SOURCE="backend"
+npm.cmd run smoke
+```
+
+Smoke test kiem tra login backend truc tiep, cac proxy route co `x-data-source`, va cac page core render 200.
 
 ### Windows / PowerShell
 
@@ -397,10 +430,10 @@ Hoặc chạy trực tiếp:
 
 ```powershell
 # Sai — có thể báo "The token '&&' is not a valid statement separator"
-cd reviewai-platform && npm run dev
+cd frontend && npm run dev
 
 # Đúng
-Set-Location reviewai-platform; npm.cmd run dev
+Set-Location frontend; npm.cmd run dev
 # hoặc
 .\run-dev.cmd
 ```
@@ -433,13 +466,11 @@ Script `scripts/verify-setup.mjs` tự chạy trước `dev` và `build` để p
 
 ## 🛠 Hướng dẫn mở rộng
 
-### Đổi dữ liệu dashboard (mock)
+### Cap nhat data/backend mapping
 
-Sửa `src/lib/mock-data.ts` — types tại `src/types/dashboard.ts`.
+Sua `src/services/*.ts` va `src/services/backend-adapters.ts` khi backend doi field name. **Khong** sua truc tiep trong `content/*.ts`.
 
-### Kết nối API/DB thật
-
-Sửa `src/services/dashboard.ts` (và tương tự reviews, alerts) — thay mock bằng `fetch` hoặc query DB. **Không** sửa trực tiếp trong `content/*.ts`.
+Mock data trong `src/lib/mock-data*.ts` va `src/lib/demo-data.ts` chi la fallback/offline compatibility.
 
 ### Thêm trang mới
 
@@ -473,6 +504,7 @@ npm run update-map
 | `run-dev.cmd` | Shortcut Windows để vào đúng thư mục và chạy dev server |
 | `npm run build` | Production build — tự chạy verify-setup trước |
 | `npm start` | Chạy bản build |
+| `npm run smoke` | Smoke test backend direct + frontend proxy routes + core pages |
 | `npm run generate-pages` | Tạo `page.tsx` từ `config/routes.ts` |
 | `npm run convert` | Stitch HTML → `src/content/` |
 | `npm run update-map` | Cập nhật cây thư mục trong README |

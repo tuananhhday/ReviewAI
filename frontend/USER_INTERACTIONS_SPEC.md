@@ -61,13 +61,13 @@ Luu y quan trong: mot so HTML demo co `onclick="..."` nhu `switchTab(...)`, `tog
 | Floating AI button khi dang mo | Dong tro ly AI | Dong panel chat. |
 | Chat panel | Nut dong | Dong panel neu panel co `onClose`. |
 | Chat panel day du | Mo rong | Den `/ai-assistant` neu link hien thi trong header panel. |
-| Quick prompt | Bam prompt co san | Gui prompt, them message nguoi dung, hien typing "Dang phan tich review...", sau khoang 900ms them cau tra loi mock. |
+| Quick prompt | Bam prompt co san | Gui prompt, them message nguoi dung, hien loading trong luc goi `POST /api/chat`; neu backend offline thi route co mock fallback. |
 | Cau tra loi AI | Xem metadata | Moi cau tra loi assistant co the hien topic tag, confidence "AI tu danh gia", evidence review dang details, va link route goi y. |
 | Input chat | Nhap cau hoi | Cap nhat noi dung input. Neu input duoi 5 ky tu, hien warning mau cam nhung van cho phep submit. |
-| Nut send | Gui | Chi enable khi input khong rong va khong dang typing. Submit tao reply mock. |
-| Nut Stop | Bam khi AI dang typing | Huy timer mock hien tai, dung loading, them message "Da dung phan tich...". |
+| Nut send | Gui | Chi enable khi input khong rong va khong dang typing. Submit request toi `POST /api/chat` qua frontend proxy. |
+| Nut Stop | Bam khi AI dang typing | Abort request dang chay bang `AbortController`, dung loading, them message "Da dung phan tich...". |
 | Cau tra loi chua chinh xac | Bam link duoi message AI | Mo inline form textarea de ghi ly do. Submit xong message hien badge "Da bao cao". |
-| Error bubble AI | Bam Thu lai | Gui lai prompt cuoi cung neu co loi mock/API. Co the test loi mock bang cau hoi co cum "test loi" hoac "api loi". |
+| Error bubble AI | Bam Thu lai | Gui lai prompt cuoi cung neu co loi API/backend. |
 | Link trong cau tra loi AI | Bam route goi y | Dieu huong den route tuong ung; neu panel dang compact thi dong panel. |
 | `/ai-assistant` | Chat full page | Hoat dong nhu chat panel, khong co floating widget lap lai. |
 
@@ -154,10 +154,11 @@ Component: `src/components/import/ReviewImportWizard.tsx`. Wizard 3 buoc: Chon n
 | --- | --- |
 | Quay lai review | Den `/reviews`. |
 | Chon file (input type file) | Cap nhat ten file theo file user chon va chuyen sang buoc Preview. |
-| Dung file demo | Set ten file demo `reviews_google_demo.csv` va chuyen sang buoc Preview. |
+| Dung file demo | Set file demo JSON va chuyen sang buoc Preview. |
 | Xem preview | Chuyen sang buoc Preview (hien 5 dong dau review_records sau mapping). |
-| Xac nhan import va chay AI | Chi enable tu buoc Preview tro di; chuyen sang buoc Tao batch, status batch thanh `queued`. Hien tai mock, chua goi API that. |
-| Theo doi AI | Sau khi tao batch, den `/ai-analysis`. |
+| Xac nhan import va chay AI | Chi enable tu buoc Preview tro di; POST `{ format, content, runPipeline: true }` toi `/api/reviews/import`. Thanh cong hien `importBatchId`, `totalRows`, `importedCount`, `failedCount`, `x-data-source`, va trang thai pipeline. |
+| Import loi | Backend validation/request loi | Hien error card khi proxy tra loi loi. Hien tai backend offline/unconfigured co the fallback mock; truoc production can harden de validation loi khong thanh mock success. |
+| Xem review moi | Sau khi tao batch | Den `/reviews`. |
 | Xem issue clusters | Sau khi tao batch, den `/recurring-issues`. |
 
 ### `/reviews/reply`

@@ -3,8 +3,9 @@
 import { mockAlertsData } from '@/lib/mock-data-extra';
 import { simulateLatency } from '@/lib/api';
 import type { AlertsData } from '@/types/alerts';
+import { mockResult, type ServiceResult } from './data-source';
 
-export async function getAlertsData(): Promise<AlertsData> {
+export async function getAlertsData(): Promise<ServiceResult<AlertsData>> {
   await simulateLatency();
-  return mockAlertsData;
+  return mockResult(mockAlertsData);
 }

@@ -1,4 +1,5 @@
 ﻿import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { SignOptions } from 'jsonwebtoken';
 import { UsersModule } from '../users/users.module';
@@ -6,18 +7,22 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
 
-const jwtSecret = process.env.JWT_SECRET || 'ai20k_193_secret_key';
-const jwtExpiresIn = (process.env.JWT_EXPIRES_IN ||
-  '7d') as SignOptions['expiresIn'];
+export const DEFAULT_JWT_SECRET = 'ai20k_193_secret_key';
+export const DEFAULT_JWT_EXPIRES_IN = '7d';
 
 @Module({
   imports: [
     UsersModule,
-    JwtModule.register({
-      secret: jwtSecret,
-      signOptions: {
-        expiresIn: jwtExpiresIn,
-      },
+    JwtModule.registerAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        secret: configService.get<string>('JWT_SECRET') || DEFAULT_JWT_SECRET,
+        signOptions: {
+          expiresIn: (configService.get<string>('JWT_EXPIRES_IN') ||
+            DEFAULT_JWT_EXPIRES_IN) as SignOptions['expiresIn'],
+        },
+      }),
     }),
   ],
   controllers: [AuthController],

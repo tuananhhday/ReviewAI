@@ -1,40 +1,49 @@
 # Frontend PRD Alignment
 
-Muc tieu cua tai lieu nay la giu frontend bam dung thiet ke AI20K-193 trong cac file PRD/schema nhom gui, thay vi chi dung demo data phang cho UI.
+This document keeps the frontend aligned with the AI20K-193 ReviewAI product
+schema instead of letting old demo-only data become the product contract.
 
-## Trang Thai Hien Tai
+Last updated: 2026-06-14.
 
-Frontend da duoc canh theo cau truc loi cua nhom o muc handoff backend:
+## Current State
 
-- Co normalized schema trong `frontend/src/types/schema.ts`.
-- Co mock data co quan he ID giua review, aspect, sentiment, issue, insight va recommendation.
-- Co route import review tai `/reviews/import`.
-- Co mock API layer cho analysis, issues, trends, recommendations va import review.
-- Cac man hinh core da bat dau doc normalized data thay vi chi doc mock phang.
-- Build, lint va typecheck da pass sau dot canh chinh.
+The frontend is now backend-connected for the core MVP flow:
 
-## Tai Lieu Lien Quan
+- Normalized schema exists in `frontend/src/types/schema.ts`.
+- Backend adapter layer exists in `frontend/src/services/backend-adapters.ts`.
+- Next.js API routes expose `x-data-source: backend|mock`.
+- Read routes use backend first and deterministic mock fallback when backend is offline.
+- `/reviews/import` uploads real JSON/CSV content through `POST /api/reviews/import`.
+- Import rows are normalized with `hotelId` and backend numeric `platformId`.
+- Import route is backend-first with mock fallback for offline/unconfigured backend; validation/error distinction still needs hardening before production.
+- `/api/chat` proxies AI assistant questions to backend hotel chat first.
+- Smoke test script verifies backend direct calls, frontend proxy routes, page rendering, and source consistency.
+- Type-check and ESLint have passed locally. Full build can be blocked by Windows `.next` file locks; use smoke test for runtime backend/frontend verification.
 
-- `frontend/docs/API_CONTRACT.md`: contract endpoint/response de backend implement.
-- `frontend/docs/CLEANUP_BACKLOG.md`: danh sach file legacy/demo can don sau.
-- `frontend/src/types/schema.ts`: entity va enum frontend dang ky vong.
+## Related Documents
+
+- `frontend/docs/API_CONTRACT.md`: endpoint, request, response, env, and smoke-test contract.
+- `frontend/docs/CLEANUP_BACKLOG.md`: remaining legacy/demo cleanup.
+- `frontend/src/types/schema.ts`: normalized entity and enum definitions expected by the frontend.
+- `frontend/scripts/test-backend-connection.mjs`: end-to-end local smoke test.
 
 ## Core MVP
 
-Frontend uu tien cac man hinh va luong sau:
+Frontend prioritizes these screens and flows:
 
-1. Mot khach san demo.
-2. Import review tu CSV/JSON.
-3. Chuan hoa rating theo tung nen tang.
-4. Tach aspect trong tung review.
-5. Luu sentiment theo tung aspect.
-6. Gom issue cluster tu nhieu review.
-7. Tao recommendation/action co evidence.
-8. Dashboard tong quan va trend metrics.
+1. One configured demo hotel.
+2. Import reviews from JSON/CSV.
+3. Normalize ratings by source platform.
+4. Extract aspects from reviews.
+5. Store sentiment per aspect.
+6. Cluster repeated issues from many reviews.
+7. Create recommendations/actions with evidence.
+8. Show dashboard overview and trend metrics.
+9. Answer hotel-data questions in AI Assistant.
 
-## Data Contract Can Bam
+## Data Contract
 
-Luong du lieu chuan:
+Canonical flow:
 
 ```text
 import_batches
@@ -49,44 +58,36 @@ import_batches
 -> trend_metrics
 ```
 
-Khong nen de UI hoac backend moi dua vao cac field phang nhu `review.aspect`, `review.sentiment`, `review.issue` neu man hinh dang noi ve phan tich AI. Cac field do chi la compatibility view cho demo.
+Do not build new UI or backend logic around flat demo fields such as
+`review.aspect`, `review.sentiment`, or `review.issue` for AI analysis.
+Those fields are compatibility view data only.
 
-## Man Hinh Core
+## Core Screens
 
-| Route | Vai tro | Trang thai hien tai | Ghi chu backend |
+| Route | Role | Current state | Backend note |
 | --- | --- | --- | --- |
-| `/dashboard` | Tong quan rating, sentiment, issue, action | Da doc issue/action/trend tu normalized mock data | Backend can cap aggregate tu normalized tables |
-| `/reviews` | Kho review da import | Da hien processing status va aspect chips | Can API review records + aspect/sentiment detail |
-| `/reviews/import` | Import CSV/JSON | Da co wizard mock theo import batch | Can POST import that va queue analysis job |
-| `/ai-analysis` | Theo doi AI job va model run | Da hien job, model run, prompt version | Can job status realtime hoac polling |
-| `/recurring-issues` | Issue clusters | Da map tu `issue_clusters` va evidence | Can issue clusters + review evidence |
-| `/priorities` | Recommendations/action board | Da map tu `recommendationRecords` | Can recommendation priority score va status update |
-| `/reports` | Bao cao quan tri | Da dung recommendation/import count normalized | Van con tinh chat demo/report export mock |
+| `/dashboard` | Rating, review, issue, and action overview | Reads live backend dashboard through `/api/dashboard`; mock fallback remains | Backend source is `GET /api/dashboard/hotels/:hotelId` |
+| `/reviews` | Imported review queue/list | Reads live backend review records through `/api/reviews`; mock fallback remains | Needs richer aspect/sentiment detail for full production UI |
+| `/reviews/import` | JSON/CSV import | Real file/demo content upload; preview first 5 rows; backend import + optional pipeline | Harden validation failures so they do not degrade to mock success before production |
+| `/ai-analysis` | AI job and model-run tracking | Reads backend AI ops/pipeline data first | Realtime polling can be added later |
+| `/recurring-issues` | Issue clusters | Reads backend issue clusters and evidence first | Evidence shape comes from `/api/issues/:id/evidence` |
+| `/priorities` | Recommendation/action board | Reads backend recommendations first | Status updates remain future work |
+| `/trends` | Trend metrics | Reads backend trend metrics/dashboard trends first | Keep fallback for empty backend |
+| `/ai-assistant` | Hotel-data chat | Proxies to backend chat first; Stop aborts request | Streaming is future work |
+| `/reports` | Management reports | Still demo/report-export heavy | Backend report snapshot exists but PDF export remains frontend/mock |
 
-## Scope Mo Rong
+## Scope That Can Stay Demo For Now
 
-Nhung phan sau co the giu trong demo, nhung khong nen uu tien truoc core MVP:
+- Competitor benchmark UI polish.
+- Alerts production workflow.
+- Advanced reports and PDF export backend.
+- Real OTA/social connectors.
+- Auto-send review replies.
 
-- Competitor benchmark.
-- Alerts nang cao.
-- Reports nang cao.
-- AI Assistant.
-- Auto reply review that.
-- Crawl realtime/social listening.
+## Definition Of Done For Backend Handoff
 
-## File Legacy Can De Y
-
-Da danh dau bang `TODO(contract-cleanup)` o cac noi con data/view legacy. Backend khong nen lay cac file nay lam contract:
-
-- `frontend/src/lib/demo-data.ts` cac export phang nhu `reviews`, `aspects`, `recurringIssues`, `priorities`.
-- `frontend/src/components/demo/DemoViews.tsx`.
-- Cac service/type cu cho dashboard, reviews va alerts view model.
-
-Chi tiet xem `frontend/docs/CLEANUP_BACKLOG.md`.
-
-## Definition of Done Cho Backend Handoff
-
-- Backend implement endpoint shape trong `frontend/docs/API_CONTRACT.md`.
-- Enum va field name match `frontend/src/types/schema.ts`.
-- Frontend co the thay mock service bang real fetch ma khong doi component core.
-- Legacy compatibility data duoc giu tam thoi, khong dung lam schema/database contract.
+- Backend routes match `frontend/docs/API_CONTRACT.md`.
+- Frontend `.env.local` has backend URL, demo hotel id, and admin credentials.
+- `EXPECT_SOURCE=backend npm run smoke` passes with zero failures.
+- Import test confirms `x-data-source=backend`, `importedCount > 0`, and `failedCount = 0` for valid input.
+- Mock fallback remains acceptable for offline demos; before production, write failures must be separated from offline fallback.

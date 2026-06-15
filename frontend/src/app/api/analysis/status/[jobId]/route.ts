@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAnalysisStatus } from '@/services/analysis';
+import { jsonWithSource } from '@/services/data-source';
 
 export async function GET(
   _request: Request,
@@ -7,8 +8,8 @@ export async function GET(
 ) {
   try {
     const { jobId } = await params;
-    const data = await getAnalysisStatus(jobId);
-    return NextResponse.json(data);
+    const result = await getAnalysisStatus(jobId);
+    return jsonWithSource(result);
   } catch {
     return NextResponse.json({ error: 'Failed to fetch analysis status' }, { status: 500 });
   }

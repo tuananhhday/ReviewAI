@@ -1,6 +1,8 @@
 ﻿import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import { DEFAULT_JWT_SECRET } from './auth.module';
 
 export interface JwtPayload {
   sub: string;
@@ -11,11 +13,12 @@ export interface JwtPayload {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor() {
+  constructor(configService: ConfigService) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET || 'ai20k_193_secret_key',
+      secretOrKey:
+        configService.get<string>('JWT_SECRET') || DEFAULT_JWT_SECRET,
     });
   }
 

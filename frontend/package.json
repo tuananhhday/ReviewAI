@@ -10,6 +10,7 @@
     "prebuild": "node scripts/verify-setup.mjs",
     "start": "next start",
     "lint": "eslint .",
+    "smoke": "node scripts/test-backend-connection.mjs",
     "extract-styles": "node scripts/extract-styles.mjs",
     "convert": "node scripts/extract-styles.mjs && node scripts/convert-pages.mjs",
     "generate-pages": "node scripts/generate-next-pages.mjs",

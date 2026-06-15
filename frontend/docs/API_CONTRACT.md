@@ -1,16 +1,42 @@
 # Frontend API Contract
 
-Status: frontend handoff contract for backend implementation. Backend should use the four product/schema files as source of truth, then match the JSON shapes below so the current frontend can swap mock services for real APIs with minimal changes.
+Status: backend integration is implemented through Next.js API proxy routes.
+The frontend calls `/api/*`; each proxy route calls the NestJS backend when
+`BACKEND_API_URL` and `BACKEND_DEMO_HOTEL_ID` are configured, then returns
+`x-data-source: backend`. Routes may degrade to deterministic mock data with
+`x-data-source: mock` when the backend is offline/unconfigured. Import validation
+errors should be hardened to remain explicit backend errors; track this in
+`CLEANUP_BACKLOG.md` before production use.
+
+Last verified locally: 2026-06-14.
 
 ## Contract Rules
 
 - JSON fields use `camelCase`.
-- IDs are stable strings, for example `HOTEL-001`, `RV-1001`, `IC-room-noise`.
-- Dates and datetimes should be ISO strings.
-- Scores such as `impactScore`, `urgencyScore`, `recencyScore`, `ratingImpactScore` use 0-10 unless the schema states otherwise.
-- `confidence` uses 0-1.
+- IDs are stable strings. The NestJS backend uses bigint IDs serialized as strings.
+- Dates and datetimes should be ISO strings or `YYYY-MM-DD` dates where the backend endpoint already returns dates.
+- Scores such as `impactScore`, `urgencyScore`, `recencyScore`, and `ratingImpactScore` use 0-10 unless the schema states otherwise.
+- `confidence` uses 0-1 in normalized entities; chat UI confidence is displayed as a percent-like number.
 - Core entity definitions live in `frontend/src/types/schema.ts`.
-- Legacy view models in `dashboard.ts`, `reviews.ts`, `alerts.ts`, `DemoViews.tsx`, and flat demo fields are not backend contract.
+- Legacy flat fields in `frontend/src/lib/demo-data.ts` are compatibility data, not database contract.
+- API routes should expose `x-data-source: backend|mock` via `jsonWithSource`.
+
+## Required Frontend Env
+
+Create `frontend/.env.local` for local backend integration:
+
+```env
+BACKEND_API_URL=http://localhost:3005
+BACKEND_API_TIMEOUT_MS=2500
+BACKEND_DEMO_HOTEL_ID=1
+BACKEND_ADMIN_EMAIL=admin@ai20k.com
+BACKEND_ADMIN_PASSWORD=123456
+# Optional, used when platform names cannot be resolved from GET /api/platforms.
+BACKEND_DEMO_PLATFORM_ID=1
+```
+
+The backend must run at `http://localhost:3005/api` and accept JWT login at
+`POST /api/auth/login`.
 
 ## Core Data Flow
 
@@ -27,34 +53,28 @@ ImportBatch
 -> TrendMetric
 ```
 
-## Entities
+## Frontend Proxy Routes
 
-Frontend expects these normalized entities:
+| Frontend route | Backend route(s) | Source behavior |
+| --- | --- | --- |
+| `GET /api/reviews` | `GET /api/reviews/hotel/:hotelId` | Backend first, mock fallback |
+| `GET /api/dashboard` | `GET /api/dashboard/hotels/:hotelId` | Backend first, mock fallback |
+| `GET /api/dashboard/issues` | `GET /api/issues/hotels/:hotelId`, `GET /api/issues/:id/evidence` | Backend first, mock fallback |
+| `GET /api/dashboard/trends` | `GET /api/trend-metrics/hotels/:hotelId`, fallback to `GET /api/dashboard/hotels/:hotelId/trends` | Backend first, mock fallback |
+| `GET /api/recommendations` | `GET /api/recommendations/hotels/:hotelId` | Backend first, mock fallback |
+| `GET /api/analysis` | `GET /api/ai-ops/hotels/:hotelId/jobs`, model runs, prompt versions | Backend first, mock fallback |
+| `POST /api/analysis/run` | `POST /api/pipeline/hotels/:hotelId/run` | Backend first, mock fallback if backend unavailable |
+| `GET /api/analysis/status/[jobId]` | Same data as analysis overview, filtered by job id | Backend first, mock fallback |
+| `GET /api/reviews/import` | `GET /api/import-batches/hotels/:hotelId` | Backend first, mock fallback |
+| `POST /api/reviews/import` | `POST /api/uploads/reviews/json-body` or `POST /api/uploads/reviews/csv-file`, optional `POST /api/pipeline/hotels/:hotelId/run` | Backend first; mock fallback when backend is unavailable/unconfigured; validation/error hardening remains tracked in cleanup backlog |
+| `POST /api/chat` | `POST /api/chat/hotels/:hotelId/ask` | Backend first, mock fallback |
+| `GET /api/alerts` | Local compatibility service | Mock compatibility route |
 
-- `Organization`
-- `Hotel`
-- `ReviewPlatform`
-- `HotelPlatformAccount`
-- `ImportBatch`
-- `ReviewRecord`
-- `ReviewTranslation`
-- `Aspect`
-- `ReviewAspect`
-- `PromptVersion`
-- `AnalysisJob`
-- `ModelRun`
-- `SentimentResult`
-- `IssueCluster`
-- `ReviewIssueMapping`
-- `Insight`
-- `Recommendation`
-- `TrendMetric`
-
-## Endpoints
+## Import Contract
 
 ### GET `/api/reviews/import`
 
-Returns all import batches for the current hotel/account scope.
+Returns import batches for the configured hotel.
 
 ```ts
 ImportBatch[]
@@ -62,31 +82,67 @@ ImportBatch[]
 
 ### POST `/api/reviews/import`
 
-Creates an import batch and queues the next AI analysis job.
+The UI sends raw file content to the frontend proxy. The service normalizes each
+row by injecting `hotelId`, resolving platform names/codes to backend numeric
+`platformId`, and preserving source payload metadata.
 
-Suggested request:
+Request:
 
 ```ts
 {
-  hotelId: string;
-  platformId: PlatformCode;
-  sourceType: 'csv' | 'json' | 'api';
-  fileName?: string;
+  format: 'json' | 'csv';
+  content: string;
+  runPipeline?: boolean; // default true
 }
+```
+
+JSON content may be a single review object or an array. CSV content must include
+a header row; common fields such as `rating`, `text`, `content`, `platform`, and
+`platformCode` are mapped into backend upload fields when present.
+
+Backend upload body after normalization:
+
+```ts
+Array<{
+  hotelId: string;
+  platformId: string;
+  externalReviewId?: string;
+  authorName?: string;
+  originalRating?: string | number;
+  normalizedRating?: string | number;
+  reviewText: string;
+  language?: string;
+  reviewDate?: string;
+  processingStatus?: string;
+  rawPayload?: Record<string, unknown>;
+}>
 ```
 
 Response:
 
 ```ts
 {
-  batch: ImportBatch;
-  nextAnalysisJob: AnalysisJob;
+  import: {
+    importBatchId: string | null;
+    totalRows: number;
+    importedCount: number;
+    failedCount: number;
+    failed?: Array<{ index: number; reason: string }>;
+    imported?: unknown[];
+  };
+  pipeline: unknown | null;
 }
 ```
 
-### GET `/api/analysis`
+Current error behavior:
 
-Returns the current analysis overview.
+- Missing/invalid frontend payload should return `400` from the proxy.
+- Backend offline/unconfigured may return deterministic mock data with `x-data-source: mock`.
+- Before production, distinguish backend validation errors from connectivity failures so validation failures do not become mock success responses.
+
+## Analysis Contract
+
+### GET `/api/analysis`
 
 ```ts
 {
@@ -98,20 +154,6 @@ Returns the current analysis overview.
 
 ### POST `/api/analysis/run`
 
-Starts or retries an analysis job.
-
-Suggested request:
-
-```ts
-{
-  hotelId: string;
-  importBatchId?: string;
-  jobType: 'import_analysis' | 'backfill' | 'reanalysis';
-}
-```
-
-Current frontend mock response:
-
 ```ts
 {
   job: AnalysisJob;
@@ -121,8 +163,6 @@ Current frontend mock response:
 
 ### GET `/api/analysis/status/[jobId]`
 
-Returns one job and its model runs.
-
 ```ts
 {
   job: AnalysisJob;
@@ -130,9 +170,26 @@ Returns one job and its model runs.
 }
 ```
 
-### GET `/api/dashboard/issues`
+## Dashboard And Review Contracts
 
-Returns issue clusters with aspect and review evidence.
+### GET `/api/dashboard`
+
+Returns the legacy dashboard view model used by the current dashboard UI, mapped
+from backend hotel dashboard data when available.
+
+```ts
+DashboardData
+```
+
+### GET `/api/reviews`
+
+Returns the current reviews page view model, mapped from backend review records.
+
+```ts
+ReviewsData
+```
+
+### GET `/api/dashboard/issues`
 
 ```ts
 Array<{
@@ -147,15 +204,11 @@ Array<{
 
 ### GET `/api/dashboard/trends`
 
-Returns normalized trend metrics.
-
 ```ts
 TrendMetric[]
 ```
 
 ### GET `/api/recommendations`
-
-Returns recommendations with linked issue and insight context.
 
 ```ts
 Array<{
@@ -165,20 +218,64 @@ Array<{
 }>
 ```
 
-## Legacy View Endpoints
+## Chat Contract
 
-These endpoints still exist for old UI/demo screens, but backend should not design the database or main API around them:
+### POST `/api/chat`
 
-- `GET /api/dashboard`
-- `GET /api/reviews`
-- `GET /api/alerts`
+Request:
 
-They return view-model data from old mock files. Replace them after backend exposes normalized dashboard/review/alert aggregate APIs.
+```ts
+{
+  question: string;
+}
+```
+
+Backend route:
+
+```http
+POST /api/chat/hotels/:hotelId/ask
+```
+
+Backend response is mapped from `{ answer, context }` into:
+
+```ts
+{
+  text: string;
+  topics?: string[];
+  confidence?: number;
+  evidence?: string[];
+  links?: Array<{ label: string; route: string }>;
+}
+```
+
+The UI uses `AbortController`; the Stop button aborts the in-flight request.
+
+## Smoke Test Contract
+
+Run with backend and frontend servers active:
+
+```powershell
+cd frontend
+$env:EXPECT_SOURCE="backend"
+npm.cmd run smoke
+```
+
+Expected local result with seeded demo data:
+
+```text
+... passed, 0 warning, 0 failed
+```
+
+The smoke script checks:
+
+- Backend direct login and `GET /api/organizations`.
+- Frontend proxy routes and `x-data-source`.
+- Rendered pages: `/dashboard`, `/reviews`, `/recurring-issues`, `/priorities`,
+  `/trends`, `/reviews/import`, `/ai-assistant`.
 
 ## Backend Handoff Checklist
 
-- Implement normalized entities first, especially review import, aspect extraction, sentiment, issue cluster, and recommendation tables.
-- Return the endpoint shapes in this document before optimizing dashboard aggregates.
-- Keep legacy endpoints working only as compatibility shims if needed.
-- Confirm enum values match `frontend/src/types/schema.ts`.
-- If backend changes a field name, update `schema.ts`, mock data, services, and this document in the same PR.
+- Keep NestJS backend routes aligned with the proxy table above.
+- Keep `frontend/src/services/backend-adapters.ts` in sync with backend field names.
+- Preserve `x-data-source` on frontend API responses for smoke tests and debugging.
+- If backend changes enum values or field names, update `schema.ts`, service adapters, mock fallback data, this document, and smoke assertions in the same PR.

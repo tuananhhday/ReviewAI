@@ -1,16 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Bot, MessageSquareReply, Star, TrendingUp } from 'lucide-react';
 import {
   getIssueEvidence,
-  importBatches,
   insights,
   issueClusters,
   platformSummary,
   recommendationRecords,
-  reviewRecords,
   reviews,
   sentimentLabels,
   sentimentSummary,
@@ -18,8 +16,11 @@ import {
   type Platform,
   type ReviewDemo,
   type Sentiment,
+  type TimePoint,
   type TimeRange,
 } from '@/lib/demo-data';
+import type { ReviewListItem, ReviewsData } from '@/types/reviews';
+import type { TrendMetric } from '@/types/schema';
 import { BarChart, DonutChart, LineChart, StackedBarChart } from './DemoCharts';
 import { DemoPageHeader } from './DemoPageHeader';
 // TODO(contract-cleanup): remove LegacyDashboardDemo after DemoViews.tsx is deleted.
@@ -30,6 +31,45 @@ const rangeLabels: Record<TimeRange, string> = {
   '30d': '30 ngày',
   '90d': '90 ngày',
 };
+
+const rangeSize: Record<TimeRange, number> = {
+  '7d': 7,
+  '30d': 30,
+  '90d': 90,
+};
+
+const platformSet = new Set<Platform>(['Google', 'Booking', 'Agoda', 'TripAdvisor']);
+
+function toPlatform(value: string): Platform {
+  return platformSet.has(value as Platform) ? (value as Platform) : 'Google';
+}
+
+function mapListItemToReview(item: ReviewListItem): ReviewDemo {
+  return {
+    id: item.id,
+    platform: toPlatform(item.platform),
+    author: item.author,
+    rating: item.rating,
+    sentiment: item.sentiment,
+    language: item.language,
+    date: (item.createdAt ?? '').slice(0, 10),
+    aspect: '',
+    content: item.excerpt,
+  };
+}
+
+function metricToPoint(metric: TrendMetric): TimePoint {
+  const period = metric.periodStart ?? '';
+  const label = period.length >= 10 ? `${period.slice(8, 10)}/${period.slice(5, 7)}` : period;
+  return {
+    label,
+    rating: metric.averageRating,
+    positive: metric.positivePercent,
+    neutral: metric.neutralPercent,
+    negative: metric.negativePercent,
+    reviews: metric.reviewCount,
+  };
+}
 
 const sentimentByLabel: Record<string, Sentiment> = {
   [sentimentLabels.positive]: 'positive',
@@ -211,7 +251,85 @@ export function DashboardHome() {
   const [platform, setPlatform] = useState<string | undefined>();
   const [sentiment, setSentiment] = useState<string | undefined>();
 
-  const visibleReviews = reviews.filter((review) => {
+  const [reviewItems, setReviewItems] = useState<ReviewDemo[]>([]);
+  const [total, setTotal] = useState(0);
+  const [issueCount, setIssueCount] = useState(0);
+  const [recommendationCount, setRecommendationCount] = useState(0);
+  const [backendTrend, setBackendTrend] = useState<TimePoint[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [usingFallback, setUsingFallback] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let fallbackHit = false;
+
+    const reviewsTask = fetch('/api/reviews')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+        return (await response.json()) as ReviewsData;
+      })
+      .then((data) => {
+        if (!active) return;
+        setReviewItems(data.items.map(mapListItemToReview));
+        setTotal(data.total);
+      })
+      .catch(() => {
+        fallbackHit = true;
+        if (!active) return;
+        setReviewItems(reviews);
+        setTotal(reviews.length);
+      });
+
+    const issuesTask = fetch('/api/dashboard/issues')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+        return (await response.json()) as unknown[];
+      })
+      .then((data) => active && setIssueCount(Array.isArray(data) ? data.length : 0))
+      .catch(() => {
+        fallbackHit = true;
+        if (active) setIssueCount(issueClusters.length);
+      });
+
+    const recommendationsTask = fetch('/api/recommendations')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+        return (await response.json()) as unknown[];
+      })
+      .then((data) => active && setRecommendationCount(Array.isArray(data) ? data.length : 0))
+      .catch(() => {
+        fallbackHit = true;
+        if (active) setRecommendationCount(recommendationRecords.length);
+      });
+
+    const trendsTask = fetch('/api/dashboard/trends')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+        return (await response.json()) as TrendMetric[];
+      })
+      .then((data) => {
+        if (!active) return;
+        const points = [...data]
+          .sort((a, b) => (a.periodStart ?? '').localeCompare(b.periodStart ?? ''))
+          .map(metricToPoint);
+        setBackendTrend(points);
+      })
+      .catch(() => {
+        fallbackHit = true;
+      });
+
+    Promise.allSettled([reviewsTask, issuesTask, recommendationsTask, trendsTask]).finally(() => {
+      if (!active) return;
+      setUsingFallback(fallbackHit);
+      setLoading(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const visibleReviews = reviewItems.filter((review) => {
     const platformMatch = !platform || review.platform === platform;
     const selectedSentiment = sentiment ? sentimentByLabel[sentiment] : undefined;
     const sentimentMatch = !selectedSentiment || review.sentiment === selectedSentiment;
@@ -221,11 +339,18 @@ export function DashboardHome() {
     const weight = (review: ReviewDemo) => (review.sentiment === 'negative' ? 0 : review.sentiment === 'neutral' ? 1 : 2);
     return weight(a) - weight(b) || a.rating - b.rating;
   });
-  const latestTrend = trendData[range];
-  const averageRating = (reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length).toFixed(1);
-  const importedReviewCount = importBatches.reduce((sum, batch) => sum + batch.importedRows, 0);
+  const latestTrend = backendTrend.length > 0 ? backendTrend.slice(-rangeSize[range]) : trendData[range];
+  const averageRating =
+    reviewItems.length > 0
+      ? (reviewItems.reduce((sum, review) => sum + review.rating, 0) / reviewItems.length).toFixed(1)
+      : '0.0';
+  const importedReviewCount = total;
+  const positivePercent =
+    reviewItems.length > 0
+      ? Math.round((reviewItems.filter((review) => review.sentiment === 'positive').length / reviewItems.length) * 100)
+      : 0;
   const platformSentiment = (['Google', 'Booking', 'Agoda', 'TripAdvisor'] as Platform[]).map((label) => {
-    const source = reviews.filter((review) => review.platform === label);
+    const source = reviewItems.filter((review) => review.platform === label);
     const total = source.length || 1;
     return {
       label,
@@ -237,11 +362,22 @@ export function DashboardHome() {
 
   return (
     <PageFrame>
+      {loading && (
+        <section className="rounded-lg border border-blue-200 bg-blue-50/50 p-4 text-sm font-semibold text-blue-700">
+          Đang tải dữ liệu tổng quan từ hệ thống…
+        </section>
+      )}
+      {!loading && usingFallback && (
+        <section className="rounded-lg border border-amber-200 bg-amber-50/60 p-4 text-sm font-semibold text-amber-800">
+          Một phần dữ liệu đang dùng nguồn mẫu (backend chưa sẵn sàng).
+        </section>
+      )}
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Rating trung bình" value={averageRating} delta="+0.2 so với kỳ trước" icon={<Star className="h-5 w-5" />} sparkline="M2 21 C12 18, 16 12, 25 15 S39 24, 48 16 S63 6, 82 8" />
-        <StatCard label="Tổng review" value={importedReviewCount.toLocaleString('vi-VN')} delta={`${reviewRecords.length} review đã chuẩn hóa`} icon={<MessageSquareReply className="h-5 w-5" />} sparkline="M2 23 C11 20, 18 20, 25 16 S39 12, 47 14 S61 9, 82 5" />
-        <StatCard label="Sentiment tích cực" value="67%" delta="+5% trong 30 ngày" icon={<TrendingUp className="h-5 w-5" />} sparkline="M2 19 C13 11, 19 14, 27 12 S42 10, 51 9 S67 6, 82 4" />
-        <StatCard label="Cần xử lý" value={String(issueClusters.length)} delta={`${recommendationRecords.length} hành động từ issue cluster`} icon={<AlertTriangle className="h-5 w-5" />} tone="alert" sparkline="M2 8 C12 10, 17 18, 27 14 S42 7, 52 12 S67 22, 82 18" />
+        <StatCard label="Tổng review" value={importedReviewCount.toLocaleString('vi-VN')} delta={`${reviewItems.length} review đang hiển thị`} icon={<MessageSquareReply className="h-5 w-5" />} sparkline="M2 23 C11 20, 18 20, 25 16 S39 12, 47 14 S61 9, 82 5" />
+        <StatCard label="Sentiment tích cực" value={`${positivePercent}%`} delta="Tỷ lệ review tích cực hiện tại" icon={<TrendingUp className="h-5 w-5" />} sparkline="M2 19 C13 11, 19 14, 27 12 S42 10, 51 9 S67 6, 82 4" />
+        <StatCard label="Cần xử lý" value={String(issueCount)} delta={`${recommendationCount} hành động từ issue cluster`} icon={<AlertTriangle className="h-5 w-5" />} tone="alert" sparkline="M2 8 C12 10, 17 18, 27 14 S42 7, 52 12 S67 22, 82 18" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
@@ -332,11 +468,11 @@ export function DashboardHome() {
           </Card>
 
           <Card title="Review theo nền tảng">
-            <BarChart data={platformSummary()} activeLabel={platform} onSelect={setPlatform} />
+            <BarChart data={platformSummary(reviewItems)} activeLabel={platform} onSelect={setPlatform} />
           </Card>
 
           <Card title="Tỷ lệ sentiment">
-            <DonutChart data={sentimentSummary()} activeLabel={sentiment} onSelect={setSentiment} />
+            <DonutChart data={sentimentSummary(reviewItems)} activeLabel={sentiment} onSelect={setSentiment} />
           </Card>
         </div>
       </div>

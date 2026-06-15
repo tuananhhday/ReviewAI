@@ -63,9 +63,13 @@ backend/.env
 
 backend/node_modules
 
+backend/.npm-cache/
+
 backend/dist
 
 backend/uploads
+
+backend/demo-data/last-seed-result.json
 
 # Next.js stale cache moved aside on Windows
 frontend/_next_stale_*

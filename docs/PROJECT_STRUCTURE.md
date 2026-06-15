@@ -1,7 +1,7 @@
 # Cấu trúc thư mục dự án C2-App-143
 
 > Tài liệu mô tả toàn bộ cấu trúc repo, vai trò từng thư mục/file, và luồng AI logging.
-> Cập nhật: 2026-06-13
+> Cập nhật: 2026-06-14
 
 ---
 
@@ -11,7 +11,8 @@
 C2-App-143/
 │
 ├── 🎨 frontend/         ReviewAI — Next.js 16 (giao diện người dùng)
-├── 🧠 src/              Backend + AI Agent (Python / FastAPI + LangGraph)
+├── 🧠 backend/          Review Intelligence API (NestJS + PostgreSQL)
+├── 🧪 src/              Legacy/template FastAPI + LangGraph scaffold
 ├── 🧪 tests/            Kiểm thử backend tự động
 ├── 📖 docs/             Tài liệu kỹ thuật + guidebook
 ├── 🔌 scripts/          AI logging hooks + tiện ích setup
@@ -24,9 +25,18 @@ C2-App-143/
 **Kiến trúc 3 tầng:**
 
 ```
-frontend/  ──HTTP──►  src/api/  ──►  src/agents/  ──►  LLM / tools
-(Next.js)             (FastAPI)        (LangGraph)
+frontend/  ──HTTP──►  frontend/src/app/api/*  ──►  backend/src/modules/*
+(Next.js)             (proxy routes)              (NestJS + PostgreSQL)
 ```
+
+**Trạng thái tích hợp mới nhất (2026-06-14):**
+
+- Backend JWT đã chuyển sang `JwtModule.registerAsync(...)` với `ConfigService`; `JwtStrategy` đọc cùng `JWT_SECRET` để login/token ổn định hơn.
+- Frontend data layer đã dùng pattern `services/` → `app/api/` → UI, kèm header debug `x-data-source: backend|mock`.
+- Các màn chính `/reviews`, `/recurring-issues`, `/priorities`, `/trends`, `/dashboard` đã đọc qua Next API proxy thay vì import mock trực tiếp.
+- Import review đã đi qua `/api/reviews/import`, gọi backend upload JSON/CSV và pipeline hotel sau import.
+- AI Assistant đã đi qua `/api/chat`, proxy tới backend chat service và fallback mock khi backend tắt.
+- Smoke test tự động nằm ở `frontend/scripts/test-backend-connection.mjs`, chạy bằng `npm.cmd run smoke`.
 
 ---
 
@@ -74,7 +84,8 @@ C2-App-143/
 │   ├── next.config.mjs
 │   ├── tsconfig.json
 │   ├── public/                       # Static assets (brand-icons, resorts, hero…)
-│   ├── scripts/                      # Tooling: extract-styles, convert-pages, verify-setup
+│   ├── scripts/                      # Tooling: verify-setup, smoke test, extract/convert pages
+│   │   └── test-backend-connection.mjs # Smoke test backend direct + frontend proxy + page render
 │   └── src/
 │       ├── app/                      # Next.js App Router
 │       │   ├── (app)/                # Layout app chính (dashboard, reviews, AI…)
@@ -92,25 +103,51 @@ C2-App-143/
 │       │   │   ├── users/
 │       │   │   ├── integrations/
 │       │   │   └── layout.tsx
-│       │   ├── api/                  # Next.js API routes (mock data hiện tại)
-│       │   │   ├── dashboard/ reviews/ alerts/ health/      # legacy view endpoints
+│       │   ├── api/                  # Next.js API routes (backend-first proxy + mock fallback)
+│       │   │   ├── dashboard/ reviews/ alerts/ health/      # view endpoints
 │       │   │   ├── analysis/ analysis/run/ analysis/status/[jobId]/
 │       │   │   ├── dashboard/issues/ dashboard/trends/
 │       │   │   ├── recommendations/
-│       │   │   └── reviews/import/                          # normalized endpoints (xem API_CONTRACT.md)
+│       │   │   ├── chat/                                      # AI assistant proxy
+│       │   │   └── reviews/import/                          # real JSON/CSV import proxy
 │       │   ├── login/ register/ onboarding/ …
 │       │   ├── layout.tsx
 │       │   └── globals.css
 │       ├── components/               # React components (ai/, layout/, demo/, import/, HtmlPage…)
-│       │   └── import/               # ReviewImportWizard
+│       │   ├── ai/                   # AiChatPanel: calls /api/chat, Stop/Retry/Report
+│       │   ├── demo/                 # Backend-aware dashboard/reviews/issues/priorities/trends screens
+│       │   └── import/               # ReviewImportWizard: JSON/CSV upload + pipeline trigger
 │       ├── config/                   # routes.ts (34 trang), app-nav.ts
 │       ├── content/                  # HTML Stitch demo content (*.ts)
-│       ├── lib/                      # Utilities, mock-data, demo-data, navigation
-│       ├── services/                 # Data layer: dashboard, reviews, alerts (legacy) + analysis, imports, issues, recommendations (normalized)
+│       ├── lib/                      # Utilities, backend-api, mock-data, demo-data, navigation
+│       ├── services/                 # Data layer: backend adapters, source-aware services, mock fallback
+│       │   ├── data-source.ts        # ServiceResult + x-data-source helpers
+│       │   ├── chat.ts               # /api/chat backend proxy service + mock fallback
+│       │   ├── imports.ts            # JSON/CSV upload + pipeline service
+│       │   └── reviews/issues/recommendations/trends/dashboard/analysis/alerts
 │       ├── styles/                   # stitch-components.css
 │       └── types/                    # TypeScript types: dashboard/reviews/alerts (legacy) + schema.ts (normalized entities)
 │
-├── src/                              # ⭐ BACKEND — FastAPI + LangGraph Agent
+├── backend/                          # ⭐ BACKEND — NestJS Review Intelligence API
+│   ├── database/
+│   │   └── 01_schema_postgresql.sql  # PostgreSQL schema
+│   ├── demo-data/
+│   │   ├── seed-demo-data.js
+│   │   ├── cleanup-demo-data.js
+│   │   └── reviews_sample.*
+│   ├── src/
+│   │   ├── database/entities/        # TypeORM entities
+│   │   ├── modules/                  # auth, uploads, dashboard, issues, recommendations, chat, pipeline...
+│   │   │   ├── auth/                 # registerAsync JWT config + JwtStrategy ConfigService
+│   │   │   ├── uploads/              # reviews/json-body + reviews/csv-file import endpoints
+│   │   │   ├── pipeline/             # POST /api/pipeline/hotels/:hotelId/run
+│   │   │   └── chat/                 # POST /api/chat/hotels/:hotelId/ask
+│   │   ├── app.module.ts
+│   │   └── main.ts
+│   ├── package.json
+│   └── README.md
+│
+├── src/                              # Legacy/template FastAPI + LangGraph scaffold
 │   ├── main.py                       # Entry point FastAPI, CORS, mount router
 │   ├── config.py                     # Pydantic Settings — đọc biến từ .env
 │   │
@@ -171,7 +208,7 @@ C2-App-143/
 └── WORKLOG.md
 ```
 
-> **Phân biệt `src/`:** `src/` ở root = Python backend. `frontend/src/` = Next.js frontend — hai project khác nhau, không trùng.
+> **Phan biet `src/`:** `backend/src/` = NestJS backend dang duoc frontend ket noi. `src/` o root = legacy/template FastAPI scaffold. `frontend/src/` = Next.js frontend.
 
 ---
 
@@ -184,15 +221,38 @@ C2-App-143/
 | `docs/` | Frontend/backend handoff docs: API contract, PRD alignment, cleanup backlog |
 | `src/app/(app)/` | ~30 màn hình dashboard (reviews, AI, alerts, reports…) |
 | `src/app/(app)/reviews/import/` | Route import review theo normalized import batch flow |
-| `src/app/api/` | API routes Next.js (mock data, sẵn sàng nối backend) |
-| `src/app/api/analysis`, `dashboard/issues`, `dashboard/trends`, `recommendations`, `reviews/import` | Normalized mock API routes documented in `frontend/docs/API_CONTRACT.md` |
+| `src/app/api/` | Next.js API routes: backend-first proxy, `x-data-source`, mock fallback |
+| `src/app/api/analysis`, `dashboard`, `dashboard/issues`, `dashboard/trends`, `recommendations`, `reviews`, `reviews/import`, `chat` | Backend-connected routes documented in `frontend/docs/API_CONTRACT.md` |
 | `src/components/` | UI components: `HtmlPage`, layout, AI chat widget |
-| `src/components/import/` | Review import wizard (`ReviewImportWizard`) |
+| `src/components/ai/AiChatPanel.tsx` | AI Assistant UI; gọi `/api/chat`, hỗ trợ stop/retry/report, hiển thị topic/confidence/evidence |
+| `src/components/demo/ReviewWorkspace.tsx` | `/reviews`; đọc `/api/reviews`, fallback/loading/error state |
+| `src/components/demo/IntelligenceWorkspace.tsx` | `/recurring-issues`; đọc `/api/dashboard/issues`, map evidence reviews |
+| `src/components/demo/OperationsWorkspace.tsx` | `/priorities`; đọc `/api/recommendations` |
+| `src/components/demo/MarketWorkspace.tsx` | `/trends`; đọc `/api/dashboard/trends` |
+| `src/components/demo/DashboardHome.tsx` | `/dashboard`; tổng hợp reviews/issues/recommendations/trends qua API proxy |
+| `src/components/import/ReviewImportWizard.tsx` | Review import wizard: preview JSON/CSV, POST `/api/reviews/import`, trigger pipeline |
 | `src/content/` | HTML Stitch demo (luồng UI tạm thời) |
 | `src/services/` + `src/types/` | Luồng data chuẩn (ưu tiên khi thêm tính năng) |
-| `src/services/analysis.ts`, `imports.ts`, `issues.ts`, `recommendations.ts` | Service normalized cho analysis job, import batch, issue cluster, recommendation |
+| `src/services/data-source.ts` | `ServiceResult<T>`, `backendResult`, `mockResult`, `jsonWithSource`, header `x-data-source` |
+| `src/services/backend-adapters.ts` | Adapter đổi shape backend sang normalized frontend model |
+| `src/services/reviews.ts`, `issues.ts`, `recommendations.ts`, `trends.ts`, `dashboard.ts`, `analysis.ts`, `alerts.ts` | Backend-first service + mock fallback |
+| `src/services/imports.ts` | Import JSON/CSV lên backend, tự inject `hotelId`/`platformId`, optional run pipeline |
+| `src/services/chat.ts` | AI chat service: gọi backend chat endpoint, map context thành evidence, fallback mock |
 | `src/types/schema.ts` | Normalized ReviewAI entity/enums used for backend handoff |
 | `src/config/routes.ts` | Định nghĩa 34 route — đồng bộ với `USER_INTERACTIONS_SPEC.md` |
+
+### Frontend route/service/backend mapping
+
+| UI / API surface | Component / Route | Service | Backend endpoint/module | Fallback |
+|------------------|-------------------|---------|--------------------------|----------|
+| `/reviews` | `src/components/demo/ReviewWorkspace.tsx` + `src/app/api/reviews/route.ts` | `src/services/reviews.ts` | `backend/src/modules/reviews` | Mock reviews |
+| `/recurring-issues` | `src/components/demo/IntelligenceWorkspace.tsx` + `src/app/api/dashboard/issues/route.ts` | `src/services/issues.ts` | `backend/src/modules/dashboard`, `issues` | Mock issue clusters |
+| `/priorities` | `src/components/demo/OperationsWorkspace.tsx` + `src/app/api/recommendations/route.ts` | `src/services/recommendations.ts` | `backend/src/modules/recommendations` | Mock recommendations |
+| `/trends` | `src/components/demo/MarketWorkspace.tsx` + `src/app/api/dashboard/trends/route.ts` | `src/services/trends.ts` | `backend/src/modules/dashboard` trend metrics | Mock trend metrics |
+| `/dashboard` | `src/components/demo/DashboardHome.tsx` + `src/app/api/dashboard/route.ts` | `src/services/dashboard.ts` + route-level fetches | Dashboard/reviews/issues/recommendations/trends modules | Mock aggregate data |
+| `/reviews/import` | `src/components/import/ReviewImportWizard.tsx` + `src/app/api/reviews/import/route.ts` | `src/services/imports.ts` | `uploads` + `pipeline` modules | Mock import batch/job |
+| `/ai-assistant` + floating widget | `src/components/ai/AiChatPanel.tsx` + `src/app/api/chat/route.ts` | `src/services/chat.ts` | `backend/src/modules/chat` | `ai-assistant-mock.ts` |
+| API debug source | All connected `src/app/api/**/route.ts` | `src/services/data-source.ts` | N/A | Header stays `mock` |
 
 **Chạy frontend:**
 
@@ -203,15 +263,58 @@ npm run dev
 # → http://localhost:3000
 ```
 
-**Nối backend** (khi sẵn sàng): tạo `frontend/.env.local`:
+**Noi NestJS backend local**: tao `frontend/.env.local`:
 
 ```env
-NEXT_PUBLIC_API_URL=http://localhost:8000
+BACKEND_API_URL=http://localhost:3005
+BACKEND_API_TIMEOUT_MS=2500
+BACKEND_DEMO_HOTEL_ID=1
+BACKEND_ADMIN_EMAIL=admin@ai20k.com
+BACKEND_ADMIN_PASSWORD=123456
 ```
 
-Backend `.env` cần `CORS_ORIGINS=http://localhost:3000`.
+Backend `.env` can PostgreSQL local va JWT config. Xem `backend/README.md`.
 
-### `src/` — Backend & Agent
+### `backend/` — NestJS Review Intelligence API
+
+| File / thu muc | Vai tro |
+|----------------|---------|
+| `src/main.ts` | Bootstrap NestJS, Swagger, CORS, validation |
+| `src/app.module.ts` | Module root, TypeORM config |
+| `src/modules/auth/auth.module.ts` | JWT module config dùng `JwtModule.registerAsync(...)` + `ConfigService` |
+| `src/modules/auth/jwt.strategy.ts` | Validate bearer token bằng cùng `JWT_SECRET` từ config |
+| `src/modules/uploads` | JSON/CSV review import: `/api/uploads/reviews/json-body`, `/api/uploads/reviews/csv-file` |
+| `src/modules/pipeline` | Run hotel analysis pipeline: `/api/pipeline/hotels/:hotelId/run` |
+| `src/modules/dashboard` | Dashboard overview/trends/issues summary |
+| `src/modules/issues`, `recommendations`, `chat` | Core frontend-connected APIs; chat exposes `/api/chat/hotels/:hotelId/ask` |
+| `demo-data/seed-demo-data.js` | Seed demo hotel/platform/reviews/pipeline |
+
+**Luồng JWT hiện tại:**
+
+```
+POST /api/auth/login
+  → AuthService sign token
+  → JwtModule.registerAsync(ConfigService)
+  → JwtStrategy validate Bearer token with same JWT_SECRET
+```
+
+Nếu `JWT_SECRET` không có trong `.env`, backend dùng default nội bộ để môi trường local/demo không bị fail cứng. Khi deploy thật vẫn nên set `JWT_SECRET` riêng.
+
+**Frontend smoke test:**
+
+```powershell
+cd frontend
+$env:EXPECT_SOURCE="backend"
+npm.cmd run smoke
+```
+
+`EXPECT_SOURCE` là optional:
+
+- `backend`: assert các proxy chính trả `x-data-source: backend`.
+- `mock`: assert fallback mock khi backend tắt.
+- Không set: chỉ báo cáo mixed/backend/mock để debug.
+
+### `src/` — Legacy Backend & Agent scaffold
 
 | File / thư mục | Vai trò |
 |----------------|---------|
@@ -228,6 +331,73 @@ Backend `.env` cần `CORS_ORIGINS=http://localhost:3000`.
 ```
 User (frontend) → POST /api/v1/chat → routes.py → agent.ainvoke() → LangGraph → LLM → response
 ```
+
+---
+
+## Danh sách file liên quan đến thay đổi backend-first
+
+### Backend foundation
+
+| File | Thay đổi / vai trò |
+|------|--------------------|
+| `backend/src/modules/auth/auth.module.ts` | JWT config dùng `registerAsync` và `ConfigService`; đọc `JWT_SECRET`, `JWT_EXPIRES_IN` |
+| `backend/src/modules/auth/jwt.strategy.ts` | Validate token bằng secret từ config, đồng bộ với module ký token |
+| `backend/src/modules/chat/chat.service.ts` | Trả lời câu hỏi dựa trên hotel, review count, issue clusters, recommendations |
+| `backend/src/modules/uploads/uploads.controller.ts` | Endpoint nhập review JSON/CSV |
+| `backend/src/modules/uploads/uploads.service.ts` | Parse/import review, trả `importBatchId`, `totalRows`, `importedCount`, `failedCount` |
+| `backend/src/modules/pipeline` | Chạy pipeline phân tích sau import |
+
+### Frontend proxy/data layer
+
+| File | Thay đổi / vai trò |
+|------|--------------------|
+| `frontend/src/lib/backend-api.ts` | Helper gọi NestJS backend, login lấy token, timeout, FormData-safe headers |
+| `frontend/src/services/data-source.ts` | Chuẩn hóa `ServiceResult<T>` và header `x-data-source` |
+| `frontend/src/services/backend-adapters.ts` | Map backend response sang frontend normalized data |
+| `frontend/src/services/reviews.ts` | Backend-first reviews service + mock fallback |
+| `frontend/src/services/issues.ts` | Backend-first recurring issues service + evidence mapping |
+| `frontend/src/services/recommendations.ts` | Backend-first recommendation service |
+| `frontend/src/services/trends.ts` | Backend-first trend metrics service |
+| `frontend/src/services/dashboard.ts` | Dashboard aggregate service |
+| `frontend/src/services/analysis.ts` | Analysis service, run/status endpoints |
+| `frontend/src/services/imports.ts` | JSON/CSV import, inject `hotelId`/`platformId`, run pipeline |
+| `frontend/src/services/chat.ts` | Chat proxy service + mock fallback |
+| `frontend/src/services/index.ts` | Re-export service helpers/types |
+
+### Frontend API routes
+
+| Route file | Endpoint |
+|------------|----------|
+| `frontend/src/app/api/reviews/route.ts` | `GET /api/reviews` |
+| `frontend/src/app/api/dashboard/issues/route.ts` | `GET /api/dashboard/issues` |
+| `frontend/src/app/api/dashboard/trends/route.ts` | `GET /api/dashboard/trends` |
+| `frontend/src/app/api/recommendations/route.ts` | `GET /api/recommendations` |
+| `frontend/src/app/api/dashboard/route.ts` | `GET /api/dashboard` |
+| `frontend/src/app/api/analysis/route.ts` | `GET /api/analysis` |
+| `frontend/src/app/api/analysis/run/route.ts` | `POST /api/analysis/run` |
+| `frontend/src/app/api/analysis/status/[jobId]/route.ts` | `GET /api/analysis/status/:jobId` |
+| `frontend/src/app/api/reviews/import/route.ts` | `GET/POST /api/reviews/import` |
+| `frontend/src/app/api/chat/route.ts` | `POST /api/chat` |
+| `frontend/src/app/api/alerts/route.ts` | `GET /api/alerts` |
+
+### Frontend UI
+
+| File | Màn hình / luồng |
+|------|------------------|
+| `frontend/src/components/demo/ReviewWorkspace.tsx` | `/reviews` đọc `/api/reviews` |
+| `frontend/src/components/demo/IntelligenceWorkspace.tsx` | `/recurring-issues` đọc `/api/dashboard/issues` |
+| `frontend/src/components/demo/OperationsWorkspace.tsx` | `/priorities` đọc `/api/recommendations` |
+| `frontend/src/components/demo/MarketWorkspace.tsx` | `/trends` đọc `/api/dashboard/trends` |
+| `frontend/src/components/demo/DashboardHome.tsx` | `/dashboard` tổng hợp proxy routes |
+| `frontend/src/components/import/ReviewImportWizard.tsx` | `/reviews/import` upload JSON/CSV thật + pipeline |
+| `frontend/src/components/ai/AiChatPanel.tsx` | AI Assistant gọi `/api/chat` |
+
+### Verification
+
+| File | Vai trò |
+|------|--------|
+| `frontend/scripts/test-backend-connection.mjs` | Smoke test backend direct, frontend proxy, pages render, backend/mock source |
+| `frontend/package.json` | Script `npm run smoke` |
 
 ---
 
@@ -303,17 +473,24 @@ pytest
 ### Root `.env` (backend)
 
 ```env
-OPENAI_API_KEY=sk-...
-DATABASE_URL=sqlite:///./data/app.db
-AI_LOG_SERVER=https://ai-logs.note.transformerlabs.ai/api/ingest
-AI_LOG_API_KEY=<key-rieng-cua-doi>
-CORS_ORIGINS=http://localhost:3000,http://localhost:5173
+APP_PORT=3005
+DB_HOST=localhost
+DB_PORT=5432
+DB_USERNAME=postgres
+DB_PASSWORD=292003
+DB_DATABASE=ai20k_193_review_intelligence
+JWT_SECRET=change_me_for_local_development
+JWT_EXPIRES_IN=7d
 ```
 
 ### `frontend/.env.local` (frontend — tạo khi cần)
 
 ```env
-NEXT_PUBLIC_API_URL=http://localhost:8000
+BACKEND_API_URL=http://localhost:3005
+BACKEND_API_TIMEOUT_MS=2500
+BACKEND_DEMO_HOTEL_ID=1
+BACKEND_ADMIN_EMAIL=admin@ai20k.com
+BACKEND_ADMIN_PASSWORD=123456
 ```
 
 ---
@@ -337,11 +514,11 @@ powershell -ExecutionPolicy Bypass -File scripts\setup_hooks.ps1
 ## Lệnh thường dùng
 
 ```bash
-# ── Backend ──
-source .venv/Scripts/activate
-pip install -r requirements.txt
-uvicorn src.main:app --reload --port 8000
-# Swagger: http://localhost:8000/docs
+# ── NestJS backend ──
+cd backend
+npm install
+npm.cmd run start:dev
+# Swagger: http://localhost:3005/api/docs
 
 # ── Frontend ──
 cd frontend
@@ -349,9 +526,9 @@ npm install
 npm run dev
 # App: http://localhost:3000
 
-# ── Test & lint backend ──
-pytest
-ruff check src/
+# ── Frontend/backend smoke ──
+$env:EXPECT_SOURCE="backend"
+npm.cmd run smoke
 ```
 
 ---

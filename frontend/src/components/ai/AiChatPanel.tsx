@@ -7,9 +7,9 @@ import {
   QUICK_PROMPTS,
   WELCOME_MESSAGE,
   createMessage,
-  generateAssistantReply,
   type ChatMessage,
 } from '../../lib/ai-assistant-mock';
+import type { ChatReply } from '../../services/chat';
 
 function renderMarkdownLite(text: string) {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
@@ -49,7 +49,7 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
   const [lastPrompt, setLastPrompt] = useState('');
   const [reportingId, setReportingId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState('');
-  const timeoutRef = useRef<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -58,7 +58,7 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
 
   useEffect(() => {
     return () => {
-      if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
+      abortRef.current?.abort();
     };
   }, []);
 
@@ -76,14 +76,34 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
     setLastPrompt(trimmed);
     setTyping(true);
 
-    timeoutRef.current = window.setTimeout(() => {
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    void (async () => {
       try {
-        const reply = generateAssistantReply(trimmed);
+        const response = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: trimmed }),
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+          throw new Error(payload?.error ?? 'Không thể lấy phản hồi AI. Vui lòng thử lại.');
+        }
+        const reply = (await response.json()) as ChatReply;
         setMessages((prev) => [
           ...prev,
-          createMessage('assistant', reply.text, { ...reply, isUserReply: true }),
+          createMessage('assistant', reply.text, {
+            links: reply.links,
+            topics: reply.topics,
+            confidence: reply.confidence,
+            evidence: reply.evidence,
+            isUserReply: true,
+          }),
         ]);
       } catch (error) {
+        if (controller.signal.aborted) return;
         const message = error instanceof Error ? error.message : 'Không thể lấy phản hồi AI.';
         setMessages((prev) => [
           ...prev,
@@ -93,15 +113,16 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
             confidence: 0,
           }),
         ]);
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+        if (!controller.signal.aborted) setTyping(false);
       }
-      timeoutRef.current = null;
-      setTyping(false);
-    }, 900);
+    })();
   };
 
   const stopTyping = () => {
-    if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
-    timeoutRef.current = null;
+    abortRef.current?.abort();
+    abortRef.current = null;
     setTyping(false);
     setMessages((prev) => [
       ...prev,

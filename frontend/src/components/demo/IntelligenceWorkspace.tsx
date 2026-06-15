@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -22,8 +22,10 @@ import {
   issueClusters,
   modelRuns,
   promptVersions,
-  reviews,
+  type Sentiment,
 } from '@/lib/demo-data';
+import type { IssueView } from '@/services/issues';
+import type { PlatformCode, ReviewIssueMapping, ReviewRecord } from '@/types/schema';
 import { BarChart, RadarChart, StackedBarChart } from './DemoCharts';
 import { DemoPageHeader } from './DemoPageHeader';
 
@@ -34,25 +36,90 @@ const severityLabel = {
   low: 'Thấp',
 } as const;
 
-const normalizedRecurringIssues = issueClusters.map((issue) => {
-  const aspect = aspectCatalog.find((item) => item.id === issue.aspectId);
-  const evidence = getIssueEvidence(issue.id);
+interface EvidenceReview {
+  id: string;
+  author: string;
+  platform: string;
+  date: string;
+  rating: number;
+  sentiment: Sentiment;
+  content: string;
+  quote?: string;
+}
+
+interface NormalizedIssue {
+  id: string;
+  title: string;
+  aspect: string;
+  frequency: number;
+  impact: number;
+  severity: (typeof severityLabel)[keyof typeof severityLabel];
+  reviews: string[];
+  summary: string;
+  recency: number;
+  ratingImpact: number;
+  evidenceReviews: EvidenceReview[];
+}
+
+const platformLabelByCode: Record<PlatformCode, string> = {
+  google: 'Google',
+  booking: 'Booking',
+  agoda: 'Agoda',
+  tripadvisor: 'TripAdvisor',
+};
+
+function ratingToSentiment(rating: number): Sentiment {
+  if (rating >= 4) return 'positive';
+  if (rating <= 2.5) return 'negative';
+  return 'neutral';
+}
+
+function recordToEvidence(
+  mapping: ReviewIssueMapping,
+  review: ReviewRecord | undefined,
+): EvidenceReview {
+  const rating = review?.normalizedRating ?? 0;
+  return {
+    id: review?.id ?? mapping.reviewId,
+    author: review?.author ?? 'Khách ẩn danh',
+    platform: review ? platformLabelByCode[review.platformId] ?? 'Khác' : 'Khác',
+    date: (review?.reviewDate ?? '').slice(0, 10),
+    rating,
+    sentiment: ratingToSentiment(rating),
+    content: review?.originalText ?? mapping.evidenceQuote,
+    quote: mapping.evidenceQuote,
+  };
+}
+
+function mapIssueView(view: IssueView): NormalizedIssue {
+  const evidenceReviews = view.evidence.map((item) =>
+    recordToEvidence(item.mapping, item.review),
+  );
 
   return {
-    id: issue.id,
-    title: issue.title,
-    aspect: aspect?.name ?? issue.aspectId,
-    frequency: issue.reviewCount,
-    impact: issue.impactScore,
-    severity: severityLabel[issue.severity],
-    reviews: evidence.map(({ mapping }) => mapping.reviewId),
-    summary: issue.summary,
-    recency: issue.recencyScore,
-    ratingImpact: issue.ratingImpactScore,
+    id: view.issue.id,
+    title: view.issue.title,
+    aspect: view.aspect?.name ?? view.issue.aspectId,
+    frequency: view.issue.reviewCount,
+    impact: view.issue.impactScore,
+    severity: severityLabel[view.issue.severity],
+    reviews: view.evidence.map((item) => item.mapping.reviewId),
+    summary: view.issue.summary,
+    recency: view.issue.recencyScore,
+    ratingImpact: view.issue.ratingImpactScore,
+    evidenceReviews,
   };
-});
+}
 
-type IssueItem = (typeof normalizedRecurringIssues)[number];
+const fallbackRecurringIssues: NormalizedIssue[] = issueClusters.map((issue) =>
+  mapIssueView({
+    issue,
+    aspect: aspectCatalog.find((item) => item.id === issue.aspectId),
+    evidence: getIssueEvidence(issue.id),
+  }),
+);
+
+type IssueItem = NormalizedIssue;
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(' ');
@@ -152,16 +219,23 @@ function StatCard({
   );
 }
 
-function RelatedReviewList({ ids }: { ids: string[] }) {
-  const related = reviews.filter((review) => ids.includes(review.id));
+function RelatedReviewList({ items }: { items: EvidenceReview[] }) {
+  if (items.length === 0) {
+    return (
+      <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
+        Chưa có review minh chứng cho cụm vấn đề này.
+      </p>
+    );
+  }
+
   return (
     <div className="space-y-3">
-      {related.map((review) => (
+      {items.map((review) => (
         <article key={review.id} className="rounded-lg border border-slate-200 bg-white p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="font-semibold text-slate-950">{review.author}</p>
-              <p className="mt-0.5 text-xs text-slate-500">{review.platform} · {review.date} · {review.aspect}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{[review.platform, review.date].filter(Boolean).join(' · ')}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Badge className={review.sentiment === 'negative' ? 'bg-rose-50 text-rose-700' : review.sentiment === 'neutral' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}>
@@ -319,13 +393,52 @@ export function AiAnalysisHome() {
 }
 
 export function RecurringIssuesHome() {
-  const [selectedId, setSelectedId] = useState(normalizedRecurringIssues[0].id);
-  const [issueStatus, setIssueStatus] = useState<Record<string, string>>(() =>
-    Object.fromEntries(normalizedRecurringIssues.map((issue) => [issue.id, issue.severity === 'Cao' ? 'Chờ duyệt' : 'Theo dõi'])),
-  );
-  const selected = normalizedRecurringIssues.find((item) => item.id === selectedId) ?? normalizedRecurringIssues[0];
-  const sorted = useMemo(() => [...normalizedRecurringIssues].sort((a, b) => issueQueueScore(b) - issueQueueScore(a)), []);
-  const totalFrequency = normalizedRecurringIssues.reduce((sum, item) => sum + item.frequency, 0);
+  const [issues, setIssues] = useState<NormalizedIssue[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [usingFallback, setUsingFallback] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [issueStatus, setIssueStatus] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let active = true;
+
+    const applyIssues = (mapped: NormalizedIssue[], fallback: boolean) => {
+      if (!active) return;
+      setIssues(mapped);
+      setUsingFallback(fallback);
+      setIssueStatus(
+        Object.fromEntries(mapped.map((issue) => [issue.id, issue.severity === 'Cao' ? 'Chờ duyệt' : 'Theo dõi'])),
+      );
+      setSelectedId((prev) => prev ?? mapped[0]?.id ?? null);
+    };
+
+    fetch('/api/dashboard/issues')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+        return (await response.json()) as IssueView[];
+      })
+      .then((data) => {
+        applyIssues(data.map(mapIssueView), false);
+        setError(null);
+      })
+      .catch(() => {
+        applyIssues(fallbackRecurringIssues, true);
+        setError('Không tải được dữ liệu trực tiếp, đang hiển thị dữ liệu mẫu.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selected = issues.find((item) => item.id === selectedId) ?? null;
+  const sorted = useMemo(() => [...issues].sort((a, b) => issueQueueScore(b) - issueQueueScore(a)), [issues]);
+  const totalFrequency = issues.reduce((sum, item) => sum + item.frequency, 0);
+  const maxImpact = issues.length > 0 ? Math.max(...issues.map((item) => item.impact)) : 0;
 
   const approveIssue = (id: string) => {
     setIssueStatus((current) => ({ ...current, [id]: 'Đã duyệt' }));
@@ -352,11 +465,27 @@ export function RecurringIssuesHome() {
         }
       />
 
+      {loading && (
+        <Card className="border-blue-200 bg-blue-50/50">
+          <p className="text-sm font-semibold text-blue-700">Đang tải cụm vấn đề từ hệ thống…</p>
+        </Card>
+      )}
+      {!loading && error && (
+        <Card className="border-amber-200 bg-amber-50/60">
+          <p className="text-sm font-semibold text-amber-800">{error}</p>
+        </Card>
+      )}
+      {!loading && !error && usingFallback && (
+        <Card className="border-amber-200 bg-amber-50/60">
+          <p className="text-sm font-semibold text-amber-800">Đang hiển thị dữ liệu mẫu (backend chưa sẵn sàng).</p>
+        </Card>
+      )}
+
       <div className="grid gap-4 md:grid-cols-4">
-        <StatCard label="Cụm vấn đề" value={String(normalizedRecurringIssues.length)} note="Đang theo dõi" icon={<MessageSquareText className="h-5 w-5" />} />
+        <StatCard label="Cụm vấn đề" value={String(issues.length)} note="Đang theo dõi" icon={<MessageSquareText className="h-5 w-5" />} />
         <StatCard label="Tổng lượt nhắc" value={String(totalFrequency)} note="Trong tập review gần nhất" icon={<TrendingUp className="h-5 w-5" />} />
-        <StatCard label="Impact cao nhất" value={`${Math.max(...normalizedRecurringIssues.map((item) => item.impact))}/10`} note="Ảnh hưởng trực tiếp rating" icon={<AlertTriangle className="h-5 w-5" />} tone="risk" />
-        <StatCard label="Đang chọn" value={selected.id} note={selected.aspect} icon={<Target className="h-5 w-5" />} tone="good" />
+        <StatCard label="Impact cao nhất" value={`${maxImpact}/10`} note="Ảnh hưởng trực tiếp rating" icon={<AlertTriangle className="h-5 w-5" />} tone="risk" />
+        <StatCard label="Đang chọn" value={selected?.id ?? '—'} note={selected?.aspect ?? 'Chưa chọn cụm'} icon={<Target className="h-5 w-5" />} tone="good" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(420px,1.1fr)]">
@@ -364,9 +493,9 @@ export function RecurringIssuesHome() {
           <Card>
             <SectionHeader title="Tần suất vấn đề" description="Chọn một cụm để xem review liên quan và hướng xử lý." />
             <BarChart
-              data={normalizedRecurringIssues.map((item) => ({ label: item.title, value: item.frequency, color: item.severity === 'Cao' ? '#dc2626' : '#f59e0b' }))}
-              activeLabel={selected.title}
-              onSelect={(label) => setSelectedId(normalizedRecurringIssues.find((item) => item.title === label)?.id ?? selectedId)}
+              data={issues.map((item) => ({ label: item.title, value: item.frequency, color: item.severity === 'Cao' ? '#dc2626' : '#f59e0b' }))}
+              activeLabel={selected?.title}
+              onSelect={(label) => setSelectedId(issues.find((item) => item.title === label)?.id ?? selectedId)}
             />
           </Card>
 
@@ -388,7 +517,7 @@ export function RecurringIssuesHome() {
                   onClick={() => setSelectedId(issue.id)}
                   className={cx(
                     'w-full rounded-lg border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-sm',
-                    selected.id === issue.id ? 'border-emerald-300 bg-emerald-50/60 ring-4 ring-emerald-50' : 'border-slate-200 bg-white',
+                    selected?.id === issue.id ? 'border-emerald-300 bg-emerald-50/60 ring-4 ring-emerald-50' : 'border-slate-200 bg-white',
                   )}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -404,60 +533,75 @@ export function RecurringIssuesHome() {
                   </div>
                 </button>
               ))}
+              {!loading && sorted.length === 0 && (
+                <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
+                  Chưa có cụm vấn đề nào.
+                </p>
+              )}
             </div>
           </Card>
         </div>
 
         <div className="space-y-6">
-          <Card className="xl:sticky xl:top-24">
-            <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-slate-500">{selected.id} · {selected.aspect}</p>
-                <h2 className="mt-1 text-xl font-bold text-slate-950">{selected.title}</h2>
-              </div>
-              <IssueBadge issue={selected} status={issueStatus[selected.id]} />
-            </div>
-            <div className="grid gap-3 md:grid-cols-3">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <p className="text-xs font-semibold text-slate-500">Số lần xuất hiện</p>
-                <p className="mt-1 text-2xl font-bold text-slate-950">{selected.frequency}</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <p className="text-xs font-semibold text-slate-500">Impact</p>
-                <p className="mt-1 text-2xl font-bold text-slate-950">{selected.impact}/10</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <p className="text-xs font-semibold text-slate-500">Review liên quan</p>
-                <p className="mt-1 text-2xl font-bold text-slate-950">{selected.reviews.length}</p>
-              </div>
-            </div>
-            <div className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
-              <div className="flex items-start gap-3">
-                <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
-                <p className="text-sm leading-6 text-emerald-900">
-                  AI đề xuất mở hành động ưu tiên cho cụm “{selected.title}”, giao cho bộ phận phụ trách {selected.aspect.toLowerCase()} và theo dõi impact trong 7 ngày.
-                </p>
-              </div>
-            </div>
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={() => approveIssue(selected.id)} className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
-                Duyệt cụm vấn đề
-              </button>
-              <Link href="/priorities" className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
-                <Target className="h-4 w-4" />
-                Tạo hành động
-              </Link>
-              <Link href="/reviews" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                <ArrowRight className="h-4 w-4" />
-                Xem review gốc
-              </Link>
-            </div>
-          </Card>
+          {selected ? (
+            <>
+              <Card className="xl:sticky xl:top-24">
+                <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-500">{selected.id} · {selected.aspect}</p>
+                    <h2 className="mt-1 text-xl font-bold text-slate-950">{selected.title}</h2>
+                  </div>
+                  <IssueBadge issue={selected} status={issueStatus[selected.id]} />
+                </div>
+                <div className="grid gap-3 md:grid-cols-3">
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <p className="text-xs font-semibold text-slate-500">Số lần xuất hiện</p>
+                    <p className="mt-1 text-2xl font-bold text-slate-950">{selected.frequency}</p>
+                  </div>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <p className="text-xs font-semibold text-slate-500">Impact</p>
+                    <p className="mt-1 text-2xl font-bold text-slate-950">{selected.impact}/10</p>
+                  </div>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <p className="text-xs font-semibold text-slate-500">Review liên quan</p>
+                    <p className="mt-1 text-2xl font-bold text-slate-950">{selected.reviews.length}</p>
+                  </div>
+                </div>
+                <div className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+                  <div className="flex items-start gap-3">
+                    <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                    <p className="text-sm leading-6 text-emerald-900">
+                      AI đề xuất mở hành động ưu tiên cho cụm “{selected.title}”, giao cho bộ phận phụ trách {selected.aspect.toLowerCase()} và theo dõi impact trong 7 ngày.
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-5 flex flex-wrap justify-end gap-2">
+                  <button type="button" onClick={() => approveIssue(selected.id)} className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
+                    Duyệt cụm vấn đề
+                  </button>
+                  <Link href="/priorities" className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
+                    <Target className="h-4 w-4" />
+                    Tạo hành động
+                  </Link>
+                  <Link href="/reviews" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    <ArrowRight className="h-4 w-4" />
+                    Xem review gốc
+                  </Link>
+                </div>
+              </Card>
 
-          <Card>
-            <SectionHeader title="Review liên quan" description="Các review đại diện cho cụm vấn đề đang chọn." />
-            <RelatedReviewList ids={selected.reviews} />
-          </Card>
+              <Card>
+                <SectionHeader title="Review liên quan" description="Các review đại diện cho cụm vấn đề đang chọn." />
+                <RelatedReviewList items={selected.evidenceReviews} />
+              </Card>
+            </>
+          ) : (
+            <Card>
+              <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
+                {loading ? 'Đang tải cụm vấn đề…' : 'Không có cụm vấn đề để hiển thị.'}
+              </p>
+            </Card>
+          )}
         </div>
       </div>
     </div>
