@@ -1,7 +1,124 @@
 # Cấu trúc thư mục dự án C2-App-143
 
 > Tài liệu mô tả toàn bộ cấu trúc repo, vai trò từng thư mục/file, và luồng AI logging.
-> Cập nhật: 2026-06-14
+> Cập nhật: 2026-06-16
+
+---
+
+## Checklist onboarding — người clone/pull cần làm gì?
+
+Dùng section này khi **pull code mới** hoặc **clone repo lần đầu**. Các file `.env` **không được commit** — mỗi người phải tạo local từ `.env.example`.
+
+### 1. Yêu cầu máy
+
+| Công cụ | Phiên bản / ghi chú |
+|---------|---------------------|
+| Docker Desktop | Bật trước khi chạy DB |
+| Node.js | 20+ (backend + frontend) |
+| Python | 3.11+ (FastAPI AI service) |
+| Git | Clone/pull nhánh team |
+
+**Lưu ý Windows:** Nếu đã cài **PostgreSQL native** (service `postgresql-x64-*`) và nó chiếm cổng `5432`, container pgvector sẽ **không nhận kết nối từ host**. Chọn một trong hai:
+
+- Dừng service native: `Stop-Service postgresql-x64-18` (hoặc tương ứng), đặt StartupType = Manual
+- Hoặc đổi port trong `docker-compose.dev.yml` (ví dụ `5433:5432`) và sửa `DB_PORT` trong `backend/.env`
+
+### 2. File env cần tạo (copy từ example)
+
+| File nguồn | Copy thành | Ai dùng |
+|------------|------------|---------|
+| `backend/.env.example` | `backend/.env` | NestJS (DB, JWT, `AI_SERVICE_URL`) |
+| `frontend/.env.example` | `frontend/.env` hoặc `frontend/.env.local` | Next.js proxy → backend |
+| `.env.example` | `.env` (root) | FastAPI AI (`OPENAI_API_KEY`, `APP_PORT=5000`) |
+
+Password DB chuẩn team: **`123456`** (khớp `backend/.env.example` và `docker-compose.dev.yml`).
+
+### 3. Khởi chạy theo thứ tự
+
+```powershell
+# 1) PostgreSQL + pgvector
+docker compose -f docker-compose.dev.yml up -d
+
+# 2) Import schema (lần đầu hoặc DB trống)
+Get-Content backend\database\01_schema_postgresql.sql -Raw |
+  docker exec -i c2_app_143_postgres psql -U postgres -d ai20k_193_review_intelligence
+
+# 3) Backend NestJS
+cd backend
+copy .env.example .env
+npm install
+npm run start:dev
+# → http://localhost:3005/api/docs
+
+# 4) FastAPI AI (embedding + analyze-review-batch)
+cd ..
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+# Lần đầu pip cài sentence-transformers + torch (~ vài GB)
+copy .env.example .env
+uvicorn src.main:app --reload --host 127.0.0.1 --port 5000
+# → http://127.0.0.1:5000/health
+
+# 5) Frontend
+cd frontend
+copy .env.example .env
+npm install
+npm run dev
+# → http://localhost:3000
+
+# 6) Seed demo (cần backend + AI đang chạy)
+cd ..\backend
+npm run seed:demo
+# Hoặc: node demo-data/seed-demo-data.js
+```
+
+### 4. Kiểm tra nhanh
+
+```powershell
+# Backend health
+curl http://localhost:3005/api/health
+
+# AI embeddings (384 chiều)
+curl -X POST http://localhost:5000/api/v1/ai/embeddings `
+  -H "Content-Type: application/json" `
+  -d "{\"texts\":[\"phong ban wifi cham\"]}"
+
+# Frontend smoke test
+cd frontend
+npm run smoke
+```
+
+### 5. File/folder cần **commit lên Git** (để người khác chạy được)
+
+Đảm bảo các thay đổi sau **đã được push**, không chỉ nằm local:
+
+| Path | Lý do |
+|------|-------|
+| `docker-compose.dev.yml` | PostgreSQL pgvector cho dev |
+| `backend/database/01_schema_postgresql.sql` | Schema có `vector(384)` + HNSW index |
+| `01_schema_postgresql.sql` (root) | Bản đồng bộ schema (nếu team dùng) |
+| `backend/src/modules/ai-client/` | NestJS gọi FastAPI AI |
+| `backend/src/modules/review-embeddings/` | Sinh/tìm embedding pgvector |
+| `backend/src/modules/chat/` | Semantic retrieval trong chat |
+| `backend/src/modules/pipeline/` | Pipeline gọi AI + sinh embedding |
+| `backend/package.json` + `package-lock.json` | Dependency `pgvector` npm |
+| `src/services/embedding.py` | MiniLM embedding service |
+| `src/api/routes.py`, `src/models/schemas.py` | Endpoint `/api/v1/ai/embeddings` |
+| `requirements.txt` | `sentence-transformers` |
+| `.env.example`, `backend/.env.example`, `frontend/.env.example` | Mẫu env cho team |
+| `PROJECT_MEMEX.md`, `docs/PROJECT_STRUCTURE.md` | Tài liệu onboarding |
+
+**Không commit:** `backend/.env`, `frontend/.env`, `.env`, `.ai-log/`, `node_modules/`, `dist/`, `.venv/`
+
+### 6. Tài liệu khác nên cập nhật (nếu chưa)
+
+| File | Nội dung cần bổ sung |
+|------|----------------------|
+| `backend/README.md` | Docker pgvector, `AI_SERVICE_URL`, seed, embedding endpoint |
+| `README.md` (root) | Quick start monorepo 3 tầng (FE + NestJS + FastAPI) |
+| `frontend/docs/API_CONTRACT.md` | Chat trả `relevantReviews` từ vector search |
+| `backend/demo-data/README_DEMO.md` | Seed cần AI service port 5000 |
 
 ---
 
@@ -11,8 +128,8 @@
 C2-App-143/
 │
 ├── 🎨 frontend/         ReviewAI — Next.js 16 (giao diện người dùng)
-├── 🧠 backend/          Review Intelligence API (NestJS + PostgreSQL)
-├── 🧪 src/              Legacy/template FastAPI + LangGraph scaffold
+├── 🧠 backend/          Review Intelligence API (NestJS + PostgreSQL pgvector)
+├── 🤖 src/              FastAPI AI service (embedding + review intelligence, port 5000)
 ├── 🧪 tests/            Kiểm thử backend tự động
 ├── 📖 docs/             Tài liệu kỹ thuật + guidebook
 ├── 🔌 scripts/          AI logging hooks + tiện ích setup
@@ -22,15 +139,22 @@ C2-App-143/
 └── 📝 JOURNAL/WORKLOG   Nhật ký học tập & quyết định kỹ thuật
 ```
 
-**Kiến trúc 3 tầng:**
+**Kiến trúc 3 tầng (cập nhật 2026-06-16):**
 
 ```
-frontend/  ──HTTP──►  frontend/src/app/api/*  ──►  backend/src/modules/*
-(Next.js)             (proxy routes)              (NestJS + PostgreSQL)
+frontend/  ──HTTP──►  frontend/src/app/api/*  ──HTTP──►  backend/ (NestJS :3005)
+(Next.js)             (proxy routes)                    │
+                                                        ├── PostgreSQL pgvector (:5432)
+                                                        └── FastAPI AI (:5000)
+                                                              src/ — embedding, analyze-review-batch
 ```
 
-**Trạng thái tích hợp mới nhất (2026-06-14):**
+**Trạng thái tích hợp mới nhất (2026-06-16):**
 
+- **PostgreSQL pgvector:** Docker image `pgvector/pgvector:pg16` qua `docker-compose.dev.yml`; bảng `review_embeddings.embedding` kiểu `vector(384)` + index HNSW cosine (không còn JSONB).
+- **FastAPI AI service:** `POST /api/v1/ai/embeddings` (MiniLM 384d) và `POST /api/v1/ai/analyze-review-batch`; chạy port **5000** (khớp `AI_SERVICE_URL` trong `backend/.env`).
+- **NestJS ai-client:** Module `backend/src/modules/ai-client/` proxy sang FastAPI; pipeline gọi AI phân tích review.
+- **Semantic search:** `review-embeddings.service` sinh/lưu vector và KNN bằng SQL `<=>`; chat trả `context.relevantReviews`.
 - Backend JWT đã chuyển sang `JwtModule.registerAsync(...)` với `ConfigService`; `JwtStrategy` đọc cùng `JWT_SECRET` để login/token ổn định hơn.
 - Frontend data layer đã dùng pattern `services/` → `app/api/` → UI, kèm header debug `x-data-source: backend|mock`.
 - Các màn chính `/reviews`, `/recurring-issues`, `/priorities`, `/trends`, `/dashboard` đã đọc qua Next API proxy thay vì import mock trực tiếp.
@@ -130,31 +254,34 @@ C2-App-143/
 │
 ├── backend/                          # ⭐ BACKEND — NestJS Review Intelligence API
 │   ├── database/
-│   │   └── 01_schema_postgresql.sql  # PostgreSQL schema
+│   │   └── 01_schema_postgresql.sql  # PostgreSQL schema (+ pgvector extension, vector(384))
 │   ├── demo-data/
 │   │   ├── seed-demo-data.js
 │   │   ├── cleanup-demo-data.js
 │   │   └── reviews_sample.*
 │   ├── src/
-│   │   ├── database/entities/        # TypeORM entities
+│   │   ├── database/entities/        # TypeORM entities (review-embedding: vector column)
 │   │   ├── modules/                  # auth, uploads, dashboard, issues, recommendations, chat, pipeline...
+│   │   │   ├── ai-client/            # Proxy FastAPI AI (embeddings, analyze-review-batch)
+│   │   │   ├── review-embeddings/    # Sinh/lưu vector + KNN search pgvector
 │   │   │   ├── auth/                 # registerAsync JWT config + JwtStrategy ConfigService
 │   │   │   ├── uploads/              # reviews/json-body + reviews/csv-file import endpoints
-│   │   │   ├── pipeline/             # POST /api/pipeline/hotels/:hotelId/run
-│   │   │   └── chat/                 # POST /api/chat/hotels/:hotelId/ask
+│   │   │   ├── pipeline/             # POST /api/pipeline/hotels/:hotelId/run (+ embedding step)
+│   │   │   └── chat/                 # POST /api/chat/hotels/:hotelId/ask (+ semantic retrieval)
 │   │   ├── app.module.ts
 │   │   └── main.ts
-│   ├── package.json
+│   ├── .env.example                  # DB password 123456, AI_SERVICE_URL=http://localhost:5000
+│   ├── package.json                  # + dependency pgvector (npm)
 │   └── README.md
 │
-├── src/                              # Legacy/template FastAPI + LangGraph scaffold
+├── src/                              # FastAPI AI service (embedding + review intelligence)
 │   ├── main.py                       # Entry point FastAPI, CORS, mount router
 │   ├── config.py                     # Pydantic Settings — đọc biến từ .env
 │   │
 │   ├── api/                          # Lớp HTTP API
-│   │   └── routes.py                 # POST /api/v1/chat, GET /api/v1/status
+│   │   └── routes.py                 # /chat, /ai/embeddings, /ai/analyze-review-batch, /status
 │   │
-│   ├── agents/                       # LangGraph AI Agent
+│   ├── agents/                       # LangGraph AI Agent (chat scaffold)
 │   │   ├── graph.py                  # Định nghĩa state graph (nodes + edges)
 │   │   ├── state.py                  # AgentState schema (TypedDict)
 │   │   ├── nodes/
@@ -163,9 +290,15 @@ C2-App-143/
 │   │       └── example_tool.py       # Tool mẫu cho agent (@tool)
 │   │
 │   ├── models/
-│   │   └── schemas.py                # Pydantic: ChatRequest, ChatResponse
+│   │   └── schemas.py                # Pydantic: Chat, Embedding, AnalyzeReviewBatch DTOs
 │   │
 │   └── services/
+│       ├── embedding.py              # MiniLM 384d embeddings (sentence-transformers)
+│       ├── ingestion.py              # Text normalize + language detect
+│       ├── pii_guard.py              # PII anonymization
+│       ├── sentiment_analyzer.py     # ABSA 8 aspects
+│       ├── error_clustering.py       # DBSCAN issue clustering
+│       ├── responder.py              # Suggested review responses
 │       └── llm.py                    # Wrapper gọi LLM (OpenAI qua LangChain)
 │
 ├── tests/                            # pytest suite (backend)
@@ -194,11 +327,13 @@ C2-App-143/
 ├── presentation/                     # Slide Demo Day
 │
 ├── .env                              # ⚠️ Biến môi trường THẬT — KHÔNG commit
-├── .env.example
+├── .env.example                      # FastAPI AI: OPENAI_API_KEY, APP_PORT=5000, EMBEDDING_*
+├── docker-compose.dev.yml            # PostgreSQL pgvector:16 cho local dev (port 5432)
+├── docker-compose.yml                # FastAPI container (production-style)
 ├── Dockerfile                        # Backend container
-├── docker-compose.yml
+├── 01_schema_postgresql.sql          # Schema đồng bộ với backend/database/ (pgvector)
 ├── Makefile
-├── requirements.txt                  # Python dependencies (backend)
+├── requirements.txt                  # Python deps (+ sentence-transformers)
 ├── ruff.toml
 │
 ├── ARCHITECTURE.md
@@ -208,7 +343,7 @@ C2-App-143/
 └── WORKLOG.md
 ```
 
-> **Phan biet `src/`:** `backend/src/` = NestJS backend dang duoc frontend ket noi. `src/` o root = legacy/template FastAPI scaffold. `frontend/src/` = Next.js frontend.
+> **Phân biệt `src/`:** `backend/src/` = NestJS API mà frontend kết nối. `src/` ở root = **FastAPI AI service** (embedding + review intelligence), NestJS gọi qua `AI_SERVICE_URL`. `frontend/src/` = Next.js frontend.
 
 ---
 
@@ -263,17 +398,20 @@ npm run dev
 # → http://localhost:3000
 ```
 
-**Noi NestJS backend local**: tao `frontend/.env.local`:
+**Nối NestJS backend local**: tạo `frontend/.env` (hoặc `.env.local`) từ `frontend/.env.example`:
 
 ```env
 BACKEND_API_URL=http://localhost:3005
 BACKEND_API_TIMEOUT_MS=2500
+BACKEND_PIPELINE_TIMEOUT_MS=180000
 BACKEND_DEMO_HOTEL_ID=1
 BACKEND_ADMIN_EMAIL=admin@ai20k.com
 BACKEND_ADMIN_PASSWORD=123456
 ```
 
-Backend `.env` can PostgreSQL local va JWT config. Xem `backend/README.md`.
+Sau `npm run seed:demo`, cập nhật `BACKEND_DEMO_HOTEL_ID` nếu seed in ra hotel id khác `1`.
+
+Backend `.env` cần PostgreSQL + `AI_SERVICE_URL=http://localhost:5000`. Xem [Checklist onboarding](#checklist-onboarding--người-clonepull-cần-làm-gì) và `backend/README.md`.
 
 ### `backend/` — NestJS Review Intelligence API
 
@@ -281,13 +419,16 @@ Backend `.env` can PostgreSQL local va JWT config. Xem `backend/README.md`.
 |----------------|---------|
 | `src/main.ts` | Bootstrap NestJS, Swagger, CORS, validation |
 | `src/app.module.ts` | Module root, TypeORM config |
+| `src/modules/ai-client/` | Gọi FastAPI: `/api/v1/ai/embeddings`, `/api/v1/ai/analyze-review-batch` |
+| `src/modules/review-embeddings/` | Sinh vector MiniLM 384d, lưu pgvector, KNN search `<=>` |
 | `src/modules/auth/auth.module.ts` | JWT module config dùng `JwtModule.registerAsync(...)` + `ConfigService` |
 | `src/modules/auth/jwt.strategy.ts` | Validate bearer token bằng cùng `JWT_SECRET` từ config |
 | `src/modules/uploads` | JSON/CSV review import: `/api/uploads/reviews/json-body`, `/api/uploads/reviews/csv-file` |
-| `src/modules/pipeline` | Run hotel analysis pipeline: `/api/pipeline/hotels/:hotelId/run` |
+| `src/modules/pipeline` | Run hotel analysis pipeline + sinh embedding sau phân tích |
 | `src/modules/dashboard` | Dashboard overview/trends/issues summary |
-| `src/modules/issues`, `recommendations`, `chat` | Core frontend-connected APIs; chat exposes `/api/chat/hotels/:hotelId/ask` |
-| `demo-data/seed-demo-data.js` | Seed demo hotel/platform/reviews/pipeline |
+| `src/modules/issues`, `recommendations`, `chat` | Core APIs; chat có semantic retrieval qua `relevantReviews` |
+| `database/01_schema_postgresql.sql` | Schema có `CREATE EXTENSION vector`, `embedding vector(384)`, HNSW index |
+| `demo-data/seed-demo-data.js` | Seed demo hotel/platform/reviews/pipeline (cần backend + AI :5000) |
 
 **Luồng JWT hiện tại:**
 
@@ -314,27 +455,59 @@ npm.cmd run smoke
 - `mock`: assert fallback mock khi backend tắt.
 - Không set: chỉ báo cáo mixed/backend/mock để debug.
 
-### `src/` — Legacy Backend & Agent scaffold
+### `src/` — FastAPI AI service (embedding + review intelligence)
 
 | File / thư mục | Vai trò |
 |----------------|---------|
 | `main.py` | FastAPI app, CORS, `/health` |
 | `config.py` | Đọc `.env`: API keys, port, CORS |
-| `api/routes.py` | `POST /api/v1/chat`, `GET /api/v1/status` |
-| `agents/graph.py` | Pipeline LangGraph: analyze → respond |
-| `agents/nodes/` | Logic từng bước agent |
-| `agents/tools/` | Tools cho agent |
-| `services/llm.py` | Kết nối OpenAI / LLM |
+| `api/routes.py` | `POST /api/v1/chat`, `/ai/embeddings`, `/ai/analyze-review-batch`, `GET /status` |
+| `services/embedding.py` | MiniLM `paraphrase-multilingual-MiniLM-L12-v2` → vector 384d |
+| `services/ingestion.py`, `pii_guard.py`, `sentiment_analyzer.py`, `error_clustering.py`, `responder.py` | Pipeline phân tích review |
+| `agents/graph.py` | LangGraph chat scaffold |
 
-**Luồng xử lý:**
+**Luồng embedding (chat semantic search):**
 
 ```
-User (frontend) → POST /api/v1/chat → routes.py → agent.ainvoke() → LangGraph → LLM → response
+NestJS review-embeddings → POST /api/v1/ai/embeddings → embedding.py (MiniLM)
+  → lưu vector(384) vào PostgreSQL pgvector
+  → chat search: ORDER BY embedding <=> query_vector
 ```
+
+**Luồng phân tích review:**
+
+```
+NestJS pipeline → POST /api/v1/ai/analyze-review-batch → ingestion → PII → ABSA → clustering → responder
+```
+
+**Chạy local:**
+
+```powershell
+pip install -r requirements.txt
+uvicorn src.main:app --reload --host 127.0.0.1 --port 5000
+```
+
+Lần đầu gọi `/ai/embeddings` sẽ tải model MiniLM (~470MB) nếu chưa có cache.
 
 ---
 
 ## Danh sách file liên quan đến thay đổi backend-first
+
+### pgvector + AI integration (2026-06-16)
+
+| File | Thay đổi / vai trò |
+|------|--------------------|
+| `docker-compose.dev.yml` | Image `pgvector/pgvector:pg16`, password `123456`, volume `postgres_data` |
+| `backend/database/01_schema_postgresql.sql` | `CREATE EXTENSION vector`, `embedding vector(384)`, HNSW index |
+| `src/services/embedding.py` | MiniLM embedding 384d cho pgvector |
+| `src/api/routes.py` | `POST /api/v1/ai/embeddings` |
+| `backend/src/modules/ai-client/` | NestJS client gọi FastAPI AI |
+| `backend/src/modules/review-embeddings/review-embeddings.service.ts` | Sinh/lưu vector, KNN `<=>` |
+| `backend/src/database/entities/review-embedding.entity.ts` | Cột `embedding` (pgvector transformer) |
+| `backend/src/modules/chat/chat.service.ts` | Trả `context.relevantReviews` từ vector search |
+| `backend/src/modules/pipeline/pipeline.service.ts` | Bước sinh embedding sau pipeline |
+| `backend/package.json` | Dependency npm `pgvector` |
+| `requirements.txt` | `sentence-transformers` cho embedding local |
 
 ### Backend foundation
 
@@ -470,20 +643,32 @@ pytest
 
 ## Biến môi trường
 
-### Root `.env` (backend)
+### Root `.env` (FastAPI AI — copy từ `.env.example`)
+
+```env
+OPENAI_API_KEY=sk-your-key-here
+APP_PORT=5000
+APP_HOST=0.0.0.0
+CORS_ORIGINS=http://localhost:3000,http://localhost:3005
+EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2
+EMBEDDING_DIM=384
+```
+
+### `backend/.env` (NestJS — copy từ `backend/.env.example`)
 
 ```env
 APP_PORT=3005
 DB_HOST=localhost
 DB_PORT=5432
 DB_USERNAME=postgres
-DB_PASSWORD=292003
+DB_PASSWORD=123456
 DB_DATABASE=ai20k_193_review_intelligence
 JWT_SECRET=change_me_for_local_development
 JWT_EXPIRES_IN=7d
+AI_SERVICE_URL=http://localhost:5000
 ```
 
-### `frontend/.env.local` (frontend — tạo khi cần)
+### `frontend/.env` hoặc `frontend/.env.local` (copy từ `frontend/.env.example`)
 
 ```env
 BACKEND_API_URL=http://localhost:3005
@@ -513,22 +698,34 @@ powershell -ExecutionPolicy Bypass -File scripts\setup_hooks.ps1
 
 ## Lệnh thường dùng
 
-```bash
-# ── NestJS backend ──
-cd backend
-npm install
-npm.cmd run start:dev
-# Swagger: http://localhost:3005/api/docs
+```powershell
+# ── PostgreSQL pgvector (Docker) ──
+docker compose -f docker-compose.dev.yml up -d
 
-# ── Frontend ──
+# ── FastAPI AI (:5000) ──
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn src.main:app --reload --host 127.0.0.1 --port 5000
+
+# ── NestJS backend (:3005) ──
+cd backend
+copy .env.example .env
+npm install
+npm run start:dev
+# Swagger: http://localhost:3005/api/docs
+npm run seed:demo
+
+# ── Frontend (:3000) ──
 cd frontend
+copy .env.example .env
 npm install
 npm run dev
-# App: http://localhost:3000
 
-# ── Frontend/backend smoke ──
+# ── Smoke test ──
+cd frontend
 $env:EXPECT_SOURCE="backend"
-npm.cmd run smoke
+npm run smoke
 ```
 
 ---
@@ -598,7 +795,7 @@ git push -u origin hieu-dev
 ## Ghi chú
 
 - `.ai-log/*.jsonl` bị **gitignore**
-- `.env` và `frontend/.env.local` **không commit**
+- `.env`, `backend/.env`, `frontend/.env` / `frontend/.env.local` **không commit**
 - `node_modules/`, `.next/` **không commit**
 - `frontend/` không có `.git` riêng — thuộc monorepo `C2-App-143`
 - Nhánh push mặc định: **`hieu-dev`** — xem [Quy tắc Git & Push](#quy-tắc-git--push-bắt-buộc)

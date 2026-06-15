@@ -25,6 +25,15 @@ class Settings(BaseSettings):
     model_name: str = "gpt-4o-mini"
     llm_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
 
+    # OpenRouter Fallback
+    openrouter_api_key: str = ""
+    openrouter_model: str = "meta-llama/llama-3.3-70b-instruct:free"
+
+    # Gemini Fallback
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-1.5-flash"
+
+
     # Database
     database_url: str = "sqlite:///./data/app.db"
 

@@ -2,7 +2,9 @@
 
 Backend này là API NestJS cho hệ thống phân tích đánh giá khách sạn đa nền tảng. API xử lý đăng ký/đăng nhập, quản lý tổ chức, khách sạn, nền tảng review, import dữ liệu review, chạy pipeline phân tích, tạo dashboard, issue, recommendation, insight, báo cáo, competitor comparison và chat hỏi đáp theo dữ liệu khách sạn.
 
-Backend chạy độc lập ở port `3005`. Port `8000` được giữ cho phần FastAPI/AI ở root project.
+Backend chạy ở port `3005`. FastAPI AI service (embedding + phân tích review) chạy ở port **`5000`** — NestJS gọi qua `AI_SERVICE_URL`.
+
+> Xem thêm checklist onboarding đầy đủ: [`docs/PROJECT_STRUCTURE.md`](../docs/PROJECT_STRUCTURE.md#checklist-onboarding--người-clonepull-cần-làm-gì)
 
 ## Mục Lục
 
@@ -56,8 +58,9 @@ GET /api/health
 
 - NestJS 11
 - TypeScript
-- PostgreSQL
+- PostgreSQL + **pgvector** (`vector(384)` cho semantic search)
 - TypeORM
+- FastAPI AI client (`ai-client` module → port 5000)
 - JWT authentication
 - Swagger/OpenAPI
 - Jest
@@ -112,6 +115,8 @@ JWT_SECRET=change_me_for_local_development
 JWT_EXPIRES_IN=7d
 
 UPLOAD_DIR=uploads
+
+AI_SERVICE_URL=http://localhost:5000
 ```
 
 Ý nghĩa các biến chính:
@@ -122,14 +127,15 @@ UPLOAD_DIR=uploads
 | `DB_HOST` | Host PostgreSQL. Local thường là `localhost`. |
 | `DB_PORT` | Port PostgreSQL. Mặc định là `5432`. |
 | `DB_USERNAME` | Username PostgreSQL. |
-| `DB_PASSWORD` | Password PostgreSQL. |
+| `DB_PASSWORD` | Password PostgreSQL. Chuẩn team: **`123456`**. |
 | `DB_DATABASE` | Tên database backend sẽ kết nối. |
 | `JWT_SECRET` | Secret dùng ký JWT token. Nên đổi khi deploy thật. |
 | `UPLOAD_DIR` | Thư mục lưu file upload tạm. |
+| `AI_SERVICE_URL` | URL FastAPI AI service. Local: `http://localhost:5000`. **Bắt buộc** cho pipeline phân tích và embedding. |
 
 File `.env` thật đã được ignore, không nên commit secret lên Git.
 
-## Cài Đặt Database PostgreSQL
+## Cài Đặt Database PostgreSQL (pgvector)
 
 Backend đang dùng:
 
@@ -139,13 +145,30 @@ synchronize: false
 
 Nghĩa là TypeORM không tự tạo bảng. Người tải repo về phải tạo database và import schema trước khi chạy API.
 
-Schema đã được lưu tại:
+Schema có extension **pgvector** và bảng `review_embeddings.embedding vector(384)`:
 
 ```text
 backend/database/01_schema_postgresql.sql
 ```
 
-### Cách 1: Dùng psql
+### Cách khuyến nghị: Docker pgvector (team)
+
+Từ thư mục root repo:
+
+```powershell
+# Bật Docker Desktop trước
+docker compose -f docker-compose.dev.yml up -d
+
+# Import schema (lần đầu hoặc DB trống)
+Get-Content backend\database\01_schema_postgresql.sql -Raw |
+  docker exec -i c2_app_143_postgres psql -U postgres -d ai20k_193_review_intelligence
+```
+
+Image: `pgvector/pgvector:pg16`, password: **`123456`**, port: **`5432`**.
+
+**Lưu ý Windows:** Nếu đã cài PostgreSQL native và service chiếm cổng `5432`, dừng service đó hoặc đổi port trong `docker-compose.dev.yml` + `backend/.env`.
+
+### Cách 1: Dùng psql (PostgreSQL local/pgvector tự cài)
 
 Chạy trong thư mục `backend/`:
 
@@ -177,6 +200,36 @@ Port: 5432
 User: postgres
 Database: ai20k_193_review_intelligence
 ```
+
+Host: localhost
+Port: 5432
+User: postgres
+Password: 123456
+Database: ai20k_193_review_intelligence
+```
+
+## FastAPI AI Service (bắt buộc cho pipeline + embedding)
+
+NestJS gọi FastAPI qua `AI_SERVICE_URL`. Cần chạy **trước** khi seed demo hoặc chạy pipeline.
+
+```powershell
+# Từ thư mục root repo
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+uvicorn src.main:app --reload --host 127.0.0.1 --port 5000
+```
+
+Endpoints chính:
+
+| Endpoint | Mục đích |
+| --- | --- |
+| `GET /health` | Health check |
+| `POST /api/v1/ai/embeddings` | Sinh vector 384d (MiniLM) cho pgvector |
+| `POST /api/v1/ai/analyze-review-batch` | Phân tích review (ABSA, clustering, responder) |
+
+Lần đầu gọi `/ai/embeddings` sẽ tải model `paraphrase-multilingual-MiniLM-L12-v2` (~470MB).
 
 ## Cài Đặt Và Chạy Backend
 
@@ -590,24 +643,25 @@ Metric chính:
 | `POST` | `/api/review-translations/hotels/:hotelId/process` | Xử lý translation cho review của khách sạn. |
 | `GET` | `/api/review-translations/reviews/:reviewId` | Lấy translation của review. |
 
-### Review Embeddings
+### Review Embeddings (pgvector)
 
-MVP hiện dùng embedding/search đơn giản theo keyword/hash để demo luồng dữ liệu, chưa phải vector search production.
+Embedding thật qua FastAPI MiniLM 384d, lưu cột `vector(384)` trong PostgreSQL, tìm kiếm KNN bằng cosine distance (`<=>`).
 
 | Method | Endpoint | Mục đích |
 | --- | --- | --- |
-| `POST` | `/api/review-embeddings/reviews/:reviewId/generate` | Tạo embedding demo cho một review. |
-| `POST` | `/api/review-embeddings/hotels/:hotelId/generate` | Tạo embedding demo cho review của khách sạn. |
-| `POST` | `/api/review-embeddings/hotels/:hotelId/search` | Tìm review theo truy vấn demo. |
+| `POST` | `/api/review-embeddings/reviews/:reviewId/generate` | Sinh embedding cho một review. |
+| `POST` | `/api/review-embeddings/hotels/:hotelId/generate` | Sinh embedding cho toàn bộ review của khách sạn. |
+| `POST` | `/api/review-embeddings/hotels/:hotelId/search` | Semantic search review theo truy vấn. |
 
 Body search ví dụ:
 
 ```json
 {
-  "query": "check-in chậm",
-  "limit": 5
+  "query": "phong oc ban, ve sinh kem"
 }
 ```
+
+Pipeline tự gọi sinh embedding sau khi phân tích. Chat AI dùng kết quả search làm `context.relevantReviews`.
 
 ### AI Ops
 
@@ -772,13 +826,14 @@ POST /api/chat/hotels/:hotelId/ask -> 201
 ## Lưu Ý Vận Hành
 
 - Backend NestJS chạy ở port `3005`.
-- PostgreSQL chạy ở port `5432`.
-- Phần FastAPI/AI ở root project có thể dùng port `8000`.
+- FastAPI AI chạy ở port **`5000`** (`AI_SERVICE_URL=http://localhost:5000`).
+- PostgreSQL pgvector chạy ở port `5432` (Docker: `docker-compose.dev.yml`).
+- Password DB chuẩn team: **`123456`** (khớp `backend/.env.example` và compose file).
 - `backend/.env` là file local, không commit lên Git.
 - Người clone repo cần import `backend/database/01_schema_postgresql.sql` trước khi chạy API.
 - `synchronize: false` giúp tránh TypeORM tự sửa schema ngoài ý muốn.
-- Demo analysis hiện là rule-based MVP, chưa gọi AI model thật.
-- Review embedding/search hiện là bản đơn giản để demo, chưa phải vector database production.
+- Pipeline phân tích gọi FastAPI AI; nếu AI service tắt sẽ fallback rule-based.
+- Review embedding dùng pgvector `vector(384)` + MiniLM; cần FastAPI :5000 đang chạy để sinh vector.
 - Competitor comparison hiện dựa trên competitor đã tạo trong hệ thống, chưa crawl dữ liệu thật từ bên ngoài.
 - Dashboard report hiện là snapshot JSON, chưa export PDF/Excel.
-- Dockerfile và docker-compose ở root project hiện thuộc phần FastAPI/template cũ, không phải cấu hình Docker chính thức cho NestJS backend.
+- Chi tiết onboarding: [`docs/PROJECT_STRUCTURE.md`](../docs/PROJECT_STRUCTURE.md).

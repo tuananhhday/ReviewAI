@@ -1,8 +1,16 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
+import { toSql } from 'pgvector';
 import { ReviewEmbedding } from '../../database/entities/review-embedding.entity';
 import { Review } from '../../database/entities/review.entity';
+import { AiClientService } from '../ai-client/ai-client.service';
+
+type EmbeddingSearchHit = {
+  reviewId: string;
+  score: number;
+  review: Review | null;
+};
 
 @Injectable()
 export class ReviewEmbeddingsService {
@@ -11,69 +19,99 @@ export class ReviewEmbeddingsService {
     private readonly reviewRepository: Repository<Review>,
     @InjectRepository(ReviewEmbedding)
     private readonly embeddingRepository: Repository<ReviewEmbedding>,
+    private readonly aiClientService: AiClientService,
+    private readonly dataSource: DataSource,
   ) {}
 
   async generateForReview(reviewId: string) {
     const review = await this.reviewRepository.findOne({ where: { id: reviewId } });
     if (!review) throw new NotFoundException('Review not found');
 
-    const embeddingModel = 'keyword-hash-mvp';
-    const embeddingJson = this.toEmbedding(review.reviewText);
-    let embedding = await this.embeddingRepository.findOne({ where: { reviewId, embeddingModel } });
+    const text = review.reviewText ?? '';
+    const { model, vectors } = await this.embed([text]);
+    await this.upsertEmbedding(reviewId, model, vectors[0]);
 
-    if (!embedding) {
-      embedding = this.embeddingRepository.create({ reviewId, embeddingModel, embeddingJson });
-    } else {
-      embedding.embeddingJson = embeddingJson;
-    }
-
-    return this.embeddingRepository.save(embedding);
+    return { reviewId, embeddingModel: model, dimension: vectors[0].length };
   }
 
   async generateForHotel(hotelId: string) {
-    const reviews = await this.reviewRepository.find({ where: { hotelId }, order: { id: 'ASC' } });
-    const embeddings: ReviewEmbedding[] = [];
-    for (const review of reviews) embeddings.push(await this.generateForReview(review.id));
-    return { hotelId, totalReviews: reviews.length, embeddings };
-  }
-
-  async search(hotelId: string, query: string) {
-    const queryEmbedding = this.toEmbedding(query);
-    const embeddings = await this.embeddingRepository.find({
-      relations: { review: true },
-      where: { review: { hotelId } },
+    const reviews = await this.reviewRepository.find({
+      where: { hotelId },
+      order: { id: 'ASC' },
     });
 
-    return embeddings
-      .map((item) => ({
-        reviewId: item.reviewId,
-        score: this.cosine(queryEmbedding, item.embeddingJson),
-        review: item.review,
-      }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 10);
+    if (reviews.length === 0) {
+      return { hotelId, totalReviews: 0, embeddingModel: null, generated: 0 };
+    }
+
+    const { model, vectors } = await this.embed(
+      reviews.map((review) => review.reviewText ?? ''),
+    );
+
+    let generated = 0;
+    for (let i = 0; i < reviews.length; i += 1) {
+      await this.upsertEmbedding(reviews[i].id, model, vectors[i]);
+      generated += 1;
+    }
+
+    return { hotelId, totalReviews: reviews.length, embeddingModel: model, generated };
   }
 
-  private toEmbedding(text: string) {
-    const buckets = new Array(16).fill(0);
-    for (const token of text.toLowerCase().split(/\W+/).filter(Boolean)) {
-      let hash = 0;
-      for (const char of token) hash = (hash * 31 + char.charCodeAt(0)) % buckets.length;
-      buckets[hash] += 1;
-    }
-    return buckets;
+  async search(hotelId: string, query: string, limit = 10): Promise<EmbeddingSearchHit[]> {
+    if (!query || query.trim().length === 0) return [];
+
+    const { vectors } = await this.embed([query]);
+    const queryVector = toSql(vectors[0]);
+
+    const rows = await this.dataSource.query<
+      Array<{ review_id: string; score: string }>
+    >(
+      `SELECT re.review_id AS review_id,
+              1 - (re.embedding <=> $1::vector) AS score
+         FROM review_embeddings re
+         JOIN reviews r ON r.id = re.review_id
+        WHERE r.hotel_id = $2
+        ORDER BY re.embedding <=> $1::vector
+        LIMIT $3`,
+      [queryVector, hotelId, limit],
+    );
+
+    if (rows.length === 0) return [];
+
+    const reviewIds = rows.map((row) => row.review_id);
+    const reviews = await this.reviewRepository.find({
+      where: { id: In(reviewIds) },
+    });
+    const reviewMap = new Map(reviews.map((review) => [String(review.id), review]));
+
+    return rows.map((row) => ({
+      reviewId: row.review_id,
+      score: Number(Number(row.score).toFixed(4)),
+      review: reviewMap.get(String(row.review_id)) ?? null,
+    }));
   }
 
-  private cosine(a: number[], b: number[]) {
-    let dot = 0;
-    let normA = 0;
-    let normB = 0;
-    for (let i = 0; i < a.length; i++) {
-      dot += a[i] * (b[i] ?? 0);
-      normA += a[i] * a[i];
-      normB += (b[i] ?? 0) * (b[i] ?? 0);
-    }
-    if (!normA || !normB) return 0;
-    return Number((dot / Math.sqrt(normA * normB)).toFixed(4));
+  private async embed(texts: string[]) {
+    const response = await this.aiClientService.embedTexts(texts);
+    const model = this.normalizeModelName(response.model);
+    return { model, dimension: response.dimension, vectors: response.embeddings };
+  }
+
+  private normalizeModelName(model: string) {
+    return (model || 'unknown').replace(/-fallback$/, '');
+  }
+
+  private async upsertEmbedding(
+    reviewId: string,
+    embeddingModel: string,
+    vector: number[],
+  ) {
+    await this.dataSource.query(
+      `INSERT INTO review_embeddings (review_id, embedding_model, embedding)
+       VALUES ($1, $2, $3::vector)
+       ON CONFLICT (review_id, embedding_model)
+       DO UPDATE SET embedding = EXCLUDED.embedding, created_at = NOW()`,
+      [reviewId, embeddingModel, toSql(vector)],
+    );
   }
 }

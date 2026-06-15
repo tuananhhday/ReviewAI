@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, CheckCircle2, Flag, RefreshCcw, Send, Sparkles, Square, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Flag, RefreshCcw, Send, Square, X } from 'lucide-react';
+import { ReviewAILogo } from '../brand/ReviewAILogo';
 import {
   QUICK_PROMPTS,
   WELCOME_MESSAGE,
@@ -148,9 +149,7 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
       {showHeader && (
         <div className="flex items-center justify-between px-lg py-md border-b border-outline-variant bg-primary-container/5 shrink-0">
           <div className="flex items-center gap-sm min-w-0">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 via-cyan-500 to-indigo-500 shadow-sm shadow-sky-500/20">
-              <Sparkles className="h-5 w-5 text-white" aria-hidden />
-            </span>
+            <ReviewAILogo variant="icon" size="sm" label="Trợ lý ReviewAI" />
             <div className="min-w-0">
               <p className="font-label-md font-bold text-on-surface truncate">Trợ lý ReviewAI</p>
               <p className="text-[11px] text-on-surface-variant truncate">Topic · confidence · evidence</p>

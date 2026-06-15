@@ -1,3 +1,5 @@
+import { BRAND_FOOTER_WORDMARK_HTML } from '@/lib/brand';
+
 export const layout = "app";
 export const title = "Danh sách đánh giá";
 export const html = `<!-- Content Content -->
@@ -315,7 +317,7 @@ export const html = `<!-- Content Content -->
 <footer class="w-full py-xl bg-surface-bright border-t border-outline-variant">
 <div class="flex flex-col md:flex-row justify-between items-center max-w-7xl mx-auto px-lg">
 <div class="mb-md md:mb-0">
-<span class="font-headline-sm text-headline-sm font-bold text-primary">ReviewAI</span>
+${BRAND_FOOTER_WORDMARK_HTML}
 <p class="text-on-surface-variant font-body-sm text-body-sm mt-xs">© 2024 ReviewAI Tourism Intelligence. All rights reserved.</p>
 </div>
 <div class="flex flex-wrap justify-center gap-lg">

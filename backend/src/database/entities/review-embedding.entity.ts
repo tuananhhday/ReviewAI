@@ -1,4 +1,5 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { fromSql, toSql } from 'pgvector';
 import { Review } from './review.entity';
 
 @Entity('review_embeddings')
@@ -16,8 +17,15 @@ export class ReviewEmbedding {
   @Column({ name: 'embedding_model', type: 'varchar', length: 100 })
   embeddingModel: string;
 
-  @Column({ name: 'embedding_json', type: 'jsonb' })
-  embeddingJson: number[];
+  @Column({
+    name: 'embedding',
+    type: 'varchar',
+    transformer: {
+      to: (value?: number[] | null) => (value == null ? value : toSql(value)),
+      from: (value?: string | null) => (value == null ? value : (fromSql(value) as number[])),
+    },
+  })
+  embedding: number[];
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

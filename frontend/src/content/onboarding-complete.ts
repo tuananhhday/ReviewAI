@@ -1,3 +1,5 @@
+import { BRAND_FOOTER_WORDMARK_HTML } from '@/lib/brand';
+
 export const layout = "onboarding";
 export const title = "Onboarding - Hoàn tất";
 export const html = `<!-- Progress Header Section -->
@@ -92,7 +94,7 @@ export const html = `<!-- Progress Header Section -->
 <footer class="w-full py-xl bg-surface-bright border-t border-outline-variant">
 <div class="flex flex-col md:flex-row justify-between items-center max-w-7xl mx-auto px-lg">
 <div class="flex flex-col items-center md:items-start mb-lg md:mb-0">
-<span class="font-headline-sm text-headline-sm font-bold text-primary mb-xs">ReviewAI</span>
+${BRAND_FOOTER_WORDMARK_HTML}
 <p class="font-body-sm text-body-sm text-on-surface-variant opacity-70">© 2024 ReviewAI Tourism Intelligence. All rights reserved.</p>
 </div>
 <div class="flex flex-wrap justify-center gap-lg">

@@ -1,8 +1,84 @@
-# 🤖 AI20K Agent Template
+# 🤖 AI20K Agent Template — ReviewAI (C2-App-143)
 
-Template chính thức cho học viên **VinUni AI20K Build Phase** — cung cấp sẵn cấu trúc dự án, code mẫu, và hướng dẫn kỹ thuật chi tiết để xây dựng AI Agent đạt điểm cao (35+/50).
+Template chính thức cho học viên **VinUni AI20K Build Phase** — monorepo **ReviewAI Tourism Intelligence** gồm Frontend (Next.js), Backend API (NestJS), FastAPI AI service, và PostgreSQL pgvector.
 
-> 📖 **Technical Guidebook:** [phoenix.note.transformerlabs.ai/technical-book](https://phoenix.note.transformerlabs.ai/technical-book)
+> 📖 **Technical Guidebook:** [phoenix.note.transformerlabs.ai/technical-book](https://phoenix.note.transformerlabs.ai/technical-book)  
+> 📁 **Cấu trúc & onboarding team:** [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.md)
+
+## ⚡ Quick Start — ReviewAI Monorepo (3 tầng)
+
+### Yêu cầu
+
+Docker Desktop, Node.js 20+, Python 3.11+
+
+### Bước 1: Clone và tạo file env
+
+```powershell
+git clone https://github.com/AI20K-Build-Cohort-2/C2-App-143.git
+cd C2-App-143
+git checkout hieu-dev   # hoặc nhánh team của bạn
+
+copy backend\.env.example backend\.env
+copy frontend\.env.example frontend\.env
+copy .env.example .env
+# Sửa OPENAI_API_KEY trong .env nếu cần LLM thật
+```
+
+Password PostgreSQL chuẩn team: **`123456`**
+
+### Bước 2: PostgreSQL pgvector (Docker)
+
+```powershell
+docker compose -f docker-compose.dev.yml up -d
+
+Get-Content backend\database\01_schema_postgresql.sql -Raw |
+  docker exec -i c2_app_143_postgres psql -U postgres -d ai20k_193_review_intelligence
+```
+
+### Bước 3: FastAPI AI service (port 5000)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn src.main:app --reload --host 127.0.0.1 --port 5000
+```
+
+### Bước 4: NestJS backend (port 3005)
+
+Terminal mới:
+
+```powershell
+cd backend
+npm install
+npm run start:dev
+# Swagger: http://localhost:3005/api/docs
+npm run seed:demo
+```
+
+### Bước 5: Frontend (port 3000)
+
+Terminal mới:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+# App: http://localhost:3000
+npm run smoke
+```
+
+### URL local
+
+| Service | URL |
+|---------|-----|
+| Frontend | http://localhost:3000 |
+| NestJS API | http://localhost:3005/api |
+| Swagger | http://localhost:3005/api/docs |
+| FastAPI AI | http://localhost:5000/health |
+| PostgreSQL | localhost:5432 |
+
+---
 
 ## 🎯 Template này dùng để làm gì?
 
@@ -15,7 +91,9 @@ Khi tham gia AI20K Build Phase, mỗi đội cần xây dựng một AI Agent ho
 - **Checklist 10 deliverables** — đảm bảo không bỏ sót yêu cầu BTC
 - **AI Usage Logging tự động** — Pre-configured hooks cho Claude Code, Cursor, Codex, Gemini CLI, Antigravity, và GitHub Copilot
 
-## ⚡ Quick Start
+## ⚡ Quick Start — Template gốc (FastAPI only)
+
+Phần dưới mô tả template AI Agent gốc. **Dự án ReviewAI hiện tại** dùng Quick Start monorepo ở trên.
 
 ### Bước 1: Fork hoặc Clone
 
@@ -74,7 +152,22 @@ uvicorn src.main:app --reload --port 8000
 
 📖 Mở **[Technical Guidebook](https://phoenix.note.transformerlabs.ai/technical-book)** và làm theo từng chương.
 
-## 📁 Cấu trúc dự án
+## 📁 Cấu trúc dự án (ReviewAI monorepo)
+
+```
+C2-App-143/
+├── frontend/              # Next.js 16 — ReviewAI UI
+├── backend/               # NestJS — Review Intelligence API + pgvector
+├── src/                   # FastAPI AI — embedding + analyze-review-batch (:5000)
+├── docker-compose.dev.yml # PostgreSQL pgvector:16 cho local dev
+├── docs/                  # Guidebook + PROJECT_STRUCTURE.md
+├── scripts/               # AI logging hooks
+└── tests/                 # pytest (FastAPI)
+```
+
+Chi tiết: [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.md)
+
+## 📁 Cấu trúc template gốc (src/)
 
 ```
 ├── src/
@@ -145,17 +238,17 @@ uvicorn src.main:app --reload --port 8000
 | 9 | Worklog | `WORKLOG.md` | ✅ |
 | 10 | Evaluation Evidence | `eval/` | 📝 |
 
-## 🛠 Tech Stack
-
-| Layer | Technology | Version |
-|-------|-----------|---------|
-| AI Agent | LangGraph + LangChain | Latest |
-| Backend | FastAPI + Uvicorn | 0.100+ |
-| LLM | OpenAI GPT-4o-mini | API |
-| Frontend | Next.js / Streamlit | 14+ / 1.30+ |
-| Database | SQLite (dev) / PostgreSQL (prod) | — |
+| Layer | Technology | Port |
+|-------|-----------|------|
+| Frontend | Next.js 16 + React 19 | 3000 |
+| Backend API | NestJS + TypeORM | 3005 |
+| AI Service | FastAPI + sentence-transformers | 5000 |
+| Database | PostgreSQL + pgvector | 5432 |
+| LLM | OpenAI GPT-4o-mini (optional) | API |
 | DevOps | Docker + GitHub Actions | — |
-| Testing | pytest + pytest-asyncio | 8+ |
+| Testing | Jest (backend) + pytest (AI) | — |
+
+## 🛠 Tech Stack (template gốc)
 
 ## 📊 AI Usage Logging
 

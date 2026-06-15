@@ -1,3 +1,5 @@
+import { BRAND_FOOTER_WORDMARK_HTML } from '@/lib/brand';
+
 export const layout = "app";
 export const title = "Dashboard";
 export const html = `<!-- Dashboard Content -->
@@ -290,7 +292,7 @@ export const html = `<!-- Dashboard Content -->
 <footer class="mt-auto w-full py-xl bg-surface-bright border-t border-outline-variant">
 <div class="flex flex-col md:flex-row justify-between items-center max-w-7xl mx-auto px-lg">
 <div class="mb-md md:mb-0">
-<p class="font-headline-sm text-headline-sm font-bold text-primary">ReviewAI</p>
+${BRAND_FOOTER_WORDMARK_HTML}
 <p class="font-body-sm text-body-sm text-on-surface-variant">© 2024 ReviewAI Tourism Intelligence. All rights reserved.</p>
 </div>
 <div class="flex gap-lg font-label-md text-on-surface-variant">

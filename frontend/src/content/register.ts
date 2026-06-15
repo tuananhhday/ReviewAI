@@ -1,3 +1,5 @@
+import { BRAND_AUTH_HTML } from '@/lib/brand';
+
 export const layout = "public";
 export const title = "Đăng ký";
 export const html = `<main class="login-page min-h-screen flex flex-col md:flex-row">
@@ -31,9 +33,8 @@ export const html = `<main class="login-page min-h-screen flex flex-col md:flex-
 </div>
 </div>
 <div class="relative z-10 login-left-content">
-<div class="flex items-center gap-sm mb-3xl">
-<span class="material-symbols-outlined text-primary-fixed text-4xl" data-icon="psychology" style="font-variation-settings: 'FILL' 1;">psychology</span>
-<span class="font-headline-md text-headline-md font-bold tracking-tight text-surface-container-lowest">ReviewAI</span>
+<div class="mb-3xl">
+${BRAND_AUTH_HTML}
 </div>
 <h1 class="font-display-lg text-display-lg-mobile md:text-display-lg mb-lg leading-tight">
                     Thiết lập nền tảng phân tích <span class="text-primary-fixed-dim">trong vài phút.</span>

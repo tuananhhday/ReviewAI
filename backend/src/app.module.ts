@@ -25,6 +25,7 @@ import { TrendMetricsModule } from './modules/trend-metrics/trend-metrics.module
 import { CompetitorComparisonsModule } from './modules/competitor-comparisons/competitor-comparisons.module';
 import { DashboardReportsModule } from './modules/dashboard-reports/dashboard-reports.module';
 import { ReviewEmbeddingsModule } from './modules/review-embeddings/review-embeddings.module';
+import { AiClientModule } from './modules/ai-client/ai-client.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -69,6 +70,7 @@ import { AppService } from './app.service';
     CompetitorComparisonsModule,
     DashboardReportsModule,
     ReviewEmbeddingsModule,
+    AiClientModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -2,6 +2,23 @@
 
 Thu muc nay chua bo du lieu mau du sach de chay MVP review intelligence backend.
 
+## Dieu kien truoc khi seed
+
+Can chay **ca 3 service** truoc `npm run seed:demo`:
+
+| Service | Port | Lenh |
+|---------|------|------|
+| PostgreSQL pgvector | 5432 | `docker compose -f docker-compose.dev.yml up -d` (tu root repo) |
+| FastAPI AI | 5000 | `uvicorn src.main:app --reload --host 127.0.0.1 --port 5000` |
+| NestJS backend | 3005 | `npm run start:dev` (trong `backend/`) |
+
+- Import schema: `backend/database/01_schema_postgresql.sql` (co extension `vector`, cot `embedding vector(384)`).
+- Password DB chuan team: **`123456`** (`backend/.env` + `docker-compose.dev.yml`).
+- NestJS can `AI_SERVICE_URL=http://localhost:5000` trong `backend/.env`.
+- Lan dau seed/pipeline se tai model MiniLM (~470MB) de sinh embedding pgvector.
+
+Neu chua co user admin, dang ky hoac tao bang SQL truoc khi seed (xem `docs/PROJECT_STRUCTURE.md`).
+
 ## Noi dung
 
 - `reviews_sample.json`: 90 review demo de import bang `POST /api/uploads/reviews/json-body`.
@@ -125,12 +142,18 @@ form-data: file=@demo-data/reviews_sample.csv
 
 ## Luong chay sau khi import
 
-Sau khi import thanh cong, chay pipeline:
+Sau khi import thanh cong, chay pipeline (can FastAPI AI :5000 dang chay):
 
 ```bash
 POST /api/pipeline/hotels/{hotelId}/run
 Authorization: Bearer <token>
 ```
+
+Pipeline se:
+
+1. Goi FastAPI phan tich review (`/api/v1/ai/analyze-review-batch`).
+2. Sinh embedding MiniLM 384d va luu vao PostgreSQL pgvector.
+3. Tao issue clusters, recommendations, insights, trends, dashboard report.
 
 Sau do kiem tra cac API MVP:
 
@@ -153,9 +176,11 @@ POST /api/chat/hotels/{hotelId}/ask
 }
 ```
 
+Response co `context.relevantReviews` — review lien quan tu pgvector semantic search (can embedding da duoc sinh sau pipeline).
+
 ## Cach noi data tu dong
 
-Neu backend dang chay o `http://localhost:3005`, co the seed toan bo demo data bang mot lenh:
+Neu backend **va FastAPI AI** dang chay o local, co the seed toan bo demo data bang mot lenh:
 
 ```bash
 npm run seed:demo
@@ -163,14 +188,14 @@ npm run seed:demo
 
 Lenh nay se tu dong:
 
-- Login bang admin mac dinh.
+- Login bang admin mac dinh (`admin@ai20k.com` / `123456`).
 - Tao organization demo.
 - Tao khach san demo.
 - Tao platform demo.
 - Tao 3 competitor demo.
 - Doc `reviews_sample.json`, gan `hotelId` va `platformId` that.
 - Import 90 review qua `POST /api/uploads/reviews/json-body`.
-- Chay `POST /api/pipeline/hotels/{hotelId}/run`.
+- Chay `POST /api/pipeline/hotels/{hotelId}/run` (goi FastAPI AI + sinh pgvector embeddings).
 - Goi thu dashboard, trends, issues, recommendations, insights, reports va chat.
 - Ghi ket qua vao `demo-data/last-seed-result.json`.
 

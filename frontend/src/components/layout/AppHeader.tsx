@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Bell, RefreshCw, Sun } from 'lucide-react';
 import { getPageTitle } from '../../config/app-nav';
+import { ReviewAILogo } from '../brand/ReviewAILogo';
 
 interface AppHeaderProps {
   pageId: string;
@@ -15,8 +16,8 @@ export function AppHeader({ pageId, showSync = true }: AppHeaderProps) {
   return (
     <header className="app-header">
       <nav aria-label="Breadcrumb" className="flex items-center text-on-surface-variant font-label-md min-w-0">
-        <Link href="/" className="hover:text-primary transition-colors shrink-0">
-          ReviewAI
+        <Link href="/" className="inline-flex items-center hover:opacity-90 transition-opacity shrink-0" aria-label="ReviewAI — Trang chủ">
+          <ReviewAILogo variant="icon" size="xs" label="ReviewAI" />
         </Link>
         <span className="mx-2 shrink-0">/</span>
         <span className="text-primary font-bold truncate">{title}</span>

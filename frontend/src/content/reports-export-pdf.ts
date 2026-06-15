@@ -1,3 +1,5 @@
+import { brandLogoHtml } from '@/lib/brand';
+
 export const layout = 'app';
 export const title = 'Xuất báo cáo PDF';
 export const html = `<div class="p-lg max-w-6xl mx-auto w-full space-y-lg">
@@ -78,7 +80,7 @@ reviewai-priorities-2024-05.pdf
 <div class="p-xl min-h-[520px] bg-white text-on-surface">
 <div class="border-b-2 border-primary pb-md mb-xl flex justify-between items-start">
 <div>
-<h1 class="text-2xl font-bold text-primary">ReviewAI</h1>
+${brandLogoHtml('full-light', 'header', { label: 'ReviewAI' })}
 <p class="text-sm text-gray-600 mt-xs">Báo cáo ưu tiên hành động</p>
 </div>
 <div class="text-right text-sm text-gray-600">

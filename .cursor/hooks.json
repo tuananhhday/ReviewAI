@@ -3,12 +3,14 @@
   "hooks": {
     "beforeSubmitPrompt": [
       {
-        "command": "bash scripts/_pyrun.sh scripts/log_hook.py --tool=cursor"
+        "command": "node scripts/log_hook_node.js --tool=cursor",
+        "timeout": 10
       }
     ],
     "stop": [
       {
-        "command": "bash scripts/_pyrun.sh scripts/log_hook.py --tool=cursor"
+        "command": "node scripts/log_hook_node.js --tool=cursor",
+        "timeout": 10
       }
     ]
   }

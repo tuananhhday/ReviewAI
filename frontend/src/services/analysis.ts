@@ -29,7 +29,7 @@ export async function runAnalysisJob() {
       await fetchBackend(`/api/pipeline/hotels/${hotelId}/run`, {
         method: 'POST',
         auth: true,
-        timeoutMs: 15000,
+        timeoutMs: getPipelineTimeoutMs(),
       });
 
       const overview = await getBackendAnalysisOverview();
@@ -49,6 +49,11 @@ export async function runAnalysisJob() {
     job: analysisJobs[0],
     modelRuns,
   });
+}
+
+function getPipelineTimeoutMs(): number {
+  const configured = Number(process.env.BACKEND_PIPELINE_TIMEOUT_MS ?? '');
+  return Number.isFinite(configured) && configured > 0 ? configured : 180000;
 }
 
 export async function getAnalysisStatus(jobId: string) {
