@@ -248,6 +248,35 @@ Backend response is mapped from `{ answer, context }` into:
 }
 ```
 
+Backend `context` also includes **`relevantReviews`** — top review matches from **pgvector semantic search** (MiniLM 384d, cosine KNN):
+
+```ts
+context: {
+  totalReviews: number;
+  analyzedReviews: number;
+  averageRating: string;
+  topIssues: IssueCluster[];
+  recommendations: Recommendation[];
+  negativeReviews: Array<{ id; rating; title; text }>;
+  relevantReviews: Array<{
+    id: string;
+    score: number;      // cosine similarity 0–1
+    rating: number | null;
+    title: string | null;
+    text: string;       // truncated review excerpt
+  }>;
+  monthlyComparison?: ...;
+}
+```
+
+`relevantReviews` requires:
+
+1. PostgreSQL **pgvector** with embeddings in `review_embeddings.embedding vector(384)`.
+2. FastAPI AI service running on **`http://localhost:5000`** (NestJS `AI_SERVICE_URL`).
+3. Pipeline or `POST /api/review-embeddings/hotels/:hotelId/generate` executed before chat.
+
+If embedding service is unavailable, chat still returns `answer` (rule-based intent) but `relevantReviews` may be empty.
+
 The UI uses `AbortController`; the Stop button aborts the in-flight request.
 
 ## Smoke Test Contract

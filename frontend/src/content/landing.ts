@@ -1,11 +1,10 @@
+import { BRAND_HEADER_HTML, BRAND_FOOTER_HTML } from '@/lib/brand';
+
 export const layout = "public";
 export const title = "ReviewAI - Trang giới thiệu";
 export const html = `<!-- Header / TopAppBar -->
 <header class="h-[72px] w-full sticky top-0 z-50 bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant flex justify-between items-center px-lg lg:px-2xl">
-<div class="flex items-center gap-2">
-<span class="material-symbols-outlined text-primary text-3xl" data-icon="leaderboard">leaderboard</span>
-<span class="font-headline-md text-headline-md font-bold text-primary">ReviewAI</span>
-</div>
+${BRAND_HEADER_HTML}
 <nav class="hidden md:flex items-center gap-2xl">
 <a class="font-label-md text-label-md text-primary font-bold" href="#">Tính năng</a>
 <a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="/danh-cho-ai">Dành cho ai</a>
@@ -360,10 +359,7 @@ export const html = `<!-- Header / TopAppBar -->
 <div class="max-w-7xl mx-auto px-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-xl pb-xl">
   <!-- Cột 1: Logo & Branding -->
   <div class="lg:col-span-3 flex flex-col gap-sm">
-    <div class="flex items-center gap-2">
-      <span class="material-symbols-outlined text-primary text-3xl" data-icon="leaderboard">leaderboard</span>
-      <span class="font-headline-sm text-headline-sm font-bold text-primary">ReviewAI</span>
-    </div>
+    ${BRAND_FOOTER_HTML}
     <p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed mt-xs">
       Nền tảng quản trị danh tiếng và phân tích dữ liệu khách hàng hàng đầu cho ngành du lịch &amp; khách sạn.
     </p>

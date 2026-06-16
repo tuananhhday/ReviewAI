@@ -9,7 +9,8 @@ export const metadata: Metadata = {
   },
   description: 'Nền tảng phân tích phản hồi du lịch dành cho khách sạn và resort',
   icons: {
-    icon: '/favicon.svg',
+    icon: '/brand/icon.png',
+    apple: '/brand/icon.png',
   },
 };
 

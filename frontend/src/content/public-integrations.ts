@@ -1,11 +1,10 @@
+import { BRAND_HEADER_HTML } from '@/lib/brand';
+
 export const layout = "public";
 export const title = "ReviewAI - Tích hợp";
 export const html = `<!-- Header / TopAppBar -->
 <header class="h-[72px] w-full sticky top-0 z-50 bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant flex justify-between items-center px-lg lg:px-2xl">
-<a class="flex items-center gap-2" href="/">
-<span class="material-symbols-outlined text-primary text-3xl" data-icon="leaderboard">leaderboard</span>
-<span class="font-headline-md text-headline-md font-bold text-primary">ReviewAI</span>
-</a>
+${BRAND_HEADER_HTML}
 <nav class="hidden md:flex items-center gap-2xl">
 <a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="/">Tính năng</a>
 <a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="/danh-cho-ai">Dành cho ai</a>

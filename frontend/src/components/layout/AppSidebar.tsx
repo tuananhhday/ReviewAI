@@ -32,6 +32,7 @@ import {
 } from '../../config/app-nav';
 import { cn } from '../../lib/utils';
 import { useSidebar } from './sidebar-context';
+import { ReviewAILogo } from '../brand/ReviewAILogo';
 
 const ADMIN_AVATAR =
   'https://lh3.googleusercontent.com/aida-public/AB6AXuAWGpOefAe07FXA561yE-vHHEaZSyN6SMkAYaQt-cdiPqha6BikzS2aiz0G0KdVEG51BKHDuRLgzYJg9oG-bPQfD_pYERpNKmfQx6WxSkgAzUC3Fw_7acezppttenTfZpI7BBzNmNDL0D_blGpy4zItL0G-47m2YHoyLv4CeRrPdIe109IbHI1prM0ctN2J_VJxtW_KfCCBw7sgTbX7uwf-Vc6L0o2TB9ds8d_FcrW_sVrCsHX-7thslAyLHb05LgCMaf-CY5_OP4c';
@@ -176,9 +177,7 @@ function SidebarHeader({
           {logoHovered ? (
             <PanelLeft className="w-[18px] h-[18px]" />
           ) : (
-            <span className="flex w-10 h-10 items-center justify-center rounded-xl bg-foreground text-background font-bold text-sm">
-              R
-            </span>
+            <ReviewAILogo variant="icon" size="md" label="ReviewAI" />
           )}
         </button>
       </div>
@@ -193,18 +192,17 @@ function SidebarHeader({
         isExpanded ? 'px-5' : 'px-0 flex justify-center',
       )}
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 min-h-12">
         <Link
           href="/"
-          className="min-w-0 flex-1"
+          className="min-w-0 flex-1 flex items-center py-0.5"
           onClick={onNavigate}
         >
-          <h1 className="font-headline-md text-headline-md font-bold text-sidebar-foreground whitespace-nowrap">
-            ReviewAI
-          </h1>
-          <p className="font-label-md text-label-md text-primary-fixed-dim/80 whitespace-nowrap">
-            Tourism Intelligence
-          </p>
+          <ReviewAILogo
+            variant="full-light"
+            size="sidebar"
+            label="ReviewAI — Trang chủ"
+          />
         </Link>
 
         <button

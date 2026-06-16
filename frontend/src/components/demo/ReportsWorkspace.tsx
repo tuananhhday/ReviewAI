@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { ReviewAILogo } from '../brand/ReviewAILogo';
 import {
   ArrowRight,
   BarChart3,
@@ -425,7 +426,7 @@ export function ReportExportHome() {
               <div className="rounded-lg bg-white p-5 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">ReviewAI Tourism Intelligence</p>
+                    <ReviewAILogo variant="full-light" size="footer" label="ReviewAI Tourism Intelligence" />
                     <h2 className="mt-1 text-xl font-bold text-slate-950">{selectedType}</h2>
                     <p className="mt-1 text-sm text-slate-500">{report.range}</p>
                   </div>

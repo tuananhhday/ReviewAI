@@ -4,12 +4,14 @@ import { Review } from '../../database/entities/review.entity';
 import { IssueCluster } from '../../database/entities/issue-cluster.entity';
 import { Recommendation } from '../../database/entities/recommendation.entity';
 import { Hotel } from '../../database/entities/hotel.entity';
+import { ReviewEmbeddingsModule } from '../review-embeddings/review-embeddings.module';
 import { ChatController } from './chat.controller';
 import { ChatService } from './chat.service';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Hotel, Review, IssueCluster, Recommendation]),
+    ReviewEmbeddingsModule,
   ],
   controllers: [ChatController],
   providers: [ChatService],

@@ -5,16 +5,19 @@ $ErrorActionPreference = 'Stop'
 
 $HookFile = '.git/hooks/pre-push'
 
-# Git on Windows runs hooks via Git Bash, so the hook body must be bash.
+# Git on Windows runs hooks via Git's shell, so keep the body POSIX sh-compatible.
 $HookBody = @'
-#!/usr/bin/env bash
-# Pre-push: sweep recent Antigravity / Gemini prompts, then submit AI logs.
-bash scripts/_pyrun.sh scripts/log_antigravity.py --auto || true
-bash scripts/_pyrun.sh scripts/submit_log.py || true
+#!/bin/sh
+# Pre-push: sweep recent Codex, Cursor, and Antigravity/Gemini prompts, then submit AI logs.
+sh scripts/_pyrun.sh scripts/log_codex_transcripts.py --hours 168 || true
+sh scripts/_pyrun.sh scripts/log_cursor_transcripts.py --hours 168 || true
+sh scripts/_pyrun.sh scripts/log_antigravity.py --auto || true
+sh scripts/_pyrun.sh scripts/submit_log.py || true
 exit 0
 '@
 
-Set-Content -Path $HookFile -Value $HookBody -Encoding UTF8 -NoNewline
+$Utf8NoBom = New-Object System.Text.UTF8Encoding $false
+[System.IO.File]::WriteAllText($HookFile, ($HookBody -replace "`r`n", "`n"), $Utf8NoBom)
 Write-Host "[ai-log] Git pre-push hook installed."
 
 if (-not (Test-Path .ai-log)) { New-Item -ItemType Directory -Path .ai-log | Out-Null }

@@ -279,6 +279,228 @@
     border-collapse: collapse;
     width: 100%;
   }
+
+  /* ReviewAI brand logos — consistent sizing & centering across UI groups */
+  .reviewai-brand {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    line-height: 0;
+  }
+
+  .reviewai-brand img {
+    display: block;
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+    object-fit: contain;
+    object-position: center;
+  }
+
+  .reviewai-brand--header {
+    height: 48px;
+    max-width: 240px;
+  }
+
+  .reviewai-brand--footer {
+    height: 36px;
+    max-width: 190px;
+  }
+
+  .reviewai-brand--auth {
+    height: 56px;
+    max-width: 280px;
+  }
+
+  .reviewai-brand--sidebar {
+    height: 48px;
+    max-width: 230px;
+  }
+
+  .reviewai-brand-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    line-height: 0;
+  }
+
+  .reviewai-brand-icon img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: center;
+    /* Optical center: bubble tail shifts visual weight downward */
+    transform: translateY(1px);
+  }
+
+  /* Breadcrumb — cùng nhóm với icon inline header */
+  .reviewai-brand-icon--xs {
+    width: 28px;
+    height: 28px;
+  }
+
+  /* Chat header, nút inline */
+  .reviewai-brand-icon--sm {
+    width: 32px;
+    height: 32px;
+  }
+
+  /* Sidebar thu gọn — icon nhỏ hơn khung 40px để có đệm */
+  .reviewai-brand-icon--md {
+    width: 36px;
+    height: 36px;
+  }
+
+  .reviewai-brand-icon--md img {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* FAB — không chiếm hết nút 56px */
+  .reviewai-brand-icon--fab {
+    width: 34px;
+    height: 34px;
+  }
+
+  .reviewai-brand-icon--fab img {
+    transform: none;
+  }
+
+  .reviewai-brand-icon--lg {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Split wordmark: icon + HTML text (public/auth pages only) */
+  .reviewai-wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+    line-height: 1.2;
+    max-width: 100%;
+  }
+
+  .reviewai-wordmark-text {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .reviewai-wordmark-name {
+    font-family: var(--font-sans);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+
+  .reviewai-wordmark-tagline {
+    font-family: var(--font-sans);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  /* Light theme — header (fits 72px bar, no layout change) */
+  .reviewai-brand-icon--header-mark {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+  }
+
+  .reviewai-wordmark--header .reviewai-wordmark-name {
+    font-size: 22px;
+    line-height: 1.15;
+  }
+
+  .reviewai-wordmark--header .reviewai-wordmark-tagline {
+    font-size: 11px;
+    line-height: 1.25;
+    letter-spacing: 0.01em;
+  }
+
+  .reviewai-wordmark--light.reviewai-wordmark--header .reviewai-wordmark-review {
+    color: var(--color-on-background);
+  }
+
+  .reviewai-wordmark--light.reviewai-wordmark--header .reviewai-wordmark-ai {
+    color: var(--color-primary);
+  }
+
+  .reviewai-wordmark--light.reviewai-wordmark--header .reviewai-wordmark-tagline {
+    color: var(--color-on-surface-variant);
+  }
+
+  /* Light theme — footer */
+  .reviewai-brand-icon--footer-mark {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+  }
+
+  .reviewai-wordmark--footer .reviewai-wordmark-name {
+    font-size: 18px;
+    line-height: 1.15;
+  }
+
+  .reviewai-wordmark--footer .reviewai-wordmark-tagline {
+    font-size: 10px;
+    line-height: 1.25;
+  }
+
+  .reviewai-wordmark--light.reviewai-wordmark--footer .reviewai-wordmark-review {
+    color: var(--color-on-background);
+  }
+
+  .reviewai-wordmark--light.reviewai-wordmark--footer .reviewai-wordmark-ai {
+    color: var(--color-primary);
+  }
+
+  .reviewai-wordmark--light.reviewai-wordmark--footer .reviewai-wordmark-tagline {
+    color: var(--color-on-surface-variant);
+  }
+
+  /* Dark theme — auth panel (larger text, same mb-3xl slot) */
+  .reviewai-brand-icon--auth-mark {
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+  }
+
+  .reviewai-wordmark--auth .reviewai-wordmark-name {
+    font-size: 28px;
+    line-height: 1.1;
+  }
+
+  .reviewai-wordmark--auth .reviewai-wordmark-tagline {
+    font-size: 13px;
+    line-height: 1.3;
+    font-weight: 400;
+  }
+
+  .reviewai-wordmark--dark.reviewai-wordmark--auth .reviewai-wordmark-review {
+    color: var(--color-surface-container-lowest);
+  }
+
+  .reviewai-wordmark--dark.reviewai-wordmark--auth .reviewai-wordmark-ai {
+    color: var(--color-primary-fixed-dim);
+  }
+
+  .reviewai-wordmark--dark.reviewai-wordmark--auth .reviewai-wordmark-tagline {
+    color: color-mix(in srgb, var(--color-surface-container-lowest) 78%, transparent);
+  }
+
+  .login-google-button img {
+    width: 24px !important;
+    height: 24px !important;
+    flex-shrink: 0;
+    object-fit: contain;
+  }
+
   .font-display-lg,
   .font-headline-lg,
   .font-headline-md,
@@ -1178,6 +1400,21 @@
     background: rgba(255, 255, 255, 0.055);
   }
 
+  .login-feature-chip .material-symbols-outlined {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    font-size: 24px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .login-left-content .reviewai-wordmark--auth {
+    margin-bottom: 0;
+  }
+
   .login-form-panel {
     min-height: 100vh;
   }
@@ -1965,4 +2202,105 @@
 
 .marquee-container:hover .animate-marquee {
   animation-play-state: paused;
+}
+
+/* AI chat FAB — outside @layer so animations beat Tailwind utilities */
+.ai-chat-fab-wrap {
+  width: 3.5rem;
+  height: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ai-chat-fab-pulse {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 9999px;
+  border: 2px solid var(--color-primary-container);
+  background: color-mix(in srgb, var(--color-primary-container) 22%, transparent);
+  pointer-events: none;
+  animation: ai-chat-fab-pulse 2.5s ease-out infinite;
+}
+
+@keyframes ai-chat-fab-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+.ai-chat-fab-wrap--enter {
+  animation: ai-chat-fab-bounce 0.85s ease-out 1 both;
+}
+
+@keyframes ai-chat-fab-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  28% {
+    transform: translateY(-10px);
+  }
+  48% {
+    transform: translateY(0);
+  }
+  68% {
+    transform: translateY(-5px);
+  }
+}
+
+.ai-chat-fab {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ai-chat-fab.ai-chat-fab--closed:hover,
+.ai-chat-fab.ai-chat-fab--open:hover {
+  transform: scale(1.08);
+}
+
+.ai-chat-fab.ai-chat-fab--closed:hover {
+  box-shadow:
+    0 14px 28px rgba(16, 185, 129, 0.28),
+    0 6px 12px rgba(15, 23, 42, 0.12);
+}
+
+.ai-chat-fab.ai-chat-fab--open:hover {
+  box-shadow:
+    0 14px 28px rgba(15, 23, 42, 0.35),
+    0 6px 12px rgba(15, 23, 42, 0.18);
+}
+
+.ai-chat-fab:active {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-chat-fab-pulse {
+    animation: none !important;
+    display: none;
+  }
+
+  .ai-chat-fab-wrap--enter {
+    animation: none !important;
+  }
+
+  .ai-chat-fab {
+    transition: none;
+  }
+
+  .ai-chat-fab.ai-chat-fab--closed:hover,
+  .ai-chat-fab.ai-chat-fab--open:hover,
+  .ai-chat-fab:active {
+    transform: none;
+  }
 }
