@@ -42,11 +42,15 @@ ASPECT_NAMES = [
 async def chat(request: ChatRequest) -> ChatResponse:
     """Chat with the AI agent."""
     try:
-        result = await agent.ainvoke({"query": request.message})
+        result = await agent.ainvoke({"query": request.message, "context": request.context})
+        if result.get("error") and not result.get("response"):
+            raise HTTPException(status_code=500, detail=result.get("error"))
         return ChatResponse(
             response=result.get("response", ""),
             analysis=result.get("analysis", ""),
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

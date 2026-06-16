@@ -105,6 +105,73 @@ try:
 except Exception as e:
     logger.warning(f"Không thể lấy danh sách mô hình từ Gemini API: {e}. Sử dụng cấu hình mặc định.")
 
+QUOTA_EXHAUSTED = False
+
+def check_quota_and_raise():
+    """Kiểm tra xem hạn mức Gemini API đã bị cạn kiệt hay chưa để thực hiện fail-fast ngay lập tức."""
+    global QUOTA_EXHAUSTED
+    if QUOTA_EXHAUSTED:
+        raise Exception("Cached API exhaustion limit reached")
+
+def check_and_set_quota_exhausted(exception: Exception):
+    """Phát hiện lỗi quota cạn kiệt (429/Resource Exhausted) để lưu vào cache global."""
+    global QUOTA_EXHAUSTED
+    err_msg = str(exception).lower()
+    if any(indicator in err_msg for indicator in ["429", "resource_exhausted", "quota"]):
+        logger.warning("Phát hiện lỗi giới hạn hạn mức (429/Resource Exhausted). Kích hoạt chế độ Fail-Fast Fallback.")
+        QUOTA_EXHAUSTED = True
+
+ASPECT_KEYWORDS = {
+    "Room.Amenities": [
+        "phòng", "room", "điều hòa", "máy lạnh", "ac", "giường", "nệm", "cách âm", "ồn", 
+        "trang thiết bị", "ti vi", "tivi", "tủ lạnh", "chăn", "gối", "vòi sen", "tắm", "wc"
+    ],
+    "Food.Beverage": [
+        "ăn", "uống", "buffet", "sáng", "nguội", "món", "nhà hàng", "nước", "thực đơn",
+        "ẩm thực", "breakfast", "dinner", "lunch", "food", "drink"
+    ],
+    "Service.Staff": [
+        "nhân viên", "dọn phòng", "thái độ", "phục vụ", "kỹ thuật", "hỗ trợ", "support",
+        "staff", "service", "dọn", "chị", "anh", "bạn", "giúp"
+    ],
+    "Facilities.Activities": [
+        "hồ bơi", "bể bơi", "spa", "bãi biển", "gym", "vui chơi", "giải trí", "pool",
+        "beach", "fitness"
+    ],
+    "Location.Transportation": [
+        "vị trí", "bãi biển", "xe điện", "đưa đón", "view", "cảnh", "di chuyển", 
+        "trung tâm", "location", "view", "shuttle", "cáp treo", "đi lại"
+    ],
+    "Value": [
+        "giá", "tiền", "xứng đáng", "đắt", "rẻ", "triệu", "chi phí", "phí", "đồng",
+        "value", "price", "money", "cost", "cheap", "expensive"
+    ],
+    "Cleanliness.Security": [
+        "sạch", "bẩn", "vệ sinh", "ga trải giường", "thảm", "rác", "an ninh", "an toàn",
+        "clean", "dirty", "dust", "mùi", "thơm"
+    ],
+    "CheckIn.CheckOut": [
+        "check-in", "check-out", "nhận phòng", "trả phòng", "lễ tân", "chờ", "sảnh", 
+        "thủ tục", "reception"
+    ]
+}
+
+def find_verbatim_sentence(text: str, aspect_name: str) -> str | None:
+    """Tìm một câu chứa từ khóa liên quan đến khía cạnh trong văn bản để làm bằng chứng (evidence)."""
+    if not text:
+        return None
+    sentences = [s.strip() for s in re.split(r'[.!?\n]+', text) if s.strip()]
+    if not sentences:
+        return None
+        
+    keywords = ASPECT_KEYWORDS.get(aspect_name, [])
+    for sentence in sentences:
+        sent_lower = sentence.lower()
+        if any(kw in sent_lower for kw in keywords):
+            return sentence
+            
+    return sentences[0]
+
 
 # =====================================================================
 # 1. ĐỊNH NGHĨA PYDANTIC SCHEMAS (PRD COMPLIANT)
@@ -208,14 +275,19 @@ class ImportReviewsResponse(BaseModel):
 @gemini_retry
 def call_gemini_pii(prompt: str) -> str:
     """Gọi Gemini API thực tế để ẩn danh hóa PII, có bọc retry."""
-    response = client.models.generate_content(
-        model=MODEL_NAME,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            temperature=0.1,
+    check_quota_and_raise()
+    try:
+        response = client.models.generate_content(
+            model=MODEL_NAME,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0.1,
+            )
         )
-    )
-    return response.text.strip()
+        return response.text.strip()
+    except Exception as e:
+        check_and_set_quota_exhausted(e)
+        raise e
 
 def anonymize_pii(text: str) -> str:
     """Che giấu thông tin cá nhân nhạy cảm trong review."""
@@ -321,6 +393,7 @@ def fallback_local_absa(anonymized_text: str) -> List[AspectAnalysis]:
 @gemini_retry
 def call_gemini_absa(anonymized_text: str) -> str:
     """Gọi Gemini API phân tích ABSA với Structured Output, có retry."""
+    check_quota_and_raise()
     prompt = (
         "Bạn là một chuyên gia phân tích ý kiến khách hàng tại khách sạn cao cấp.\n"
         "Hãy phân tích khía cạnh cảm xúc (Aspect-Based Sentiment Analysis) cho phản hồi đã ẩn danh dưới đây.\n"
@@ -344,16 +417,20 @@ def call_gemini_absa(anonymized_text: str) -> str:
         "   - evidence: Để null.\n\n"
         f"Đoạn review đã ẩn danh:\n\"{anonymized_text}\"\n"
     )
-    response = client.models.generate_content(
-        model=MODEL_NAME,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=ABSAResponseOutput,
-            temperature=0.1,
+    try:
+        response = client.models.generate_content(
+            model=MODEL_NAME,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=ABSAResponseOutput,
+                temperature=0.1,
+            )
         )
-    )
-    return response.text
+        return response.text
+    except Exception as e:
+        check_and_set_quota_exhausted(e)
+        raise e
 
 def analyze_absa(anonymized_text: str, original_text: str) -> List[AspectAnalysis]:
     """Phân tích ABSA có fallback sang thuật toán rule-based cục bộ."""
@@ -362,14 +439,24 @@ def analyze_absa(anonymized_text: str, original_text: str) -> List[AspectAnalysi
         parsed_data = json.loads(response_text)
         aspects_out = []
         for aspect_data in parsed_data.get("aspects", []):
+            aspect_name = aspect_data["aspect"]
+            sentiment = aspect_data["sentiment"]
+            score = aspect_data["score"]
             evidence = aspect_data.get("evidence")
-            if evidence:
-                if evidence not in anonymized_text and evidence not in original_text:
-                    evidence = None
+            
+            # Đảm bảo có evidence nguyên văn nếu khía cạnh được đề cập
+            if sentiment != "Not Mentioned":
+                if not evidence or (evidence not in anonymized_text and evidence not in original_text):
+                    evidence = find_verbatim_sentence(anonymized_text, aspect_name)
+                    if not evidence:
+                        evidence = find_verbatim_sentence(original_text, aspect_name)
+            else:
+                evidence = None
+                
             aspects_out.append(AspectAnalysis(
-                aspect=aspect_data["aspect"],
-                sentiment=aspect_data["sentiment"],
-                score=aspect_data["score"],
+                aspect=aspect_name,
+                sentiment=sentiment,
+                score=score,
                 evidence=evidence
             ))
         return aspects_out
@@ -382,11 +469,16 @@ def analyze_absa(anonymized_text: str, original_text: str) -> List[AspectAnalysi
 @gemini_retry
 def call_gemini_embedding(text: str) -> List[float]:
     """Gọi Gemini API sinh vector embedding, có retry."""
-    response = client.models.embed_content(
-        model=EMBEDDING_MODEL,
-        contents=text,
-    )
-    return response.embeddings[0].values
+    check_quota_and_raise()
+    try:
+        response = client.models.embed_content(
+            model=EMBEDDING_MODEL,
+            contents=text,
+        )
+        return response.embeddings[0].values
+    except Exception as e:
+        check_and_set_quota_exhausted(e)
+        raise e
 
 def get_local_bow_embedding(text: str) -> List[float]:
     """Sinh vector Bag-of-Words cục bộ đơn giản làm fallback khi API Embedding bị khóa."""
@@ -471,6 +563,7 @@ def run_dbscan(embeddings: List[List[float]], eps: float = 0.25, min_samples: in
 @gemini_retry
 def call_gemini_cluster_name(evidences: List[str]) -> str:
     """Gọi Gemini API để đặt tên cụm lỗi, có retry."""
+    check_quota_and_raise()
     prompt = (
         "Bạn là một Operations Manager (Giám đốc Vận hành) của khách sạn/resort 5 sao.\n"
         "Hãy đặt một cái tên ngắn gọn, mang tính vận hành và chuyên nghiệp (dưới 7 từ) đại diện chung cho cụm các phản hồi tiêu cực từ khách hàng dưới đây.\n"
@@ -479,14 +572,18 @@ def call_gemini_cluster_name(evidences: List[str]) -> str:
         "Danh sách các phản hồi tiêu cực:\n" + "\n".join(f"- {ev}" for ev in evidences) + "\n\n"
         "Tên nhóm lỗi:"
     )
-    response = client.models.generate_content(
-        model=MODEL_NAME,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            temperature=0.2,
+    try:
+        response = client.models.generate_content(
+            model=MODEL_NAME,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0.2,
+            )
         )
-    )
-    return response.text.strip().replace('"', '').replace("'", "")
+        return response.text.strip().replace('"', '').replace("'", "")
+    except Exception as e:
+        check_and_set_quota_exhausted(e)
+        raise e
 
 def generate_issue_title(evidences: List[str]) -> str:
     """Sinh tiêu đề cụm lỗi có fallback rule-based cục bộ."""
@@ -531,26 +628,36 @@ def verify_guardrails(text: str) -> bool:
 @gemini_retry
 def call_gemini_reply(prompt: str) -> str:
     """Gọi Gemini sinh reply, có retry."""
-    response = client.models.generate_content(
-        model=MODEL_NAME,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            temperature=0.6,
+    check_quota_and_raise()
+    try:
+        response = client.models.generate_content(
+            model=MODEL_NAME,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0.6,
+            )
         )
-    )
-    return response.text.strip()
+        return response.text.strip()
+    except Exception as e:
+        check_and_set_quota_exhausted(e)
+        raise e
 
 @gemini_retry
 def call_gemini_self_correction(correction_prompt: str) -> str:
     """Gọi Gemini chạy self-correction, có retry."""
-    response = client.models.generate_content(
-        model=MODEL_NAME,
-        contents=correction_prompt,
-        config=types.GenerateContentConfig(
-            temperature=0.2,
+    check_quota_and_raise()
+    try:
+        response = client.models.generate_content(
+            model=MODEL_NAME,
+            contents=correction_prompt,
+            config=types.GenerateContentConfig(
+                temperature=0.2,
+            )
         )
-    )
-    return response.text.strip()
+        return response.text.strip()
+    except Exception as e:
+        check_and_set_quota_exhausted(e)
+        raise e
 
 def generate_reply(anonymized_text: str, tone: str, language: str, negative_aspects: List[str]) -> str:
     """Sinh phản hồi có retry và chốt an toàn tài chính."""
