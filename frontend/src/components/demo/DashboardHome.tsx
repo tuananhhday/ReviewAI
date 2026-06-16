@@ -23,6 +23,7 @@ import type { ReviewListItem, ReviewsData } from '@/types/reviews';
 import type { TrendMetric } from '@/types/schema';
 import { BarChart, DonutChart, LineChart, StackedBarChart } from './DemoCharts';
 import { DemoPageHeader } from './DemoPageHeader';
+import { showFlashMessage } from '@/lib/ui-feedback';
 // TODO(contract-cleanup): remove LegacyDashboardDemo after DemoViews.tsx is deleted.
 import { DashboardDemo as LegacyDashboardDemo } from './DemoViews';
 
@@ -86,8 +87,8 @@ function PageFrame({ children }: { children: React.ReactNode }) {
     <div className="space-y-6">
       <DemoPageHeader
         eyebrow="Tổng quan"
-        title="Dashboard phân tích review"
-        description="Theo dõi rating, cảm xúc khách hàng, nguồn đánh giá và các vấn đề nổi bật trên một màn hình làm việc."
+        title="Bảng điều khiển phân tích đánh giá"
+        description="Theo dõi điểm đánh giá, cảm xúc khách hàng, nguồn đánh giá và các vấn đề nổi bật trên một màn hình làm việc."
       />
       {children}
     </div>
@@ -180,9 +181,19 @@ function StatCard({
   );
 }
 
-function ReviewList({ items }: { items: ReviewDemo[] }) {
+function ReviewList({
+  items,
+  onReportDepartment,
+  onMarkResolved,
+  resolvedIds,
+}: {
+  items: ReviewDemo[];
+  onReportDepartment: (review: ReviewDemo) => void;
+  onMarkResolved: (reviewId: string) => void;
+  resolvedIds: Set<string>;
+}) {
   if (!items.length) {
-    return <div className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Không có review phù hợp.</div>;
+    return <div className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Không có đánh giá phù hợp.</div>;
   }
 
   return (
@@ -233,11 +244,20 @@ function ReviewList({ items }: { items: ReviewDemo[] }) {
             <Link href="/reviews/reply" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700">
               {review.sentiment === 'positive' ? 'Cảm ơn bằng AI' : 'Phản hồi AI'}
             </Link>
-            <button type="button" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            <button
+              type="button"
+              onClick={() => onReportDepartment(review)}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
               Báo cáo phòng ban
             </button>
-            <button type="button" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-              Đánh dấu xử lý
+            <button
+              type="button"
+              onClick={() => onMarkResolved(review.id)}
+              disabled={resolvedIds.has(review.id)}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {resolvedIds.has(review.id) ? 'Đã xử lý' : 'Đánh dấu xử lý'}
             </button>
           </div>
         </article>
@@ -258,6 +278,16 @@ export function DashboardHome() {
   const [backendTrend, setBackendTrend] = useState<TimePoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [usingFallback, setUsingFallback] = useState(false);
+  const [resolvedReviewIds, setResolvedReviewIds] = useState<Set<string>>(() => new Set());
+
+  const reportDepartment = (review: ReviewDemo) => {
+    showFlashMessage(`Đã gửi báo cáo phòng ban cho đánh giá của ${review.author}.`);
+  };
+
+  const markReviewResolved = (reviewId: string) => {
+    setResolvedReviewIds((current) => new Set(current).add(reviewId));
+    showFlashMessage('Đánh giá đã được đánh dấu là đã xử lý.');
+  };
 
   useEffect(() => {
     let active = true;
@@ -374,15 +404,15 @@ export function DashboardHome() {
       )}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Rating trung bình" value={averageRating} delta="+0.2 so với kỳ trước" icon={<Star className="h-5 w-5" />} sparkline="M2 21 C12 18, 16 12, 25 15 S39 24, 48 16 S63 6, 82 8" />
-        <StatCard label="Tổng review" value={importedReviewCount.toLocaleString('vi-VN')} delta={`${reviewItems.length} review đang hiển thị`} icon={<MessageSquareReply className="h-5 w-5" />} sparkline="M2 23 C11 20, 18 20, 25 16 S39 12, 47 14 S61 9, 82 5" />
-        <StatCard label="Sentiment tích cực" value={`${positivePercent}%`} delta="Tỷ lệ review tích cực hiện tại" icon={<TrendingUp className="h-5 w-5" />} sparkline="M2 19 C13 11, 19 14, 27 12 S42 10, 51 9 S67 6, 82 4" />
-        <StatCard label="Cần xử lý" value={String(issueCount)} delta={`${recommendationCount} hành động từ issue cluster`} icon={<AlertTriangle className="h-5 w-5" />} tone="alert" sparkline="M2 8 C12 10, 17 18, 27 14 S42 7, 52 12 S67 22, 82 18" />
+        <StatCard label="Điểm trung bình" value={averageRating} delta="+0.2 so với kỳ trước" icon={<Star className="h-5 w-5" />} sparkline="M2 21 C12 18, 16 12, 25 15 S39 24, 48 16 S63 6, 82 8" />
+        <StatCard label="Tổng đánh giá" value={importedReviewCount.toLocaleString('vi-VN')} delta={`${reviewItems.length} đánh giá đang hiển thị`} icon={<MessageSquareReply className="h-5 w-5" />} sparkline="M2 23 C11 20, 18 20, 25 16 S39 12, 47 14 S61 9, 82 5" />
+        <StatCard label="Cảm xúc tích cực" value={`${positivePercent}%`} delta="Tỷ lệ đánh giá tích cực hiện tại" icon={<TrendingUp className="h-5 w-5" />} sparkline="M2 19 C13 11, 19 14, 27 12 S42 10, 51 9 S67 6, 82 4" />
+        <StatCard label="Cần xử lý" value={String(issueCount)} delta={`${recommendationCount} hành động từ cụm vấn đề`} icon={<AlertTriangle className="h-5 w-5" />} tone="alert" sparkline="M2 8 C12 10, 17 18, 27 14 S42 7, 52 12 S67 22, 82 18" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
         <div className="space-y-6">
-          <Card title="Rating theo thời gian" action={<RangeControl value={range} onChange={setRange} />}>
+          <Card title="Điểm đánh giá theo thời gian" action={<RangeControl value={range} onChange={setRange} />}>
             <LineChart
               points={latestTrend.map((item) => ({ label: item.label, value: item.rating, secondary: Math.max(1, item.rating - 0.18) }))}
               suffix=" sao"
@@ -397,7 +427,7 @@ export function DashboardHome() {
           </Card>
 
           <Card
-            title="Review cần xử lý gấp"
+            title="Đánh giá cần xử lý gấp"
             action={
               (platform || sentiment) && (
                 <button
@@ -413,7 +443,12 @@ export function DashboardHome() {
               )
             }
           >
-            <ReviewList items={actionableReviews.slice(0, 4)} />
+            <ReviewList
+              items={actionableReviews.slice(0, 4)}
+              onReportDepartment={reportDepartment}
+              onMarkResolved={markReviewResolved}
+              resolvedIds={resolvedReviewIds}
+            />
           </Card>
 
           <div className="rounded-lg border border-emerald-100 bg-emerald-50/70 p-5">
@@ -424,10 +459,10 @@ export function DashboardHome() {
               <div>
                 <div className="mb-1 flex items-center gap-2">
                   <h2 className="text-base font-semibold text-emerald-950">AI nhận xét tuần này</h2>
-                  <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">Confidence 81%</span>
+                  <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">Độ chắc chắn 81%</span>
                 </div>
                 <p className="text-sm leading-6 text-emerald-900/80">
-                  Mức độ hài lòng chung đã cải thiện nhờ thái độ phục vụ tại sảnh chính. Tuy nhiên nhóm review về giá trị tương xứng đang giảm do phàn nàn chi phí dịch vụ đi kèm.
+                  Mức độ hài lòng chung đã cải thiện nhờ thái độ phục vụ tại sảnh chính. Tuy nhiên nhóm đánh giá về giá trị tương xứng đang giảm do phàn nàn chi phí dịch vụ đi kèm.
                 </p>
               </div>
             </div>
@@ -458,7 +493,7 @@ export function DashboardHome() {
         </div>
 
         <div className="space-y-6">
-          <Card title="Sentiment theo nền tảng">
+          <Card title="Cảm xúc theo nền tảng">
             <StackedBarChart data={platformSentiment} />
             <div className="mt-4 flex flex-wrap gap-3 text-xs font-semibold text-slate-500">
               <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Tích cực</span>
@@ -467,11 +502,11 @@ export function DashboardHome() {
             </div>
           </Card>
 
-          <Card title="Review theo nền tảng">
+          <Card title="Đánh giá theo nền tảng">
             <BarChart data={platformSummary(reviewItems)} activeLabel={platform} onSelect={setPlatform} />
           </Card>
 
-          <Card title="Tỷ lệ sentiment">
+          <Card title="Tỷ lệ cảm xúc">
             <DonutChart data={sentimentSummary(reviewItems)} activeLabel={sentiment} onSelect={setSentiment} />
           </Card>
         </div>

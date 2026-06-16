@@ -19,6 +19,7 @@ import {
 import { platformColors, reviews, type Platform } from '@/lib/demo-data';
 import { BarChart, LineChart } from './DemoCharts';
 import { DemoPageHeader } from './DemoPageHeader';
+import { showFlashMessage } from '@/lib/ui-feedback';
 
 type Connector = {
   platform: Platform;
@@ -35,7 +36,7 @@ const connectors: Connector[] = [
   {
     platform: 'Google',
     label: 'Google Business Profile',
-    description: 'Rating địa điểm, review mới và phản hồi công khai.',
+    description: 'Điểm địa điểm, đánh giá mới và phản hồi công khai.',
     status: 'healthy',
     lastSync: '07/06 09:30',
     nextSync: '10 phút nữa',
@@ -65,7 +66,7 @@ const connectors: Connector[] = [
   {
     platform: 'TripAdvisor',
     label: 'TripAdvisor Reviews',
-    description: 'Review du khách quốc tế và chủ đề trải nghiệm phổ biến.',
+    description: 'Đánh giá của du khách quốc tế và chủ đề trải nghiệm phổ biến.',
     status: 'healthy',
     lastSync: '07/06 09:15',
     nextSync: '15 phút nữa',
@@ -84,9 +85,9 @@ const syncTrend = [
 ];
 
 const syncEvents = [
-  { time: '09:30', source: 'Google', message: 'Nhận 34 review mới, 6 review cần phản hồi.', type: 'success' },
+  { time: '09:30', source: 'Google', message: 'Nhận 34 đánh giá mới, 6 đánh giá cần phản hồi.', type: 'success' },
   { time: '08:48', source: 'Booking', message: 'Đồng bộ chậm hơn SLA do giới hạn API.', type: 'warning' },
-  { time: '07:15', source: 'TripAdvisor', message: 'Cập nhật sentiment và topic thành công.', type: 'success' },
+  { time: '07:15', source: 'TripAdvisor', message: 'Cập nhật cảm xúc và chủ đề thành công.', type: 'success' },
   { time: '06/06', source: 'Agoda', message: 'Token hết hạn, cần kết nối lại tài khoản.', type: 'error' },
 ];
 
@@ -178,12 +179,16 @@ function ConnectorCard({
   selected,
   onSelect,
   onToggle,
+  onSync,
+  syncing,
 }: {
   connector: Connector;
   connected: boolean;
   selected: boolean;
   onSelect: (platform: Platform) => void;
   onToggle: (platform: Platform) => void;
+  onSync: (platform: Platform) => void;
+  syncing?: boolean;
 }) {
   const meta = statusMeta(connected ? connector.status : 'offline');
   const Icon = meta.icon;
@@ -235,9 +240,14 @@ function ConnectorCard({
           <PlugZap className="h-3.5 w-3.5" />
           {connected ? 'Ngắt kết nối' : 'Kết nối lại'}
         </button>
-        <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-          <RefreshCw className="h-3.5 w-3.5" />
-          Đồng bộ ngay
+        <button
+          type="button"
+          onClick={() => onSync(connector.platform)}
+          disabled={!connected || syncing}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+          {syncing ? 'Đang đồng bộ…' : 'Đồng bộ ngay'}
         </button>
       </div>
     </article>
@@ -246,6 +256,7 @@ function ConnectorCard({
 
 export function IntegrationsHome() {
   const [selected, setSelected] = useState<Platform>('Agoda');
+  const [syncingPlatform, setSyncingPlatform] = useState<Platform | 'all' | null>(null);
   const [connected, setConnected] = useState<Record<Platform, boolean>>({
     Google: true,
     Booking: true,
@@ -265,37 +276,64 @@ export function IntegrationsHome() {
     [],
   );
 
+  const syncPlatform = (platform: Platform) => {
+    if (syncingPlatform) return;
+    setSyncingPlatform(platform);
+    window.setTimeout(() => {
+      setSyncingPlatform(null);
+      showFlashMessage(`Đã đồng bộ dữ liệu từ ${platform}.`);
+    }, 1800);
+  };
+
+  const syncAll = () => {
+    if (syncingPlatform) return;
+    setSyncingPlatform('all');
+    window.setTimeout(() => {
+      setSyncingPlatform(null);
+      showFlashMessage('Đã đồng bộ tất cả nguồn đang kết nối.');
+    }, 2200);
+  };
+
   return (
     <div className="space-y-6">
       <DemoPageHeader
         eyebrow="Tích hợp"
-        title="Trung tâm kết nối dữ liệu review"
-        description="Theo dõi sức khỏe API, lịch đồng bộ và các nguồn review đang cần xác thực lại để dữ liệu dashboard luôn cập nhật."
+        title="Trung tâm kết nối dữ liệu đánh giá"
+        description="Theo dõi sức khỏe API, lịch đồng bộ và các nguồn đánh giá đang cần xác thực lại để dữ liệu bảng điều khiển luôn cập nhật."
         action={
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
+            <button
+              type="button"
+              onClick={() => showFlashMessage('Quản lý token — mở flow xác thực lại OAuth/API key.')}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+            >
               <KeyRound className="h-4 w-4" />
               Quản lý token
             </button>
-            <button type="button" className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700">
-              <RefreshCw className="h-4 w-4" />
-              Đồng bộ tất cả
+            <button
+              type="button"
+              onClick={syncAll}
+              disabled={syncingPlatform !== null}
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-70"
+            >
+              <RefreshCw className={`h-4 w-4 ${syncingPlatform === 'all' ? 'animate-spin' : ''}`} />
+              {syncingPlatform === 'all' ? 'Đang đồng bộ…' : 'Đồng bộ tất cả'}
             </button>
           </div>
         }
       />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard icon={Cable} label="Nguồn đang hoạt động" value={`${activeCount}/4`} helper="Google, Booking, TripAdvisor đang online" />
+        <StatCard icon={Cable} label="Nguồn đang hoạt động" value={`${activeCount}/4`} helper="Google, Booking, TripAdvisor đang trực tuyến" />
         <StatCard icon={Cloud} label="SLA đồng bộ" value="94%" helper="6 phiên gần nhất đạt chuẩn" tone="blue" />
-        <StatCard icon={Database} label="Review mới hôm nay" value="72" helper="Tự động phân loại sentiment" />
+        <StatCard icon={Database} label="Đánh giá mới hôm nay" value="72" helper="Tự động phân loại cảm xúc" />
         <StatCard icon={AlertTriangle} label="Cần xử lý" value="1" helper="Agoda cần kết nối lại token" tone="rose" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1.45fr_0.9fr]">
         <div className="space-y-6">
           <Card>
-            <SectionHeader title="Nguồn dữ liệu" description="Mỗi connector hiển thị trạng thái API, lịch đồng bộ và hành động nhanh." />
+          <SectionHeader title="Nguồn dữ liệu" description="Mỗi kết nối hiển thị trạng thái API, lịch đồng bộ và hành động nhanh." />
             <div className="grid gap-4 lg:grid-cols-2">
               {connectors.map((connector) => (
                 <ConnectorCard
@@ -305,6 +343,8 @@ export function IntegrationsHome() {
                   selected={selected === connector.platform}
                   onSelect={setSelected}
                   onToggle={(platform) => setConnected((current) => ({ ...current, [platform]: !current[platform] }))}
+                  onSync={syncPlatform}
+                  syncing={syncingPlatform === connector.platform}
                 />
               ))}
             </div>
@@ -340,12 +380,12 @@ export function IntegrationsHome() {
           </Card>
 
           <Card>
-            <SectionHeader title="Review theo nguồn" description="Khối lượng dữ liệu đang đổ về dashboard." />
+            <SectionHeader title="Đánh giá theo nguồn" description="Khối lượng dữ liệu đang đổ về bảng điều khiển." />
             <BarChart data={reviewVolume} activeLabel={selected} onSelect={(label) => setSelected(label as Platform)} />
           </Card>
 
           <Card className={selectedConnector.status === 'offline' || !connected[selected] ? 'border-rose-200 bg-rose-50/40' : undefined}>
-            <SectionHeader title="Chi tiết connector" description={selectedConnector.label} />
+            <SectionHeader title="Chi tiết kết nối" description={selectedConnector.label} />
             <div className="space-y-4">
               <div className="flex items-start gap-3 rounded-lg bg-white p-4">
                 <span className="rounded-lg bg-emerald-50 p-2 text-emerald-700">

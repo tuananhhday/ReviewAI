@@ -73,7 +73,7 @@ export const html = `<div class="p-lg space-y-lg">
                         </button>
 </div>
 <div class="flex items-center gap-sm">
-<button class="flex items-center gap-2 px-4 py-2 text-primary border border-primary rounded-lg font-label-md hover:bg-primary/5 transition-colors" onclick="document.getElementById('permission-modal').classList.remove('hidden')">
+<button class="flex items-center gap-2 px-4 py-2 text-primary border border-primary rounded-lg font-label-md hover:bg-primary/5 transition-colors" data-action="open-permissions" type="button">
 <span class="material-symbols-outlined">security</span>
                             Phân quyền vai trò
                         </button>

@@ -29,7 +29,7 @@ Tải PDF
 <label class="block font-label-md text-on-surface-variant mb-xs">Loại báo cáo</label>
 <select class="w-full p-sm border border-outline-variant rounded-lg font-body-md bg-white">
 <option selected="">Ưu tiên hành động</option>
-<option>Tổng quan dashboard</option>
+<option>Tổng quan bảng điều khiển</option>
 <option>Phân tích AI</option>
 <option>So sánh đối thủ</option>
 </select>
@@ -46,7 +46,7 @@ Tải PDF
 <label class="block font-label-md text-on-surface-variant mb-xs">Ngôn ngữ báo cáo</label>
 <select class="w-full p-sm border border-outline-variant rounded-lg font-body-md bg-white">
 <option selected="">Tiếng Việt</option>
-<option>English</option>
+<option>Tiếng Anh</option>
 </select>
 </div>
 <label class="flex items-center gap-sm cursor-pointer">
@@ -84,7 +84,7 @@ ${brandLogoHtml('full-light', 'header', { label: 'ReviewAI' })}
 <p class="text-sm text-gray-600 mt-xs">Báo cáo ưu tiên hành động</p>
 </div>
 <div class="text-right text-sm text-gray-600">
-<p>Da Nang Luxury Resort</p>
+<p>Khu nghỉ dưỡng cao cấp Đà Nẵng</p>
 <p>Tháng 5, 2024</p>
 </div>
 </div>
@@ -113,7 +113,7 @@ Hệ thống AI đã phân tích 2,139 đánh giá đa nền tảng và xác đ�
 <li>Nâng cấp hạ tầng WiFi khu vực hồ bơi</li>
 </ol>
 <div class="mt-xl pt-md border-t border-gray-200 text-[10px] text-gray-400 text-center">
-ReviewAI Tourism Intelligence · Báo cáo tự động · Không chia sẻ ra bên ngoài
+ReviewAI Trí tuệ du lịch · Báo cáo tự động · Không chia sẻ ra bên ngoài
 </div>
 </div>
 </div>

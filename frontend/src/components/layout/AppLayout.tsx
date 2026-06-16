@@ -4,6 +4,7 @@ import { AppHeader } from './AppHeader';
 import { AppSidebar } from './AppSidebar';
 import { SidebarProvider } from './sidebar-context';
 import { AiChatWidget } from '../ai/AiChatWidget';
+import { FlashToast } from './FlashToast';
 
 export function AppLayoutShell({
   pageId,
@@ -25,6 +26,7 @@ export function AppLayoutShell({
           </div>
         </div>
         <AiChatWidget />
+        <FlashToast />
       </div>
     </SidebarProvider>
   );

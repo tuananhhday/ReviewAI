@@ -74,6 +74,13 @@ function ratingToSentiment(rating: number): Sentiment {
   return 'neutral';
 }
 
+function analysisStatusLabel(status: string | undefined) {
+  if (status === 'completed') return 'Đã hoàn tất';
+  if (status === 'running') return 'Đang chạy';
+  if (status === 'failed') return 'Lỗi';
+  return 'Đang chờ';
+}
+
 function recordToEvidence(
   mapping: ReviewIssueMapping,
   review: ReviewRecord | undefined,
@@ -140,19 +147,19 @@ const aiEvidence = [
   {
     aspect: 'Phòng',
     confidence: 78,
-    reason: 'Cụm phàn nàn về tiếng ồn xuất hiện ở nhiều review rating thấp.',
+    reason: 'Cụm phàn nàn về tiếng ồn xuất hiện ở nhiều đánh giá điểm thấp.',
     reviews: ['RV-1003: Phòng gần đường khá ồn vào ban đêm.', 'RV-1009: Đêm mất ngủ vì tiếng xe và tiếng nhạc từ đường.'],
   },
   {
     aspect: 'Bữa sáng',
     confidence: 74,
-    reason: 'Nội dung nhắc đến ít lựa chọn và thiếu món địa phương lặp lại trong nhóm EN/ES.',
-    reviews: ['RV-1002: Breakfast options were limited.', 'RV-1008: Breakfast needs more local food and fresh fruit.'],
+    reason: 'Nội dung nhắc đến ít lựa chọn và thiếu món địa phương lặp lại trong nhóm đánh giá quốc tế.',
+    reviews: ['RV-1002: Lựa chọn bữa sáng còn hạn chế.', 'RV-1008: Bữa sáng cần thêm món địa phương và trái cây tươi.'],
   },
   {
     aspect: 'Nhân viên',
     confidence: 88,
-    reason: 'Review tích cực nhắc trực tiếp đến hỗ trợ nhanh và thái độ chuyên nghiệp.',
+    reason: 'Đánh giá tích cực nhắc trực tiếp đến hỗ trợ nhanh và thái độ chuyên nghiệp.',
     reviews: ['RV-1001: Nhân viên thân thiện, hỗ trợ nhanh.', 'RV-1007: Lễ tân xử lý yêu cầu đổi phòng rất nhanh.'],
   },
 ];
@@ -223,7 +230,7 @@ function RelatedReviewList({ items }: { items: EvidenceReview[] }) {
   if (items.length === 0) {
     return (
       <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
-        Chưa có review minh chứng cho cụm vấn đề này.
+        Chưa có đánh giá minh chứng cho cụm vấn đề này.
       </p>
     );
   }
@@ -260,9 +267,9 @@ export function AiAnalysisHome() {
   return (
     <div className="space-y-6">
       <DemoPageHeader
-        eyebrow="AI intelligence"
+        eyebrow="Phân tích AI"
         title="Phân tích cảm xúc và khía cạnh dịch vụ"
-        description="Gom sentiment theo khía cạnh, phát hiện điểm yếu vận hành và chuyển insight thành hành động ưu tiên."
+        description="Gom cảm xúc theo khía cạnh, phát hiện điểm yếu vận hành và chuyển nhận định thành hành động ưu tiên."
         action={
           <Link href="/recurring-issues" className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">
             <Target className="h-4 w-4" />
@@ -280,23 +287,23 @@ export function AiAnalysisHome() {
       <Card>
         <SectionHeader
           title="Dấu vết xử lý AI"
-          description="Bám theo schema analysis_jobs, model_runs và prompt_versions để kiểm tra kết quả AI có nguồn gốc rõ ràng."
+          description="Theo dõi tác vụ phân tích, lần chạy mô hình và phiên bản mẫu lệnh để kiểm tra kết quả AI có nguồn gốc rõ ràng."
         />
         <div className="grid gap-3 md:grid-cols-3">
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-            <p className="text-xs font-semibold text-slate-500">analysis_jobs</p>
-            <p className="mt-1 text-2xl font-bold text-slate-950">{analysisJobs[0]?.status ?? 'queued'}</p>
-            <p className="mt-1 text-sm text-slate-600">{analysisJobs[0]?.processedReviews ?? 0}/{analysisJobs[0]?.totalReviews ?? 0} review đã xử lý</p>
+            <p className="text-xs font-semibold text-slate-500">Tác vụ phân tích</p>
+            <p className="mt-1 text-2xl font-bold text-slate-950">{analysisStatusLabel(analysisJobs[0]?.status)}</p>
+            <p className="mt-1 text-sm text-slate-600">{analysisJobs[0]?.processedReviews ?? 0}/{analysisJobs[0]?.totalReviews ?? 0} đánh giá đã xử lý</p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-            <p className="text-xs font-semibold text-slate-500">model_runs</p>
+            <p className="text-xs font-semibold text-slate-500">Lần chạy mô hình</p>
             <p className="mt-1 text-2xl font-bold text-slate-950">{modelRuns.length}</p>
-            <p className="mt-1 text-sm text-slate-600">Aspect, sentiment, clustering, recommendation</p>
+            <p className="mt-1 text-sm text-slate-600">Khía cạnh, cảm xúc, gom cụm, khuyến nghị</p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-            <p className="text-xs font-semibold text-slate-500">prompt_versions</p>
+            <p className="text-xs font-semibold text-slate-500">Phiên bản mẫu lệnh</p>
             <p className="mt-1 text-2xl font-bold text-slate-950">{promptVersions.filter((item) => item.status === 'active').length}</p>
-            <p className="mt-1 text-sm text-slate-600">Prompt active cho MVP</p>
+            <p className="mt-1 text-sm text-slate-600">Mẫu lệnh đang dùng cho MVP</p>
           </div>
         </div>
       </Card>
@@ -304,7 +311,7 @@ export function AiAnalysisHome() {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(360px,0.7fr)]">
         <div className="space-y-6">
           <Card>
-            <SectionHeader title="Sentiment theo khía cạnh" description="Tỷ lệ tích cực, trung tính và tiêu cực trên từng chủ đề dịch vụ." />
+            <SectionHeader title="Cảm xúc theo khía cạnh" description="Tỷ lệ tích cực, trung tính và tiêu cực trên từng chủ đề dịch vụ." />
             <StackedBarChart data={aspects.map((item) => ({ label: item.name, positive: item.positive, neutral: item.neutral, negative: item.negative }))} />
             <div className="mt-4 flex flex-wrap gap-3 text-xs font-semibold text-slate-500">
               <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Tích cực</span>
@@ -350,7 +357,7 @@ export function AiAnalysisHome() {
           </Card>
 
           <Card>
-            <SectionHeader title="Evidence cho insight AI" description="Review gốc và lý do phân loại giúp kiểm chứng kết luận AI." />
+            <SectionHeader title="Bằng chứng cho nhận định AI" description="Đánh giá gốc và lý do phân loại giúp kiểm chứng kết luận AI." />
             <div className="space-y-3">
               {aiEvidence.map((item) => (
                 <details key={item.aspect} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
@@ -455,12 +462,12 @@ export function RecurringIssuesHome() {
     <div className="space-y-6">
       <DemoPageHeader
         eyebrow="Vấn đề lặp lại"
-        title="Issue intelligence workspace"
-        description="Gom nhóm review tương tự, đo tần suất, impact và mở hành động xử lý theo từng cụm vấn đề."
+        title="Không gian phân tích vấn đề"
+        description="Gom nhóm đánh giá tương tự, đo tần suất, tác động và mở hành động xử lý theo từng cụm vấn đề."
         action={
           <Link href="/priorities" className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">
             <ClipboardList className="h-4 w-4" />
-            Mở action board
+            Mở bảng hành động
           </Link>
         }
       />
@@ -483,15 +490,15 @@ export function RecurringIssuesHome() {
 
       <div className="grid gap-4 md:grid-cols-4">
         <StatCard label="Cụm vấn đề" value={String(issues.length)} note="Đang theo dõi" icon={<MessageSquareText className="h-5 w-5" />} />
-        <StatCard label="Tổng lượt nhắc" value={String(totalFrequency)} note="Trong tập review gần nhất" icon={<TrendingUp className="h-5 w-5" />} />
-        <StatCard label="Impact cao nhất" value={`${maxImpact}/10`} note="Ảnh hưởng trực tiếp rating" icon={<AlertTriangle className="h-5 w-5" />} tone="risk" />
+        <StatCard label="Tổng lượt nhắc" value={String(totalFrequency)} note="Trong tập đánh giá gần nhất" icon={<TrendingUp className="h-5 w-5" />} />
+        <StatCard label="Tác động cao nhất" value={`${maxImpact}/10`} note="Ảnh hưởng trực tiếp đến điểm đánh giá" icon={<AlertTriangle className="h-5 w-5" />} tone="risk" />
         <StatCard label="Đang chọn" value={selected?.id ?? '—'} note={selected?.aspect ?? 'Chưa chọn cụm'} icon={<Target className="h-5 w-5" />} tone="good" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(420px,1.1fr)]">
         <div className="space-y-6">
           <Card>
-            <SectionHeader title="Tần suất vấn đề" description="Chọn một cụm để xem review liên quan và hướng xử lý." />
+            <SectionHeader title="Tần suất vấn đề" description="Chọn một cụm để xem đánh giá liên quan và hướng xử lý." />
             <BarChart
               data={issues.map((item) => ({ label: item.title, value: item.frequency, color: item.severity === 'Cao' ? '#dc2626' : '#f59e0b' }))}
               activeLabel={selected?.title}
@@ -501,8 +508,8 @@ export function RecurringIssuesHome() {
 
           <Card>
             <SectionHeader
-              title="Queue cụm vấn đề"
-              description="Sắp xếp theo tần suất, impact, severity và confidence để duyệt cụm cần xử lý trước."
+              title="Hàng đợi cụm vấn đề"
+              description="Sắp xếp theo tần suất, tác động, mức độ và độ chắc chắn để duyệt cụm cần xử lý trước."
               action={
                 <button type="button" onClick={approveHighRisk} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                   Duyệt 2 cụm đầu
@@ -528,8 +535,8 @@ export function RecurringIssuesHome() {
                     <IssueBadge issue={issue} status={issueStatus[issue.id]} />
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                    <div className="rounded-lg bg-slate-50 p-3"><span className="block text-xs font-semibold text-slate-500">Frequency</span><b>{issue.frequency}</b></div>
-                    <div className="rounded-lg bg-slate-50 p-3"><span className="block text-xs font-semibold text-slate-500">Impact</span><b>{issue.impact}/10</b></div>
+                    <div className="rounded-lg bg-slate-50 p-3"><span className="block text-xs font-semibold text-slate-500">Tần suất</span><b>{issue.frequency}</b></div>
+                    <div className="rounded-lg bg-slate-50 p-3"><span className="block text-xs font-semibold text-slate-500">Tác động</span><b>{issue.impact}/10</b></div>
                   </div>
                 </button>
               ))}
@@ -559,11 +566,11 @@ export function RecurringIssuesHome() {
                     <p className="mt-1 text-2xl font-bold text-slate-950">{selected.frequency}</p>
                   </div>
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                    <p className="text-xs font-semibold text-slate-500">Impact</p>
+                    <p className="text-xs font-semibold text-slate-500">Tác động</p>
                     <p className="mt-1 text-2xl font-bold text-slate-950">{selected.impact}/10</p>
                   </div>
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                    <p className="text-xs font-semibold text-slate-500">Review liên quan</p>
+                    <p className="text-xs font-semibold text-slate-500">Đánh giá liên quan</p>
                     <p className="mt-1 text-2xl font-bold text-slate-950">{selected.reviews.length}</p>
                   </div>
                 </div>
@@ -585,13 +592,13 @@ export function RecurringIssuesHome() {
                   </Link>
                   <Link href="/reviews" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                     <ArrowRight className="h-4 w-4" />
-                    Xem review gốc
+                    Xem đánh giá gốc
                   </Link>
                 </div>
               </Card>
 
               <Card>
-                <SectionHeader title="Review liên quan" description="Các review đại diện cho cụm vấn đề đang chọn." />
+                <SectionHeader title="Đánh giá liên quan" description="Các đánh giá đại diện cho cụm vấn đề đang chọn." />
                 <RelatedReviewList items={selected.evidenceReviews} />
               </Card>
             </>

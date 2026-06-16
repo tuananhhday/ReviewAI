@@ -165,8 +165,8 @@ export function TrendsHome() {
     <div className="space-y-6">
       <DemoPageHeader
         eyebrow="Xu hướng"
-        title="Trend analytics workspace"
-        description="Theo dõi biến động rating, sentiment và volume review theo thời gian để nhận diện mùa vụ, rủi ro và tín hiệu cải thiện."
+        title="Không gian phân tích xu hướng"
+        description="Theo dõi biến động điểm đánh giá, cảm xúc và số lượng đánh giá theo thời gian để nhận diện mùa vụ, rủi ro và tín hiệu cải thiện."
         action={<RangeControl value={range} onChange={setRange} />}
       />
 
@@ -189,16 +189,16 @@ export function TrendsHome() {
       {hasData && first && last && (
       <>
       <div className="grid gap-4 md:grid-cols-4">
-        <StatCard label="Rating hiện tại" value={`${last.rating.toFixed(1)}★`} note={`${Number(ratingDelta) >= 0 ? '+' : ''}${ratingDelta} so với đầu kỳ`} icon={<Star className="h-5 w-5" />} tone={Number(ratingDelta) >= 0 ? 'good' : 'risk'} />
-        <StatCard label="Dự báo kỳ tới" value={`${forecast}★`} note="AI forecast dựa trên trend" icon={<Sparkles className="h-5 w-5" />} tone="good" />
-        <StatCard label="Review volume" value={String(last.reviews)} note={`${reviewDelta >= 0 ? '+' : ''}${reviewDelta} review`} icon={<BarChart3 className="h-5 w-5" />} tone="neutral" />
-        <StatCard label="Sentiment tích cực" value={`${last.positive}%`} note={`${sentimentDelta >= 0 ? '+' : ''}${sentimentDelta}% trong kỳ`} icon={<TrendingUp className="h-5 w-5" />} tone={sentimentDelta >= 0 ? 'good' : 'risk'} />
+        <StatCard label="Điểm hiện tại" value={`${last.rating.toFixed(1)}★`} note={`${Number(ratingDelta) >= 0 ? '+' : ''}${ratingDelta} so với đầu kỳ`} icon={<Star className="h-5 w-5" />} tone={Number(ratingDelta) >= 0 ? 'good' : 'risk'} />
+        <StatCard label="Dự báo kỳ tới" value={`${forecast}★`} note="AI dự báo dựa trên xu hướng" icon={<Sparkles className="h-5 w-5" />} tone="good" />
+        <StatCard label="Số lượng đánh giá" value={String(last.reviews)} note={`${reviewDelta >= 0 ? '+' : ''}${reviewDelta} đánh giá`} icon={<BarChart3 className="h-5 w-5" />} tone="neutral" />
+        <StatCard label="Cảm xúc tích cực" value={`${last.positive}%`} note={`${sentimentDelta >= 0 ? '+' : ''}${sentimentDelta}% trong kỳ`} icon={<TrendingUp className="h-5 w-5" />} tone={sentimentDelta >= 0 ? 'good' : 'risk'} />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.65fr)]">
         <div className="space-y-6">
           <Card>
-            <SectionHeader title="Rating theo thời gian" description="Đường chính là kỳ hiện tại, đường chấm là baseline trước đó." />
+            <SectionHeader title="Điểm đánh giá theo thời gian" description="Đường chính là kỳ hiện tại, đường chấm là mốc so sánh trước đó." />
             <LineChart
               points={data.map((item) => ({ label: item.label, value: item.rating, secondary: Math.max(1, item.rating - 0.18) }))}
               suffix=" sao"
@@ -207,19 +207,19 @@ export function TrendsHome() {
             />
             <div className="mt-3 grid gap-3 md:grid-cols-3">
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
-                <b>Annotation:</b> Rating tăng rõ ở giai đoạn cuối nhờ cải thiện dịch vụ tiền sảnh.
+                <b>Ghi chú:</b> Điểm đánh giá tăng rõ ở giai đoạn cuối nhờ cải thiện dịch vụ tiền sảnh.
               </div>
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                <b>Rủi ro:</b> Nếu review tiêu cực về phòng ồn tăng, forecast có thể giảm 0.2 điểm.
+                <b>Rủi ro:</b> Nếu đánh giá tiêu cực về phòng ồn tăng, dự báo có thể giảm 0.2 điểm.
               </div>
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
-                <b>Next:</b> So sánh với đối thủ để xác nhận lợi thế theo khu vực.
+                <b>Tiếp theo:</b> So sánh với đối thủ để xác nhận lợi thế theo khu vực.
               </div>
             </div>
           </Card>
 
           <Card>
-            <SectionHeader title="Sentiment trend" description="Tích cực và tiêu cực theo cùng một trục để thấy khoảng cách chất lượng." />
+            <SectionHeader title="Xu hướng cảm xúc" description="Tích cực và tiêu cực theo cùng một trục để thấy khoảng cách chất lượng." />
             <LineChart
               points={data.map((item) => ({ label: item.label, value: item.positive, secondary: item.negative }))}
               suffix="%"
@@ -231,7 +231,7 @@ export function TrendsHome() {
 
         <div className="space-y-6">
           <Card>
-            <SectionHeader title="Khối lượng review" description="Volume giúp phân biệt trend thật với nhiễu dữ liệu." />
+            <SectionHeader title="Số lượng đánh giá" description="Số lượng giúp phân biệt xu hướng thật với nhiễu dữ liệu." />
             <BarChart data={data.map((item) => ({ label: item.label, value: item.reviews, color: '#0f766e' }))} />
           </Card>
 
@@ -241,7 +241,7 @@ export function TrendsHome() {
               <div>
                 <h2 className="font-semibold text-slate-950">AI đọc xu hướng</h2>
                 <p className="mt-2 text-sm leading-6 text-slate-700">
-                  Trend đang tích cực nhưng chưa bền vững. Cần duy trì phản hồi review tiêu cực trong 24h và xử lý cụm phòng ồn để bảo vệ rating kỳ tới.
+                  Xu hướng đang tích cực nhưng chưa bền vững. Cần duy trì phản hồi đánh giá tiêu cực trong 24h và xử lý cụm phòng ồn để bảo vệ điểm kỳ tới.
                 </p>
               </div>
             </div>
@@ -254,7 +254,7 @@ export function TrendsHome() {
                 Tạo hành động xử lý phòng ồn <ArrowRight className="h-4 w-4" />
               </Link>
               <Link href="/reports/export-pdf" className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                Xuất báo cáo trend <ArrowRight className="h-4 w-4" />
+                Xuất báo cáo xu hướng <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
           </Card>
@@ -286,9 +286,9 @@ export function CompetitorHome() {
   return (
     <div className="space-y-6">
       <DemoPageHeader
-        eyebrow="Competitive intelligence"
+        eyebrow="Phân tích cạnh tranh"
         title="So sánh với đối thủ trong khu vực"
-        description="Theo dõi điểm mạnh/yếu của ReviewAI Resort so với các khách sạn cạnh tranh theo rating và khía cạnh dịch vụ."
+        description="Theo dõi điểm mạnh/yếu của ReviewAI Resort so với các khách sạn cạnh tranh theo điểm đánh giá và khía cạnh dịch vụ."
         action={
           <Link href="/trends" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             <CalendarDays className="h-4 w-4" />
@@ -298,7 +298,7 @@ export function CompetitorHome() {
       />
 
       <div className="grid gap-4 md:grid-cols-4">
-        <StatCard label="Rating ReviewAI" value={String(reviewAi.rating)} note={`${Number(ratingGap) >= 0 ? '+' : ''}${ratingGap} so với ${topCompetitor.name}`} icon={<Star className="h-5 w-5" />} tone={Number(ratingGap) >= 0 ? 'good' : 'risk'} />
+        <StatCard label="Điểm ReviewAI" value={String(reviewAi.rating)} note={`${Number(ratingGap) >= 0 ? '+' : ''}${ratingGap} so với ${topCompetitor.name}`} icon={<Star className="h-5 w-5" />} tone={Number(ratingGap) >= 0 ? 'good' : 'risk'} />
         <StatCard label="Mạnh nhất" value="Dịch vụ" note={`${reviewAi.service}/10 so với nhóm`} icon={<CheckCircle2 className="h-5 w-5" />} tone="good" />
         <StatCard label="Cần cải thiện" value="Bữa sáng" note={`${reviewAi.food}/10, thấp hơn đối thủ`} icon={<TrendingDown className="h-5 w-5" />} tone="risk" />
         <StatCard label="Vị trí" value={String(reviewAi.location)} note="Lợi thế cạnh tranh ổn định" icon={<Radar className="h-5 w-5" />} tone="good" />
@@ -336,7 +336,7 @@ export function CompetitorHome() {
                 <thead>
                   <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
                     <th className="py-3 pr-3">Đối thủ</th>
-                    <th className="py-3 pr-3">Rating</th>
+                    <th className="py-3 pr-3">Điểm</th>
                     <th className="py-3 pr-3">Phòng</th>
                     <th className="py-3 pr-3">Dịch vụ</th>
                     <th className="py-3 pr-3">Bữa sáng</th>
@@ -364,7 +364,7 @@ export function CompetitorHome() {
 
         <div className="space-y-6">
           <Card>
-            <SectionHeader title="Rating đối thủ" description="Xếp hạng tổng thể theo nguồn review." />
+            <SectionHeader title="Điểm đối thủ" description="Xếp hạng tổng thể theo nguồn đánh giá." />
             <BarChart data={[...competitors].sort((a, b) => b.rating - a.rating).map((item) => ({ label: item.name, value: item.rating, color: item.name === 'ReviewAI Resort' ? '#0f766e' : '#64748b' }))} maxValue={5} />
           </Card>
 
@@ -372,7 +372,7 @@ export function CompetitorHome() {
             <div className="flex items-start gap-3">
               <div className="rounded-lg bg-emerald-100 p-2 text-emerald-700"><Eye className="h-5 w-5" /></div>
               <div>
-                <h2 className="font-semibold text-slate-950">Insight cạnh tranh</h2>
+                <h2 className="font-semibold text-slate-950">Nhận định cạnh tranh</h2>
                 <p className="mt-2 text-sm leading-6 text-slate-700">
                   ReviewAI đang mạnh ở dịch vụ và vị trí, nhưng bữa sáng thấp hơn Sun Bay Resort. Nên ưu tiên nâng trải nghiệm buffet và đưa dịch vụ tiền sảnh vào thông điệp marketing.
                 </p>

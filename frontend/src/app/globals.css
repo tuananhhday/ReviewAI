@@ -137,6 +137,64 @@
 }
 
 @layer base {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-sidebar: #0f172a;
+    --color-sidebar-foreground: #e5edf7;
+    --color-sidebar-border: #223047;
+    --color-foreground: #eaf1ff;
+    --color-background: #07111f;
+    --color-card: #111c2d;
+    --color-muted-foreground: #9aa8ba;
+    --color-border: #24334a;
+    --color-surface-dim: #08111f;
+    --color-on-secondary: #eef5ff;
+    --color-on-background: #eaf1ff;
+    --color-on-primary-fixed: #d6ffe9;
+    --color-on-secondary-container: #c6d2e2;
+    --color-primary-fixed-dim: #55d99c;
+    --color-surface-container-low: #142238;
+    --color-surface-bright: #192b43;
+    --color-surface-container-high: #1d3049;
+    --color-surface-container-lowest: #0b1626;
+    --color-primary-fixed: #6ffbbe;
+    --color-on-tertiary-fixed: #dbe8ff;
+    --color-tertiary-container: #29568f;
+    --color-surface-container: #17263c;
+    --color-secondary-container: #23334e;
+    --color-inverse-surface: #eaf1ff;
+    --color-primary-container: #34d399;
+    --color-on-tertiary-container: #d8e6ff;
+    --color-on-surface: #eaf1ff;
+    --color-on-primary-container: #042017;
+    --color-surface-variant: #24354d;
+    --color-on-secondary-fixed-variant: #c6d2e2;
+    --color-on-error-container: #ffd9d9;
+    --color-on-secondary-fixed: #eaf1ff;
+    --color-on-primary-fixed-variant: #a6f4cf;
+    --color-surface-tint: #34d399;
+    --color-surface-container-highest: #263852;
+    --color-outline: #7c8ba0;
+    --color-inverse-on-surface: #0b1c30;
+    --color-on-primary: #052016;
+    --color-secondary-fixed-dim: #9aa8ba;
+    --color-tertiary-fixed: #b9d2ff;
+    --color-inverse-primary: #006c49;
+    --color-surface: #08111f;
+    --color-error: #ff8b8b;
+    --color-on-surface-variant: #b8c4d4;
+    --color-error-container: #4c1014;
+    --color-on-error: #2f0608;
+    --color-primary: #55d99c;
+    --color-secondary: #b8c4d4;
+    --color-outline-variant: #34465f;
+    --color-tertiary: #9fc4ff;
+    --color-on-tertiary-fixed-variant: #c7ddff;
+    --color-tertiary-fixed-dim: #7dabf4;
+    --color-secondary-fixed: #31425c;
+    --color-on-tertiary: #07111f;
+  }
+
   *,
   *::before,
   *::after {
@@ -206,6 +264,80 @@
 }
 
 @layer components {
+  :root[data-theme="dark"] .glass-card,
+  :root[data-theme="dark"] .glass-panel,
+  :root[data-theme="dark"] .dashboard-filter-bar,
+  :root[data-theme="dark"] .dashboard-card,
+  :root[data-theme="dark"] .dashboard-kpi-card,
+  :root[data-theme="dark"] .settings-card,
+  :root[data-theme="dark"] .ai-chat-widget-panel,
+  :root[data-theme="dark"] .app-content .bg-white,
+  :root[data-theme="dark"] .app-content .bg-slate-50,
+  :root[data-theme="dark"] .reviewai-page .bg-white,
+  :root[data-theme="dark"] .reviewai-page .bg-slate-50 {
+    border-color: var(--color-outline-variant) !important;
+    background-color: var(--color-surface-container-lowest) !important;
+    color: var(--color-on-surface) !important;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
+  }
+
+  :root[data-theme="dark"] .app-content .bg-slate-100,
+  :root[data-theme="dark"] .reviewai-page .bg-slate-100 {
+    background-color: var(--color-surface-container) !important;
+  }
+
+  :root[data-theme="dark"] .app-content .text-slate-950,
+  :root[data-theme="dark"] .app-content .text-slate-900,
+  :root[data-theme="dark"] .app-content .text-slate-800,
+  :root[data-theme="dark"] .app-content .text-slate-700,
+  :root[data-theme="dark"] .reviewai-page .text-slate-950,
+  :root[data-theme="dark"] .reviewai-page .text-slate-900,
+  :root[data-theme="dark"] .reviewai-page .text-slate-800,
+  :root[data-theme="dark"] .reviewai-page .text-slate-700 {
+    color: var(--color-on-surface) !important;
+  }
+
+  :root[data-theme="dark"] .app-content .text-slate-600,
+  :root[data-theme="dark"] .app-content .text-slate-500,
+  :root[data-theme="dark"] .reviewai-page .text-slate-600,
+  :root[data-theme="dark"] .reviewai-page .text-slate-500 {
+    color: var(--color-on-surface-variant) !important;
+  }
+
+  :root[data-theme="dark"] .app-content .border-slate-200,
+  :root[data-theme="dark"] .app-content .border-slate-300,
+  :root[data-theme="dark"] .app-content .border-outline-variant,
+  :root[data-theme="dark"] .reviewai-page .border-slate-200,
+  :root[data-theme="dark"] .reviewai-page .border-slate-300,
+  :root[data-theme="dark"] .reviewai-page .border-outline-variant {
+    border-color: var(--color-outline-variant) !important;
+  }
+
+  :root[data-theme="dark"] .app-content .hover\:bg-slate-50:hover,
+  :root[data-theme="dark"] .app-content .hover\:bg-slate-100:hover,
+  :root[data-theme="dark"] .reviewai-page .hover\:bg-slate-50:hover,
+  :root[data-theme="dark"] .reviewai-page .hover\:bg-slate-100:hover,
+  :root[data-theme="dark"] .hover\:bg-surface-container-low:hover {
+    background-color: var(--color-surface-container) !important;
+  }
+
+  :root[data-theme="dark"] .app-header,
+  :root[data-theme="dark"] aside.bg-sidebar {
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.2);
+  }
+
+  .theme-toggle-icon--dark {
+    display: none;
+  }
+
+  :root[data-theme="dark"] .theme-toggle-icon--light {
+    display: none;
+  }
+
+  :root[data-theme="dark"] .theme-toggle-icon--dark {
+    display: block;
+  }
+
   .app-shell {
     display: flex;
     min-height: 100vh;

@@ -49,7 +49,7 @@ Luu y quan trong: mot so HTML demo co `onclick="..."` nhu `switchTab(...)`, `tog
 | Mobile overlay/close | Overlay hoac nut close | Dong sidebar mobile. |
 | Header breadcrumb | ReviewAI | Den `/`. |
 | Header bell | Thong bao | Den `/alerts`. |
-| Header theme button | Giao dien | Hien tai la demo button; click khong doi theme. |
+| Header theme button | Giao dien | Toggle giao dien sang/toi, cap nhat icon, ap dung theme cho app shell va luu lua chon vao `localStorage`. |
 | Header sync | Sync du lieu | Chay animation sync va hien alert thanh cong sau 2 giay. |
 | Not found page | Ve dashboard | Den `/dashboard`. |
 

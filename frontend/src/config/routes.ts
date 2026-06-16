@@ -65,7 +65,7 @@ export const routes: PageRoute[] = [
   {
     id: 'dashboard',
     route: '/dashboard',
-    title: 'Dashboard',
+    title: 'Bảng điều khiển',
     layout: 'app',
   },
   {
@@ -77,7 +77,7 @@ export const routes: PageRoute[] = [
   {
     id: 'reviews-import',
     route: '/reviews/import',
-    title: 'Import review',
+    title: 'Nhập đánh giá',
     layout: 'app',
   },
   {
@@ -197,7 +197,7 @@ export const routes: PageRoute[] = [
   {
     id: 'review-reply',
     route: '/reviews/reply',
-    title: 'Phản hồi review bằng AI',
+    title: 'Phản hồi đánh giá bằng AI',
     layout: 'app',
   },
   {

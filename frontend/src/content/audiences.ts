@@ -25,7 +25,7 @@ ${BRAND_HEADER_HTML}
 <span class="text-primary font-label-md text-xs font-bold">Designed for hospitality teams</span>
 </div>
 <h1 class="hero-title font-display-lg mb-lg text-on-background">Dành cho đội ngũ muốn <span class="hero-insight">hiểu khách nhanh hơn</span></h1>
-<p class="hero-copy font-body-lg text-body-lg text-on-surface-variant mb-2xl max-w-2xl">ReviewAI phù hợp với khách sạn, resort và chuỗi lưu trú cần gom review từ nhiều nguồn, phát hiện vấn đề vận hành và ưu tiên hành động có tác động thật.</p>
+<p class="hero-copy font-body-lg text-body-lg text-on-surface-variant mb-2xl max-w-2xl">ReviewAI phù hợp với khách sạn, khu nghỉ dưỡng và chuỗi lưu trú cần gom đánh giá từ nhiều nguồn, phát hiện vấn đề vận hành và ưu tiên hành động có tác động thật.</p>
 <div class="flex flex-col sm:flex-row gap-md">
 <button class="hero-cta-primary bg-primary-container text-on-primary px-2xl py-md rounded-md font-headline-sm text-headline-sm flex items-center justify-center gap-2" data-route="/register">
 Dùng thử miễn phí
@@ -39,7 +39,7 @@ Xem demo
 </div>
 <div class="lg:col-span-6">
 <div class="dashboard-preview-frame glass-card p-sm rounded-2xl">
-<img alt="ReviewAI dashboard preview" class="rounded-xl w-full aspect-[4/3] object-contain bg-surface-container-low" decoding="async" src="/hero.png"/>
+<img alt="Bản xem trước bảng điều khiển ReviewAI" class="rounded-xl w-full aspect-[4/3] object-contain bg-surface-container-low" decoding="async" src="/hero.png"/>
 </div>
 </div>
 </div>
@@ -78,10 +78,10 @@ Xem demo
 <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-lg">
 <div class="lg:col-span-1">
 <h2 class="font-headline-lg text-headline-lg mb-md text-on-background">Khi nào bạn nên dùng?</h2>
-<p class="font-body-lg text-on-surface-variant">Nếu review đang nằm rải rác ở nhiều nơi và đội ngũ mất thời gian đọc thủ công, ReviewAI giúp biến dữ liệu đó thành việc cụ thể.</p>
+<p class="font-body-lg text-on-surface-variant">Nếu đánh giá đang nằm rải rác ở nhiều nơi và đội ngũ mất thời gian đọc thủ công, ReviewAI giúp biến dữ liệu đó thành việc cụ thể.</p>
 </div>
 <div class="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-md">
-<div class="p-lg rounded-xl bg-surface-container-low border border-outline-variant"><h3 class="font-headline-sm mb-sm">Review tăng nhanh</h3><p class="font-body-md text-on-surface-variant">Không thể đọc hết từng review nhưng vẫn cần nắm vấn đề nổi bật mỗi ngày.</p></div>
+<div class="p-lg rounded-xl bg-surface-container-low border border-outline-variant"><h3 class="font-headline-sm mb-sm">Đánh giá tăng nhanh</h3><p class="font-body-md text-on-surface-variant">Không thể đọc hết từng đánh giá nhưng vẫn cần nắm vấn đề nổi bật mỗi ngày.</p></div>
 <div class="p-lg rounded-xl bg-surface-container-low border border-outline-variant"><h3 class="font-headline-sm mb-sm">Nhiều nền tảng OTA</h3><p class="font-body-md text-on-surface-variant">Booking, Google, TripAdvisor, Agoda có dữ liệu khác nhau và cần gom lại một nơi.</p></div>
 <div class="p-lg rounded-xl bg-surface-container-low border border-outline-variant"><h3 class="font-headline-sm mb-sm">Khó ưu tiên xử lý</h3><p class="font-body-md text-on-surface-variant">Có quá nhiều phản hồi nhưng chưa biết vấn đề nào ảnh hưởng điểm đánh giá nhiều nhất.</p></div>
 <div class="p-lg rounded-xl bg-surface-container-low border border-outline-variant"><h3 class="font-headline-sm mb-sm">Cần báo cáo cho quản lý</h3><p class="font-body-md text-on-surface-variant">Muốn có dashboard và báo cáo rõ ràng thay vì tổng hợp thủ công bằng bảng tính.</p></div>
@@ -98,7 +98,7 @@ Xem demo
 </main>
 <footer class="w-full bg-surface-bright border-t border-outline-variant py-lg">
 <div class="max-w-7xl mx-auto px-lg flex flex-col sm:flex-row justify-between items-center gap-sm text-body-sm text-on-surface-variant">
-<p>© 2026 ReviewAI. All rights reserved.</p>
+<p>© 2026 ReviewAI. Đã đăng ký bản quyền.</p>
 <div class="flex gap-lg"><a class="hover:text-primary transition-colors" href="/">Trang giới thiệu</a><a class="hover:text-primary transition-colors" href="/tich-hop">Tích hợp</a><a class="hover:text-primary transition-colors" href="/dashboard">Demo</a></div>
 </div>
 </footer>`;

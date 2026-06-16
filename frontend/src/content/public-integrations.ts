@@ -22,10 +22,10 @@ ${BRAND_HEADER_HTML}
 <div class="lg:col-span-6">
 <div class="inline-flex items-center gap-2 bg-white/70 border border-outline-variant px-md py-1 rounded-full mb-lg shadow-sm">
 <span class="material-symbols-outlined text-primary text-sm" data-icon="hub">hub</span>
-<span class="text-primary font-label-md text-xs font-bold">Review data in one place</span>
+<span class="text-primary font-label-md text-xs font-bold">Dữ liệu đánh giá tập trung</span>
 </div>
-<h1 class="hero-title font-display-lg mb-lg text-on-background">Kết nối các nguồn review khách sạn vào <span class="hero-insight">một dashboard</span></h1>
-<p class="hero-copy font-body-lg text-body-lg text-on-surface-variant mb-2xl max-w-2xl">ReviewAI tích hợp với các nền tảng review và OTA để tự động gom đánh giá, đồng bộ dữ liệu, phát hiện lỗi kết nối và giữ cho đội ngũ luôn nhìn thấy bức tranh mới nhất.</p>
+<h1 class="hero-title font-display-lg mb-lg text-on-background">Kết nối các nguồn đánh giá khách sạn vào <span class="hero-insight">một bảng điều khiển</span></h1>
+<p class="hero-copy font-body-lg text-body-lg text-on-surface-variant mb-2xl max-w-2xl">ReviewAI tích hợp với các nền tảng đánh giá và OTA để tự động gom đánh giá, đồng bộ dữ liệu, phát hiện lỗi kết nối và giữ cho đội ngũ luôn nhìn thấy bức tranh mới nhất.</p>
 <div class="flex flex-col sm:flex-row gap-md">
 <button class="hero-cta-primary bg-primary-container text-on-primary px-2xl py-md rounded-md font-headline-sm text-headline-sm flex items-center justify-center gap-2" data-route="/register">
 Bắt đầu kết nối
@@ -40,9 +40,9 @@ Xem demo
 <div class="lg:col-span-6">
 <div class="integration-preview-frame bg-surface-container-lowest border border-outline-variant rounded-2xl p-xl">
 <div class="grid grid-cols-2 gap-md">
-<div class="integration-source-card p-lg rounded-xl bg-surface-container-low border border-outline-variant"><span class="material-symbols-outlined text-primary text-3xl mb-sm" data-icon="travel_explore">travel_explore</span><p class="font-label-md font-bold">TripAdvisor</p><p class="text-body-sm text-on-surface-variant">Review du khách quốc tế</p></div>
+<div class="integration-source-card p-lg rounded-xl bg-surface-container-low border border-outline-variant"><span class="material-symbols-outlined text-primary text-3xl mb-sm" data-icon="travel_explore">travel_explore</span><p class="font-label-md font-bold">TripAdvisor</p><p class="text-body-sm text-on-surface-variant">Đánh giá của du khách quốc tế</p></div>
 <div class="integration-source-card p-lg rounded-xl bg-surface-container-low border border-outline-variant"><span class="material-symbols-outlined text-primary text-3xl mb-sm" data-icon="hotel">hotel</span><p class="font-label-md font-bold">Booking.com</p><p class="text-body-sm text-on-surface-variant">Đánh giá lưu trú</p></div>
-<div class="integration-source-card p-lg rounded-xl bg-surface-container-low border border-outline-variant"><span class="material-symbols-outlined text-primary text-3xl mb-sm" data-icon="map">map</span><p class="font-label-md font-bold">Google Maps</p><p class="text-body-sm text-on-surface-variant">Rating địa điểm</p></div>
+<div class="integration-source-card p-lg rounded-xl bg-surface-container-low border border-outline-variant"><span class="material-symbols-outlined text-primary text-3xl mb-sm" data-icon="map">map</span><p class="font-label-md font-bold">Google Maps</p><p class="text-body-sm text-on-surface-variant">Điểm địa điểm</p></div>
 <div class="integration-source-card p-lg rounded-xl bg-surface-container-low border border-outline-variant"><span class="material-symbols-outlined text-primary text-3xl mb-sm" data-icon="language">language</span><p class="font-label-md font-bold">Agoda &amp; OTA</p><p class="text-body-sm text-on-surface-variant">Nguồn mở rộng</p></div>
 </div>
 </div>
@@ -53,13 +53,13 @@ Xem demo
 <div class="max-w-7xl mx-auto">
 <div class="text-center mb-2xl">
 <h2 class="font-headline-lg text-headline-lg mb-md text-on-background">Tích hợp xử lý những việc gì?</h2>
-<p class="font-body-lg text-on-surface-variant max-w-2xl mx-auto">Không chỉ là kéo review về. Tích hợp còn giúp kiểm soát chất lượng dữ liệu và cảnh báo khi nguồn bị gián đoạn.</p>
+<p class="font-body-lg text-on-surface-variant max-w-2xl mx-auto">Không chỉ là kéo đánh giá về. Tích hợp còn giúp kiểm soát chất lượng dữ liệu và cảnh báo khi nguồn bị gián đoạn.</p>
 </div>
 <div class="grid grid-cols-1 md:grid-cols-3 gap-lg">
 <div class="bg-surface-container-lowest p-xl rounded-xl border border-outline-variant hover:shadow-xl transition-all">
 <span class="material-symbols-outlined text-primary text-4xl mb-md" data-icon="sync">sync</span>
 <h3 class="font-headline-sm text-headline-sm mb-sm">Đồng bộ tự động</h3>
-<p class="font-body-md text-on-surface-variant">Lấy review mới theo lịch, gom về một nơi và tránh việc nhân viên phải mở từng nền tảng.</p>
+<p class="font-body-md text-on-surface-variant">Lấy đánh giá mới theo lịch, gom về một nơi và tránh việc nhân viên phải mở từng nền tảng.</p>
 </div>
 <div class="bg-surface-container-lowest p-xl rounded-xl border border-outline-variant hover:shadow-xl transition-all">
 <span class="material-symbols-outlined text-primary text-4xl mb-md" data-icon="translate">translate</span>
@@ -78,12 +78,12 @@ Xem demo
 <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-xl items-start">
 <div class="lg:col-span-5">
 <h2 class="font-headline-lg text-headline-lg mb-md text-on-background">Luồng kết nối đơn giản</h2>
-<p class="font-body-lg text-on-surface-variant">Trang tích hợp trong dashboard giúp đội vận hành biết nguồn nào đang hoạt động, nguồn nào cần kết nối lại và lịch sử đồng bộ gần nhất.</p>
+<p class="font-body-lg text-on-surface-variant">Trang tích hợp trong bảng điều khiển giúp đội vận hành biết nguồn nào đang hoạt động, nguồn nào cần kết nối lại và lịch sử đồng bộ gần nhất.</p>
 </div>
 <div class="lg:col-span-7 grid grid-cols-1 gap-md">
 <div class="flex gap-md p-lg rounded-xl bg-surface-container-low border border-outline-variant"><div class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold shrink-0">1</div><div><h3 class="font-headline-sm mb-xs">Chọn nền tảng</h3><p class="font-body-md text-on-surface-variant">Chọn Booking.com, TripAdvisor, Google Maps hoặc nguồn OTA cần theo dõi.</p></div></div>
 <div class="flex gap-md p-lg rounded-xl bg-surface-container-low border border-outline-variant"><div class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold shrink-0">2</div><div><h3 class="font-headline-sm mb-xs">Kết nối tài khoản</h3><p class="font-body-md text-on-surface-variant">Xác thực nguồn dữ liệu, chọn khách sạn/cơ sở và thiết lập lịch đồng bộ.</p></div></div>
-<div class="flex gap-md p-lg rounded-xl bg-surface-container-low border border-outline-variant"><div class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold shrink-0">3</div><div><h3 class="font-headline-sm mb-xs">Phân tích và cảnh báo</h3><p class="font-body-md text-on-surface-variant">Review mới đi vào dashboard, AI phân tích sentiment, vấn đề lặp lại và cảnh báo cần xử lý.</p></div></div>
+<div class="flex gap-md p-lg rounded-xl bg-surface-container-low border border-outline-variant"><div class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold shrink-0">3</div><div><h3 class="font-headline-sm mb-xs">Phân tích và cảnh báo</h3><p class="font-body-md text-on-surface-variant">Đánh giá mới đi vào bảng điều khiển, AI phân tích cảm xúc, vấn đề lặp lại và cảnh báo cần xử lý.</p></div></div>
 </div>
 </div>
 </section>
@@ -97,7 +97,7 @@ Xem demo
 </main>
 <footer class="w-full bg-surface-bright border-t border-outline-variant py-lg">
 <div class="max-w-7xl mx-auto px-lg flex flex-col sm:flex-row justify-between items-center gap-sm text-body-sm text-on-surface-variant">
-<p>© 2026 ReviewAI. All rights reserved.</p>
+<p>© 2026 ReviewAI. Đã đăng ký bản quyền.</p>
 <div class="flex gap-lg"><a class="hover:text-primary transition-colors" href="/">Trang giới thiệu</a><a class="hover:text-primary transition-colors" href="/danh-cho-ai">Dành cho ai</a><a class="hover:text-primary transition-colors" href="/dashboard">Demo</a></div>
 </div>
 </footer>`;

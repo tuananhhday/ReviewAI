@@ -1,5 +1,5 @@
 export const layout = "onboarding";
-export const title = "Onboarding - Cấu hình";
+export const title = "Thiết lập - Cấu hình";
 export const html = `<!-- Background Decorative Elements -->
 <div class="fixed inset-0 -z-10 pointer-events-none overflow-hidden">
 <div class="absolute top-[-10%] right-[-10%] w-[40%] h-[40%] bg-primary-container/5 rounded-full blur-3xl"></div>
@@ -43,7 +43,7 @@ export const html = `<!-- Background Decorative Elements -->
 </label>
 <label class="flex items-center p-md border border-outline-variant rounded-lg cursor-pointer hover:bg-surface-container-low transition-colors group">
 <input checked="" class="custom-checkbox w-5 h-5 rounded border-outline-variant text-primary focus:ring-primary-container" type="checkbox"/>
-<span class="ml-sm font-body-md text-body-md text-on-surface group-hover:text-primary transition-colors">English</span>
+<span class="ml-sm font-body-md text-body-md text-on-surface group-hover:text-primary transition-colors">Tiếng Anh</span>
 </label>
 <label class="flex items-center p-md border border-outline-variant rounded-lg cursor-pointer hover:bg-surface-container-low transition-colors group">
 <input class="custom-checkbox w-5 h-5 rounded border-outline-variant text-primary focus:ring-primary-container" type="checkbox"/>
@@ -67,7 +67,7 @@ export const html = `<!-- Background Decorative Elements -->
 </div>
 <div class="relative">
 <select class="w-full h-12 px-md appearance-none bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 transition-all outline-none">
-<option selected="" value="GMT+7">(GMT+07:00) Bangkok, Hanoi, Jakarta</option>
+<option selected="" value="GMT+7">(GMT+07:00) Bangkok, Hà Nội, Jakarta</option>
 <option value="GMT+8">(GMT+08:00) Singapore, Kuala Lumpur</option>
 <option value="GMT+9">(GMT+09:00) Tokyo, Seoul</option>
 <option value="GMT+0">(GMT+00:00) London, Lisbon</option>
@@ -137,6 +137,6 @@ export const html = `<!-- Background Decorative Elements -->
             Việc chọn <b>"Thời gian thực"</b> giúp doanh nghiệp phản hồi các đánh giá tiêu cực nhanh chóng, cải thiện chỉ số hài lòng khách hàng (CSAT) lên đến 40%.
         </p>
 <div class="pt-sm border-t border-outline-variant">
-<img alt="Data Analytics Visualization" class="w-full h-32 object-cover rounded-lg" data-alt="A clean, professional data visualization dashboard shown on a sleek tablet screen. The interface displays emerald green upward trending line charts and soft navy bar graphs representing tourism growth metrics. The lighting is bright and high-key, creating a modern SaaS environment aesthetic. The style is minimalist corporate with a focus on emerald and navy blue brand colors." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCBbyDdrqf-wN6WhY3XQW4BCkLQx_ym-zvzfJQ8wTwrYYzc7oJ1mXUIUlSbBmEhL4KjaW8fF9NbAvuxMTCHgrWAb_HqitmEz6Ur_JdQSL0tNkJLa60-srS7p8rID_gnqIaQhkANjalahVwQ21FS-oVbgepTkwWYjPJw9CGw2Vs2qXRGjtvwSTN-QUR0pzyLq4LWeP5J3XixlfisugrKjnfFQw7UXVASvP2I67cHiK-ZjNYJ2pw29WCrU3B8BX6VfaM12MsZCF51wEY"/>
+<img alt="Minh họa phân tích dữ liệu" class="w-full h-32 object-cover rounded-lg" data-alt="Bảng điều khiển phân tích dữ liệu chuyên nghiệp trên màn hình máy tính bảng." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCBbyDdrqf-wN6WhY3XQW4BCkLQx_ym-zvzfJQ8wTwrYYzc7oJ1mXUIUlSbBmEhL4KjaW8fF9NbAvuxMTCHgrWAb_HqitmEz6Ur_JdQSL0tNkJLa60-srS7p8rID_gnqIaQhkANjalahVwQ21FS-oVbgepTkwWYjPJw9CGw2Vs2qXRGjtvwSTN-QUR0pzyLq4LWeP5J3XixlfisugrKjnfFQw7UXVASvP2I67cHiK-ZjNYJ2pw29WCrU3B8BX6VfaM12MsZCF51wEY"/>
 </div>
 </div>`;

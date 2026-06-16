@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { ReviewReplyHome } from '@/components/demo/ReviewWorkspace';
 
 export const metadata: Metadata = {
-  title: 'Phản hồi review AI',
+  title: 'Phản hồi đánh giá AI',
 };
 
 export default function Page() {

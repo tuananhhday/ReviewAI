@@ -56,7 +56,7 @@ export const APP_NAV_FOOTER: NavItem[] = [
 export const PAGE_TITLES: Record<string, string> = {
   dashboard: 'Trang chủ',
   reviews: 'Đánh giá',
-  'reviews-import': 'Import review',
+  'reviews-import': 'Nhập đánh giá',
   'ai-analysis': 'Phân tích AI',
   'ai-assistant': 'Trợ lý AI',
   'recurring-issues': 'Vấn đề lặp lại',
@@ -64,7 +64,7 @@ export const PAGE_TITLES: Record<string, string> = {
   competitor: 'So sánh đối thủ',
   priorities: 'Ưu tiên hành động',
   alerts: 'Trung tâm cảnh báo',
-  'review-reply': 'Phản hồi review AI',
+  'review-reply': 'Phản hồi đánh giá AI',
   integrations: 'Tích hợp',
   users: 'Quản lý người dùng',
   'users-new': 'Thêm người dùng',

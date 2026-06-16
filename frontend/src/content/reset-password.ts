@@ -59,7 +59,7 @@ ${BRAND_AUTH_HTML}
 </div>
 </section>
 <section class="login-form-panel md:w-[60%] bg-surface-container-lowest flex items-center justify-center p-lg md:p-3xl relative">
-<div class="login-language-switch" aria-label="Language selector">
+<div class="login-language-switch" aria-label="Chọn ngôn ngữ">
 <button class="is-active" type="button">VI</button>
 <span></span>
 <button type="button">EN</button>
@@ -107,9 +107,9 @@ ${BRAND_AUTH_HTML}
 </div>
 <div class="login-corner-footer hidden md:flex">
 <span>© 2024 ReviewAI</span>
-<a href="#">Privacy</a>
-<a href="#">Terms</a>
-<a href="#">Support</a>
+<a href="#">Quyền riêng tư</a>
+<a href="#">Điều khoản</a>
+<a href="#">Hỗ trợ</a>
 </div>
 </section>
 </main>`;

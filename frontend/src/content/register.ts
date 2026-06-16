@@ -28,7 +28,7 @@ export const html = `<main class="login-page min-h-screen flex flex-col md:flex-
 </div>
 <div class="login-mock-insight">
 <span class="material-symbols-outlined text-sm" data-icon="auto_awesome">auto_awesome</span>
-<span>Setup in 3 steps</span>
+<span>Thiết lập trong 3 bước</span>
 </div>
 </div>
 </div>
@@ -71,7 +71,7 @@ ${BRAND_AUTH_HTML}
 </div>
 </section>
 <section class="login-form-panel md:w-[60%] bg-surface-container-lowest flex items-center justify-center p-lg md:p-3xl relative">
-<div class="login-language-switch" aria-label="Language selector">
+<div class="login-language-switch" aria-label="Chọn ngôn ngữ">
 <button class="is-active" type="button">VI</button>
 <span></span>
 <button type="button">EN</button>
@@ -152,9 +152,9 @@ ${BRAND_AUTH_HTML}
 </div>
 <div class="login-corner-footer hidden md:flex">
 <span>© 2024 ReviewAI</span>
-<a href="#">Privacy</a>
-<a href="#">Terms</a>
-<a href="#">Support</a>
+<a href="#">Quyền riêng tư</a>
+<a href="#">Điều khoản</a>
+<a href="#">Hỗ trợ</a>
 </div>
 </section>
 </main>`;

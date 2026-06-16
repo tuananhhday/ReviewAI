@@ -23,13 +23,13 @@ ${BRAND_HEADER_HTML}
 <div class="lg:col-span-6 z-10">
 <div class="inline-flex items-center gap-2 bg-white/70 border border-outline-variant px-md py-1 rounded-full mb-lg shadow-sm">
 <span class="material-symbols-outlined text-primary text-sm" data-icon="auto_awesome">auto_awesome</span>
-<span class="text-primary font-label-md text-xs font-bold">AI-Powered Tourism Intelligence</span>
+<span class="text-primary font-label-md text-xs font-bold">Trí tuệ du lịch vận hành bằng AI</span>
 </div>
 <h1 class="hero-title font-display-lg mb-lg text-on-background">
-                        Biến tiếng nói khách thành <span class="hero-insight">insight</span><br class="hidden sm:block"/> cải tiến vận hành
+                        Biến tiếng nói khách thành <span class="hero-insight">nhận định</span><br class="hidden sm:block"/> cải tiến vận hành
                     </h1>
 <p class="hero-copy font-body-lg text-body-lg text-on-surface-variant mb-2xl max-w-2xl">
-                        Tổng hợp review từ TripAdvisor, Booking, Google, Agoda — Phân tích AI đa ngôn ngữ — Ưu tiên hành động tác động nhất cho doanh nghiệp du lịch của bạn.
+                        Tổng hợp đánh giá từ TripAdvisor, Booking, Google, Agoda — Phân tích AI đa ngôn ngữ — Ưu tiên hành động tác động nhất cho doanh nghiệp du lịch của bạn.
                     </p>
 <div class="flex flex-col sm:flex-row gap-md">
 <button class="hero-cta-primary bg-primary-container text-on-primary px-2xl py-md rounded-md font-headline-sm text-headline-sm flex items-center justify-center gap-2" data-route="/register">
@@ -44,14 +44,14 @@ ${BRAND_HEADER_HTML}
 </div>
 <div class="lg:col-span-6 relative">
 <div class="dashboard-preview-frame relative z-10 glass-card p-sm rounded-2xl">
-<img alt="Dashboard Preview" class="rounded-xl w-full aspect-[4/3] object-contain bg-surface-container-low" data-alt="A sleek and professional SaaS dashboard interface displayed on a modern laptop screen. The UI features sophisticated data visualizations, including emerald green trend lines and clean bar charts representing tourism sentiment analysis. The background is a minimalist, brightly lit workspace with soft shadows, maintaining a clean-room aesthetic. The color palette is dominated by professional navies, cool grays, and vibrant emerald accents, evoking a sense of high-tech reliability and executive-level clarity." decoding="async" src="/hero.png"/>
+<img alt="Bản xem trước bảng điều khiển" class="rounded-xl w-full aspect-[4/3] object-contain bg-surface-container-low" data-alt="Bảng điều khiển SaaS chuyên nghiệp hiển thị trên màn hình máy tính, có biểu đồ xu hướng và thanh dữ liệu sạch cho phân tích cảm xúc ngành du lịch." decoding="async" src="/hero.png"/>
 </div>
 <div class="hero-metric-card absolute -bottom-8 -left-3 sm:-left-8 glass-card p-md rounded-xl z-20 flex items-center gap-md">
 <div class="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center">
 <span class="material-symbols-outlined text-primary" data-icon="trending_up">trending_up</span>
 </div>
 <div>
-<p class="font-label-md text-xs text-on-surface-variant">Tăng trưởng Sentiment</p>
+<p class="font-label-md text-xs text-on-surface-variant">Tăng trưởng cảm xúc tích cực</p>
 <p class="font-headline-sm text-primary font-bold">+24%</p>
 </div>
 </div>
@@ -74,7 +74,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Đà Nẵng</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">InterContinental Danang</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Sun Peninsula Resort</p>
+        <p class="text-xs text-on-surface-variant mt-1">Khu nghỉ dưỡng Sun Peninsula</p>
       </div>
     </div>
     
@@ -85,7 +85,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Ninh Thuận</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">Amanoi Resort</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Vịnh Hy Bay</p>
+        <p class="text-xs text-on-surface-variant mt-1">Vịnh Hy</p>
       </div>
     </div>
     
@@ -96,7 +96,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Phú Quốc</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">JW Marriott</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Emerald Bay Resort</p>
+        <p class="text-xs text-on-surface-variant mt-1">Khu nghỉ dưỡng Emerald Bay</p>
       </div>
     </div>
     
@@ -107,7 +107,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Côn Đảo</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">Six Senses</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Côn Đảo Resort</p>
+        <p class="text-xs text-on-surface-variant mt-1">Khu nghỉ dưỡng Côn Đảo</p>
       </div>
     </div>
 
@@ -118,7 +118,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Hà Nội</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">Capella Hanoi</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Boutique Luxury Hotel</p>
+        <p class="text-xs text-on-surface-variant mt-1">Khách sạn boutique cao cấp</p>
       </div>
     </div>
 
@@ -129,7 +129,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Phú Quốc</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">Regent Resort</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Luxury Waterfront Resort</p>
+        <p class="text-xs text-on-surface-variant mt-1">Khu nghỉ dưỡng ven biển cao cấp</p>
       </div>
     </div>
 
@@ -140,7 +140,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Thừa Thiên Huế</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">Banyan Tree Lăng Cô</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Integrated Lagoon Resort</p>
+        <p class="text-xs text-on-surface-variant mt-1">Khu nghỉ dưỡng đầm phá tích hợp</p>
       </div>
     </div>
 
@@ -152,7 +152,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Đà Nẵng</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">InterContinental Danang</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Sun Peninsula Resort</p>
+        <p class="text-xs text-on-surface-variant mt-1">Khu nghỉ dưỡng Sun Peninsula</p>
       </div>
     </div>
     
@@ -163,7 +163,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Ninh Thuận</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">Amanoi Resort</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Vịnh Hy Bay</p>
+        <p class="text-xs text-on-surface-variant mt-1">Vịnh Hy</p>
       </div>
     </div>
     
@@ -174,7 +174,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Phú Quốc</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">JW Marriott</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Emerald Bay Resort</p>
+        <p class="text-xs text-on-surface-variant mt-1">Khu nghỉ dưỡng Emerald Bay</p>
       </div>
     </div>
     
@@ -185,7 +185,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Côn Đảo</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">Six Senses</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Côn Đảo Resort</p>
+        <p class="text-xs text-on-surface-variant mt-1">Khu nghỉ dưỡng Côn Đảo</p>
       </div>
     </div>
 
@@ -196,7 +196,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Hà Nội</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">Capella Hanoi</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Boutique Luxury Hotel</p>
+        <p class="text-xs text-on-surface-variant mt-1">Khách sạn boutique cao cấp</p>
       </div>
     </div>
 
@@ -207,7 +207,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Phú Quốc</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">Regent Resort</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Luxury Waterfront Resort</p>
+        <p class="text-xs text-on-surface-variant mt-1">Khu nghỉ dưỡng ven biển cao cấp</p>
       </div>
     </div>
 
@@ -218,7 +218,7 @@ ${BRAND_HEADER_HTML}
       <div class="p-md text-left">
         <p class="font-label-sm text-primary font-bold uppercase tracking-wider text-[10px]">Thừa Thiên Huế</p>
         <h4 class="font-headline-sm text-sm font-bold text-on-surface line-clamp-1 mt-xs">Banyan Tree Lăng Cô</h4>
-        <p class="text-xs text-on-surface-variant mt-1">Integrated Lagoon Resort</p>
+        <p class="text-xs text-on-surface-variant mt-1">Khu nghỉ dưỡng đầm phá tích hợp</p>
       </div>
     </div>
   </div>
@@ -230,11 +230,11 @@ ${BRAND_HEADER_HTML}
 <div class="max-w-7xl mx-auto px-lg grid grid-cols-2 md:grid-cols-4 gap-xl">
 <div class="text-center">
 <p class="font-display-lg text-primary-fixed-dim">1,247+</p>
-<p class="font-label-md text-on-secondary-container">Reviews phân tích hàng ngày</p>
+<p class="font-label-md text-on-secondary-container">Đánh giá phân tích hàng ngày</p>
 </div>
 <div class="text-center">
 <p class="font-display-lg text-primary-fixed-dim">15 phút</p>
-<p class="font-label-md text-on-secondary-container">Thời gian setup hệ thống</p>
+<p class="font-label-md text-on-secondary-container">Thời gian thiết lập hệ thống</p>
 </div>
 <div class="text-center">
 <p class="font-display-lg text-primary-fixed-dim">5+</p>
@@ -260,14 +260,14 @@ ${BRAND_HEADER_HTML}
 <span class="material-symbols-outlined" data-icon="cloud_sync">cloud_sync</span>
 </div>
 <h3 class="font-headline-sm text-headline-sm mb-sm">Thu thập đa nền tảng</h3>
-<p class="font-body-md text-on-surface-variant">Tự động đồng bộ hóa review từ TripAdvisor, Booking, Google Maps và các kênh OTA phổ biến nhất.</p>
+<p class="font-body-md text-on-surface-variant">Tự động đồng bộ hóa đánh giá từ TripAdvisor, Booking, Google Maps và các kênh OTA phổ biến nhất.</p>
 </div>
 <!-- Feature 2 -->
 <div class="bg-surface-container-lowest p-xl rounded-xl border border-outline-variant hover:shadow-xl transition-all group">
 <div class="w-12 h-12 rounded-lg bg-surface-container-high flex items-center justify-center mb-lg group-hover:bg-primary group-hover:text-on-primary transition-colors">
 <span class="material-symbols-outlined" data-icon="psychology">psychology</span>
 </div>
-<h3 class="font-headline-sm text-headline-sm mb-sm">Phân tích sentiment AI</h3>
+<h3 class="font-headline-sm text-headline-sm mb-sm">Phân tích cảm xúc AI</h3>
 <p class="font-body-md text-on-surface-variant">AI xử lý ngôn ngữ tự nhiên để phân loại cảm xúc khách hàng theo từng khía cạnh dịch vụ (vệ sinh, thái độ, giá cả).</p>
 </div>
 <!-- Feature 3 -->
@@ -283,7 +283,7 @@ ${BRAND_HEADER_HTML}
 <div class="w-12 h-12 rounded-lg bg-surface-container-high flex items-center justify-center mb-lg group-hover:bg-primary group-hover:text-on-primary transition-colors">
 <span class="material-symbols-outlined" data-icon="dashboard">dashboard</span>
 </div>
-<h3 class="font-headline-sm text-headline-sm mb-sm">Dashboard trực quan</h3>
+<h3 class="font-headline-sm text-headline-sm mb-sm">Bảng điều khiển trực quan</h3>
 <p class="font-body-md text-on-surface-variant">Báo cáo trực quan hóa dữ liệu theo thời gian thực, giúp ban quản lý đưa ra quyết định nhanh chóng.</p>
 </div>
 <!-- Feature 5 -->
@@ -299,8 +299,8 @@ ${BRAND_HEADER_HTML}
 <div class="w-12 h-12 rounded-lg bg-surface-container-high flex items-center justify-center mb-lg group-hover:bg-primary group-hover:text-on-primary transition-colors">
 <span class="material-symbols-outlined" data-icon="smart_toy">smart_toy</span>
 </div>
-<h3 class="font-headline-sm text-headline-sm mb-sm">AI phản hồi review</h3>
-<p class="font-body-md text-on-surface-variant">Gợi ý câu trả lời review chuyên nghiệp, cá nhân hóa theo phong cách thương hiệu chỉ trong vài giây.</p>
+<h3 class="font-headline-sm text-headline-sm mb-sm">AI phản hồi đánh giá</h3>
+<p class="font-body-md text-on-surface-variant">Gợi ý câu trả lời đánh giá chuyên nghiệp, cá nhân hóa theo phong cách thương hiệu chỉ trong vài giây.</p>
 </div>
 </div>
 </div>
@@ -316,7 +316,7 @@ ${BRAND_HEADER_HTML}
 <div class="flex-1 text-center z-10">
 <div class="w-16 h-16 rounded-full bg-primary text-on-primary flex items-center justify-center mx-auto mb-lg font-headline-md text-headline-md">1</div>
 <h4 class="font-headline-sm text-headline-sm mb-sm">Kết nối</h4>
-<p class="font-body-md text-on-surface-variant">Liên kết các tài khoản OTA của bạn chỉ với một click chuột.</p>
+<p class="font-body-md text-on-surface-variant">Liên kết các tài khoản OTA của bạn chỉ với một lần bấm.</p>
 </div>
 <!-- Connector -->
 <div class="hidden md:block absolute top-8 left-1/4 right-1/4 h-0.5 bg-primary/20 -z-0"></div>
@@ -329,7 +329,7 @@ ${BRAND_HEADER_HTML}
 <!-- Step 3 -->
 <div class="flex-1 text-center z-10">
 <div class="w-16 h-16 rounded-full bg-primary text-on-primary flex items-center justify-center mx-auto mb-lg font-headline-md text-headline-md">3</div>
-<h4 class="font-headline-sm text-headline-sm mb-sm">Insight</h4>
+<h4 class="font-headline-sm text-headline-sm mb-sm">Nhận định</h4>
 <p class="font-body-md text-on-surface-variant">Nhận báo cáo hành động để cải thiện chất lượng dịch vụ tức thì.</p>
 </div>
 </div>
@@ -408,7 +408,7 @@ ${BRAND_HEADER_HTML}
 <!-- Bottom Strip: Copyright & Compliance -->
 <div class="w-full bg-surface-container-lowest border-t border-outline-variant py-md">
   <div class="max-w-7xl mx-auto px-lg flex flex-col sm:flex-row justify-between items-center gap-sm w-full text-body-sm text-on-surface-variant">
-    <p>© 2026 ReviewAI. All rights reserved.</p>
+    <p>© 2026 ReviewAI. Đã đăng ký bản quyền.</p>
     <div class="flex gap-lg">
       <a class="hover:text-primary transition-colors" href="#">Điều khoản sử dụng</a>
       <a class="hover:text-primary transition-colors" href="#">Chính sách bảo mật</a>

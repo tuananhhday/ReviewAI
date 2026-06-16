@@ -15,6 +15,7 @@ import {
 import { alerts as seedAlerts, recommendationRecords } from '@/lib/demo-data';
 import type { Recommendation } from '@/types/schema';
 import { DemoPageHeader } from './DemoPageHeader';
+import { showFlashMessage } from '@/lib/ui-feedback';
 
 type AlertItem = (typeof seedAlerts)[number];
 
@@ -74,9 +75,37 @@ function severityClass(severity: string) {
 }
 
 function statusClass(status: string) {
-  if (status.includes('Hoàn') || status.includes('xử lý')) return 'bg-emerald-50 text-emerald-700';
   if (status.includes('Đang')) return 'bg-blue-50 text-blue-700';
+  if (status.includes('Hoàn') || status.includes('Đã xử lý')) return 'bg-emerald-50 text-emerald-700';
+  if (status.includes('Mới') || status.includes('Đã xem')) return 'bg-amber-50 text-amber-700';
+  if (status.includes('Từ chối')) return 'bg-rose-50 text-rose-700';
   return 'bg-slate-100 text-slate-700';
+}
+
+function statusDotClass(status: string, selected: boolean) {
+  if (selected) {
+    if (status.includes('Đang')) return 'bg-blue-700 text-white ring-4 ring-blue-100';
+    if (status.includes('Hoàn')) return 'bg-emerald-700 text-white ring-4 ring-emerald-100';
+    if (status.includes('Từ chối')) return 'bg-rose-700 text-white ring-4 ring-rose-100';
+    return 'bg-amber-600 text-white ring-4 ring-amber-100';
+  }
+  if (status.includes('Đang')) return 'bg-blue-500 text-white hover:bg-blue-600';
+  if (status.includes('Hoàn')) return 'bg-emerald-500 text-white hover:bg-emerald-600';
+  if (status.includes('Từ chối')) return 'bg-rose-500 text-white hover:bg-rose-600';
+  return 'bg-amber-500 text-white hover:bg-amber-600';
+}
+
+function statusButtonClass(status: string, active: boolean) {
+  if (!active) {
+    if (status.includes('Đang')) return 'border-blue-200 text-blue-700 hover:bg-blue-50';
+    if (status.includes('Hoàn')) return 'border-emerald-200 text-emerald-700 hover:bg-emerald-50';
+    if (status.includes('Từ chối')) return 'border-rose-200 text-rose-700 hover:bg-rose-50';
+    return 'border-amber-200 text-amber-700 hover:bg-amber-50';
+  }
+  if (status.includes('Đang')) return 'border-blue-700 bg-blue-700 text-white';
+  if (status.includes('Hoàn')) return 'border-emerald-700 bg-emerald-700 text-white';
+  if (status.includes('Từ chối')) return 'border-rose-700 bg-rose-700 text-white';
+  return 'border-amber-600 bg-amber-600 text-white';
 }
 
 function slaForAlert(alert: AlertItem) {
@@ -109,11 +138,15 @@ function AlertCard({
   selected,
   onSelect,
   onResolve,
+  onAssign,
+  assigned,
 }: {
   alert: AlertItem;
   selected?: boolean;
   onSelect: (alert: AlertItem) => void;
   onResolve: (id: string) => void;
+  onAssign: (id: string) => void;
+  assigned?: boolean;
 }) {
   const critical = alert.severity.includes('Nghi');
   const confidence = alertConfidence(alert);
@@ -143,9 +176,14 @@ function AlertCard({
           <CheckCircle2 className="h-3.5 w-3.5" />
           Xử lý
         </button>
-        <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+        <button
+          type="button"
+          onClick={() => onAssign(alert.id)}
+          disabled={assigned}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
           <UserPlus className="h-3.5 w-3.5" />
-          Giao việc
+          {assigned ? 'Đã giao' : 'Giao việc'}
         </button>
         <Link href="/priorities" className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">
           <Target className="h-3.5 w-3.5" />
@@ -192,7 +230,7 @@ function PriorityMatrix({
             onClick={() => onSelect(item.id)}
             className={cx(
               'absolute flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-xs font-bold shadow-sm transition',
-              selectedId === item.id ? 'bg-slate-950 text-white ring-4 ring-slate-200' : item.status.includes('Hoàn') ? 'bg-emerald-500 text-white' : 'bg-amber-500 text-white hover:bg-amber-600',
+              statusDotClass(item.status, selectedId === item.id),
             )}
             style={{ left: `${x}%`, top: `${y}%` }}
             title={item.title}
@@ -207,6 +245,7 @@ function PriorityMatrix({
 
 export function AlertsHome() {
   const [items, setItems] = useState(seedAlerts);
+  const [assignedIds, setAssignedIds] = useState<Set<string>>(() => new Set());
   const [severity, setSeverity] = useState('Tất cả');
   const [selectedId, setSelectedId] = useState(seedAlerts[0].id);
   const filtered = items
@@ -221,6 +260,11 @@ export function AlertsHome() {
   const resolveTopQueue = () => {
     const ids = new Set(filtered.slice(0, 2).map((item) => item.id));
     setItems((current) => current.map((item) => (ids.has(item.id) ? { ...item, status: 'Đã xử lý' } : item)));
+  };
+
+  const assignAlert = (id: string) => {
+    setAssignedIds((current) => new Set(current).add(id));
+    showFlashMessage('Đã giao cảnh báo cho đội vận hành phụ trách.');
   };
 
   return (
@@ -277,8 +321,8 @@ export function AlertsHome() {
         <Card>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-950">Queue cảnh báo cần duyệt</h2>
-              <p className="mt-1 text-sm text-slate-500">Sắp xếp theo SLA, mức rủi ro và confidence để xử lý item cần người kiểm tra trước.</p>
+              <h2 className="text-base font-semibold text-slate-950">Hàng đợi cảnh báo cần duyệt</h2>
+              <p className="mt-1 text-sm text-slate-500">Sắp xếp theo SLA, mức rủi ro và độ chắc chắn để xử lý cảnh báo cần người kiểm tra trước.</p>
             </div>
             <div className="flex items-center gap-2">
               <button type="button" onClick={resolveTopQueue} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
@@ -289,7 +333,15 @@ export function AlertsHome() {
           </div>
           <div className="space-y-3">
             {filtered.map((alert) => (
-              <AlertCard key={alert.id} alert={alert} selected={selected.id === alert.id} onSelect={(item) => setSelectedId(item.id)} onResolve={resolve} />
+              <AlertCard
+                key={alert.id}
+                alert={alert}
+                selected={selected.id === alert.id}
+                onSelect={(item) => setSelectedId(item.id)}
+                onResolve={resolve}
+                onAssign={assignAlert}
+                assigned={assignedIds.has(alert.id)}
+              />
             ))}
           </div>
         </Card>
@@ -319,9 +371,14 @@ export function AlertsHome() {
               <CheckCircle2 className="h-4 w-4" />
               Xử lý cảnh báo
             </button>
-            <button type="button" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            <button
+              type="button"
+              onClick={() => assignAlert(selected.id)}
+              disabled={assignedIds.has(selected.id)}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
               <UserPlus className="h-4 w-4" />
-              Giao việc
+              {assignedIds.has(selected.id) ? 'Đã giao việc' : 'Giao việc'}
             </button>
             <Link href="/priorities" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
               <ArrowRight className="h-4 w-4" />
@@ -393,7 +450,7 @@ export function PrioritiesHome() {
     <div className="space-y-6">
       <DemoPageHeader
         eyebrow="Ưu tiên hành động"
-        title="Action board theo impact và urgency"
+        title="Bảng hành động theo tác động và độ khẩn cấp"
         description="Chuyển cảnh báo và insight AI thành danh sách hành động có chủ sở hữu, trạng thái và kỳ vọng tác động."
         action={
           <Link href="/alerts" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
@@ -466,19 +523,19 @@ export function PrioritiesHome() {
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-xs font-semibold text-slate-500">Impact</p>
+                  <p className="text-xs font-semibold text-slate-500">Tác động</p>
                   <p className="mt-1 text-2xl font-bold text-slate-950">{selected.impact}/10</p>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-xs font-semibold text-slate-500">Urgency</p>
+                  <p className="text-xs font-semibold text-slate-500">Độ khẩn cấp</p>
                   <p className="mt-1 text-2xl font-bold text-slate-950">{selected.urgency}/10</p>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-xs font-semibold text-slate-500">Priority</p>
+                  <p className="text-xs font-semibold text-slate-500">Điểm ưu tiên</p>
                   <p className="mt-1 text-2xl font-bold text-slate-950">{selected.priorityScore}</p>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-xs font-semibold text-slate-500">Expected</p>
+                  <p className="text-xs font-semibold text-slate-500">Kỳ vọng</p>
                   <p className="mt-1 text-sm font-bold text-emerald-700">{selected.expected}</p>
                 </div>
               </div>
@@ -490,7 +547,7 @@ export function PrioritiesHome() {
                     onClick={() => updateStatus(status)}
                     className={cx(
                       'rounded-lg border px-3 py-2 text-sm font-semibold',
-                      selected.status === status ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50',
+                      statusButtonClass(status, selected.status === status),
                     )}
                   >
                     {status}
@@ -509,8 +566,8 @@ export function PrioritiesHome() {
       <Card>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-slate-950">Queue hành động cần duyệt</h2>
-            <p className="mt-1 text-sm text-slate-500">Sắp xếp theo impact + urgency, kèm confidence để chọn việc nên duyệt trước.</p>
+            <h2 className="text-base font-semibold text-slate-950">Hàng đợi hành động cần duyệt</h2>
+            <p className="mt-1 text-sm text-slate-500">Sắp xếp theo tác động và độ khẩn cấp, kèm độ chắc chắn để chọn việc nên duyệt trước.</p>
           </div>
           <button type="button" onClick={startTopActions} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800">
             <PlayCircle className="h-4 w-4" />

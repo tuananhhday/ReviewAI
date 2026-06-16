@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { ReviewImportWizard } from '@/components/import/ReviewImportWizard';
 
 export const metadata: Metadata = {
-  title: 'Import review',
+  title: 'Nhập đánh giá',
 };
 
 export default function Page() {
