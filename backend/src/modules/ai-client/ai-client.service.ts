@@ -54,6 +54,15 @@ export class AiClientService {
     );
   }
 
+  chat(message: string, context = ''): Promise<{ response: string; analysis?: string }> {
+    return this.postJson<{ response: string; analysis?: string }>(
+      '/api/v1/chat',
+      { message, context },
+      30000,
+    );
+  }
+
+
   private async getJson<T>(path: string): Promise<T> {
     return this.requestJson<T>(path, { method: 'GET' });
   }

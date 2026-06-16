@@ -1,4 +1,4 @@
-﻿import {
+import {
   BadRequestException,
   Injectable,
   NotFoundException,
@@ -10,6 +10,8 @@ import { Review } from '../../database/entities/review.entity';
 import { IssueCluster } from '../../database/entities/issue-cluster.entity';
 import { Recommendation } from '../../database/entities/recommendation.entity';
 import { ReviewEmbeddingsService } from '../review-embeddings/review-embeddings.service';
+import { AiClientService } from '../ai-client/ai-client.service';
+
 
 const NEGATIVE_REVIEW_THRESHOLD = 6.5;
 const SEMANTIC_TOP_K = 5;
@@ -30,6 +32,7 @@ export class ChatService {
     private readonly recommendationRepository: Repository<Recommendation>,
 
     private readonly reviewEmbeddingsService: ReviewEmbeddingsService,
+    private readonly aiClientService: AiClientService,
   ) {}
 
   async askHotelAssistant(hotelId: string, question: string) {
@@ -103,52 +106,70 @@ export class ChatService {
 
     const relevantReviews = await this.getRelevantReviews(hotelId, question);
 
-    let answer = '';
+    const contextString = [
+      `Hotel Name: ${hotel.name}`,
+      `Description: ${hotel.description ?? 'N/A'}`,
+      `Star Rating: ${hotel.starRating ? hotel.starRating + ' stars' : 'N/A'}`,
+      `Address: ${hotel.address ?? 'N/A'}, ${hotel.city ?? ''}, ${hotel.country ?? ''}`,
+      `Top Issues:`,
+      ...topIssues.map((issue) => `- ${issue.clusterName} (severity: ${issue.severityLevel}, count: ${issue.reviewCount}, priority score: ${issue.priorityScore})`),
+      `Recommendations:`,
+      ...recommendations.map((rec) => `- ${rec.title}: ${rec.description} (priority: ${rec.priorityLevel}, impact: ${rec.impactScore})`),
+      `Relevant Customer Reviews:`,
+      ...relevantReviews.map((rev) => `- Rating ${rev.rating}/10: "${rev.text}"`),
+    ].join('\n');
 
-    if (this.matchesIntent(normalizedQuestion, asciiQuestion, ['tổng quan', 'overview', 'tình hình', 'tóm tắt', 'hôm nay', 'nhanh', 'summary'])) {
-      answer = this.buildOverviewAnswer({
-        hotelName: hotel.name,
-        totalReviews,
-        analyzedReviews,
-        avgRating,
-        topIssues,
-        recommendations,
-        negativeReviewCount,
-      });
-    } else if (this.matchesIntent(normalizedQuestion, asciiQuestion, ['review tiêu cực', 'tiêu cực', 'negative', '1 sao', '2 sao', 'xấu', 'phàn nàn', 'complaint', 'cần xử lý', 'xử lý'])) {
-      answer = this.buildNegativeReviewsAnswer({
-        hotelName: hotel.name,
-        negativeReviewCount,
-        negativeReviews,
-        topIssues,
-        recommendations,
-      });
-    } else if (this.matchesIntent(normalizedQuestion, asciiQuestion, ['so sánh', 'tháng trước', 'xu hướng', 'trend', 'compare', 'tăng', 'giảm'])) {
-      answer = this.buildTrendAnswer({
-        hotelName: hotel.name,
-        monthlyComparison,
-      });
-    } else if (this.matchesIntent(normalizedQuestion, asciiQuestion, ['vấn đề', 'issue', 'đau', 'lặp lại', 'top vấn đề', 'open'])) {
-      answer = this.buildIssuesAnswer(topIssues);
-    } else if (this.matchesIntent(normalizedQuestion, asciiQuestion, ['đề xuất', 'recommend', 'cải thiện', 'ưu tiên', 'hành động'])) {
-      answer = this.buildRecommendationsAnswer(recommendations);
-    } else if (this.matchesIntent(normalizedQuestion, asciiQuestion, ['rating', 'điểm', 'sao'])) {
-      answer = this.buildRatingAnswer({
-        hotelName: hotel.name,
-        avgRating,
-        totalReviews,
-        negativeReviewCount,
-      });
-    } else {
-      answer = this.buildOverviewAnswer({
-        hotelName: hotel.name,
-        totalReviews,
-        analyzedReviews,
-        avgRating,
-        topIssues,
-        recommendations,
-        negativeReviewCount,
-      });
+    let answer = '';
+    try {
+      const chatResponse = await this.aiClientService.chat(question, contextString);
+      answer = chatResponse.response;
+    } catch (error) {
+      // Fallback to rule-based template answers if FastAPI AI service is down
+      if (this.matchesIntent(normalizedQuestion, asciiQuestion, ['tổng quan', 'overview', 'tình hình', 'tóm tắt', 'hôm nay', 'nhanh', 'summary'])) {
+        answer = this.buildOverviewAnswer({
+          hotelName: hotel.name,
+          totalReviews,
+          analyzedReviews,
+          avgRating,
+          topIssues,
+          recommendations,
+          negativeReviewCount,
+        });
+      } else if (this.matchesIntent(normalizedQuestion, asciiQuestion, ['review tiêu cực', 'tiêu cực', 'negative', '1 sao', '2 sao', 'xấu', 'phàn nàn', 'complaint', 'cần xử lý', 'xử lý'])) {
+        answer = this.buildNegativeReviewsAnswer({
+          hotelName: hotel.name,
+          negativeReviewCount,
+          negativeReviews,
+          topIssues,
+          recommendations,
+        });
+      } else if (this.matchesIntent(normalizedQuestion, asciiQuestion, ['so sánh', 'tháng trước', 'xu hướng', 'trend', 'compare', 'tăng', 'giảm'])) {
+        answer = this.buildTrendAnswer({
+          hotelName: hotel.name,
+          monthlyComparison,
+        });
+      } else if (this.matchesIntent(normalizedQuestion, asciiQuestion, ['vấn đề', 'issue', 'đau', 'lặp lại', 'top vấn đề', 'open'])) {
+        answer = this.buildIssuesAnswer(topIssues);
+      } else if (this.matchesIntent(normalizedQuestion, asciiQuestion, ['đề xuất', 'recommend', 'cải thiện', 'ưu tiên', 'hành động'])) {
+        answer = this.buildRecommendationsAnswer(recommendations);
+      } else if (this.matchesIntent(normalizedQuestion, asciiQuestion, ['rating', 'điểm', 'sao'])) {
+        answer = this.buildRatingAnswer({
+          hotelName: hotel.name,
+          avgRating,
+          totalReviews,
+          negativeReviewCount,
+        });
+      } else {
+        answer = this.buildOverviewAnswer({
+          hotelName: hotel.name,
+          totalReviews,
+          analyzedReviews,
+          avgRating,
+          topIssues,
+          recommendations,
+          negativeReviewCount,
+        });
+      }
     }
 
     return {

@@ -22,6 +22,19 @@ class FallbackLLM:
         if last_exception:
             raise last_exception
 
+    async def ainvoke(self, *args, **kwargs):
+        last_exception = None
+        for idx, llm in enumerate(self.llms):
+            try:
+                return await llm.ainvoke(*args, **kwargs)
+            except Exception as e:
+                last_exception = e
+                provider_name = getattr(llm, "base_url", "OpenAI")
+                print(f"[FallbackLLM] Async call failed on provider {provider_name} (index {idx}). Trying next provider... Error: {e}")
+        if last_exception:
+            raise last_exception
+
+
     def with_structured_output(self, schema, *args, **kwargs):
         structured_llms = []
         for llm in self.llms:
