@@ -121,7 +121,7 @@ export class ChatService {
 
     let answer = '';
     try {
-      const chatResponse = await this.aiClientService.chat(question, contextString);
+      const chatResponse = await this.aiClientService.chat(question, contextString, hotelId);
       answer = chatResponse.response;
     } catch (error) {
       // Fallback to rule-based template answers if FastAPI AI service is down

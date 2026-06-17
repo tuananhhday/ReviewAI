@@ -54,10 +54,10 @@ export class AiClientService {
     );
   }
 
-  chat(message: string, context = ''): Promise<{ response: string; analysis?: string }> {
+  chat(message: string, context = '', hotelId?: string): Promise<{ response: string; analysis?: string }> {
     return this.postJson<{ response: string; analysis?: string }>(
       '/api/v1/chat',
-      { message, context },
+      { message, context, hotel_id: hotelId },
       30000,
     );
   }

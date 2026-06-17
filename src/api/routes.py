@@ -42,7 +42,11 @@ ASPECT_NAMES = [
 async def chat(request: ChatRequest) -> ChatResponse:
     """Chat with the AI agent."""
     try:
-        result = await agent.ainvoke({"query": request.message, "context": request.context})
+        result = await agent.ainvoke({
+            "query": request.message,
+            "context": request.context,
+            "hotel_id": str(request.hotel_id) if request.hotel_id is not None else None
+        })
         if result.get("error") and not result.get("response"):
             raise HTTPException(status_code=500, detail=result.get("error"))
         return ChatResponse(
