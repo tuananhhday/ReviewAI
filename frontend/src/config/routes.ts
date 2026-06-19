@@ -63,6 +63,12 @@ export const routes: PageRoute[] = [
     layout: 'public',
   },
   {
+    id: 'demo',
+    route: '/demo',
+    title: 'Demo sản phẩm',
+    layout: 'public',
+  },
+  {
     id: 'dashboard',
     route: '/dashboard',
     title: 'Bảng điều khiển',

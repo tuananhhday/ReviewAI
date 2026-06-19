@@ -1,7 +1,7 @@
 # Cấu trúc thư mục dự án C2-App-143
 
 > Tài liệu mô tả toàn bộ cấu trúc repo, vai trò từng thư mục/file, và luồng AI logging.
-> Cập nhật: 2026-06-16
+> Cập nhật: 2026-06-19
 
 ---
 
@@ -203,7 +203,7 @@ npm run smoke
 | `requirements.txt` | `sentence-transformers` |
 | `.env.example`, `backend/.env.example`, `frontend/.env.example` | Mẫu env cho team |
 | `backend/sql/password_reset_tokens.sql` | Migration bảng OTP quên mật khẩu |
-| `frontend/src/middleware.ts` | Route guard JWT cookie |
+| `frontend/src/proxy.ts` | Route guard JWT cookie theo Next.js Proxy convention |
 | `frontend/src/app/api/auth/` | Proxy login/register/forgot-password |
 | `PROJECT_MEMEX.md`, `docs/PROJECT_STRUCTURE.md` | Tài liệu onboarding |
 
@@ -237,25 +237,25 @@ C2-App-143/
 └── 📝 JOURNAL/WORKLOG   Nhật ký học tập & quyết định kỹ thuật
 ```
 
-**Kiến trúc 3 tầng (cập nhật 2026-06-16):**
+**Kiến trúc 3 tầng (cập nhật 2026-06-19):**
 
 ```
 frontend/  ──HTTP──►  frontend/src/app/api/*  ──HTTP──►  backend/ (NestJS :3005)
 (Next.js)             (proxy routes)                    │
        │                                                ├── PostgreSQL pgvector (:5432)
-       │ middleware.ts (cookie JWT)                     └── FastAPI AI (:5000)
+       │ proxy.ts (cookie JWT)                          └── FastAPI AI (:5000)
        └── /login, /register, /forgot-password              src/ — embedding, analyze-review-batch
            → cookie reviewai-auth-token → protected (app) routes
 ```
 
-**Trạng thái tích hợp mới nhất (2026-06-16):**
+**Trạng thái tích hợp mới nhất (2026-06-19):**
 
 - **PostgreSQL pgvector:** Docker image `pgvector/pgvector:pg16` qua `docker-compose.dev.yml`; bảng `review_embeddings.embedding` kiểu `vector(384)` + index HNSW cosine (không còn JSONB).
 - **FastAPI AI service:** `POST /api/v1/ai/embeddings` (MiniLM 384d) và `POST /api/v1/ai/analyze-review-batch`; chạy port **5000** (khớp `AI_SERVICE_URL` trong `backend/.env`).
 - **NestJS ai-client:** Module `backend/src/modules/ai-client/` proxy sang FastAPI; pipeline gọi AI phân tích review.
 - **Semantic search:** `review-embeddings.service` sinh/lưu vector và KNN bằng SQL `<=>`; chat trả `context.relevantReviews`.
 - Backend JWT đã chuyển sang `JwtModule.registerAsync(...)` với `ConfigService`; `JwtStrategy` đọc cùng `JWT_SECRET` để login/token ổn định hơn.
-- **Auth end-to-end (mới):** Login/register qua Next proxy `/api/auth/*`; JWT lưu `localStorage` + cookie `reviewai-auth-token`; `frontend/src/middleware.ts` bảo vệ route app (redirect `/login?redirect=` hoặc `?expired=true`).
+- **Auth end-to-end (mới):** Login/register qua Next proxy `/api/auth/*`; JWT lưu `localStorage` + cookie `reviewai-auth-token`; `frontend/src/proxy.ts` bảo vệ route app (redirect `/login?redirect=` hoặc `?expired=true`).
 - **Quên/đặt lại mật khẩu (mới):** Backend `POST /api/auth/forgot-password`, `verify-otp`, `reset-password`; bảng `password_reset_tokens` (`backend/sql/password_reset_tokens.sql`); OTP gửi email qua SMTP hoặc log ra console nếu chưa cấu hình SMTP.
 - **Frontend auth UI (mới):** `components/auth/` (ForgotPasswordForm, ResetPasswordForm, LoginAuthBanner); trang `/forgot-password`, `/reset-password`; `HtmlPage.tsx` xử lý submit login/register (fix nút submit không navigate sớm).
 - Frontend data layer đã dùng pattern `services/` → `app/api/` → UI, kèm header debug `x-data-source: backend|mock`.
@@ -315,7 +315,7 @@ C2-App-143/
 │   │   └── test-backend-connection.mjs # Smoke test backend direct + frontend proxy + page render
 │   └── src/
 │       ├── app/                      # Next.js App Router
-│       │   ├── (app)/                # Layout app chính (dashboard, reviews, AI…) — bảo vệ bởi middleware
+│       │   ├── (app)/                # Layout app chính (dashboard, reviews, AI…) — bảo vệ bởi proxy.ts
 │       │   │   ├── dashboard/
 │       │   │   ├── reviews/
 │       │   │   ├── ai-analysis/
@@ -338,10 +338,11 @@ C2-App-143/
 │       │   │   ├── recommendations/
 │       │   │   ├── chat/
 │       │   │   └── reviews/import/
+│       │   ├── demo/                 # Public demo: video placeholder, UI gallery, demo journey
 │       │   ├── login/ register/ forgot-password/ reset-password/ onboarding/ …
 │       │   ├── layout.tsx
 │       │   └── globals.css
-│       ├── middleware.ts             # Route guard: cookie JWT, redirect /login
+│       ├── proxy.ts                  # Route guard: cookie JWT, redirect /login
 │       ├── components/
 │       │   ├── auth/                 # ForgotPasswordForm, ResetPasswordForm, LoginAuthBanner, AuthPublicShell
 │       │   ├── ai/                   # AiChatPanel: calls /api/chat, Stop/Retry/Report
@@ -350,7 +351,7 @@ C2-App-143/
 │       │   ├── layout/               # AppHeader, AppSidebar, FlashToast, sidebar-context
 │       │   └── HtmlPage.tsx          # Stitch HTML + login/register form submit handlers
 │       ├── config/                   # routes.ts, app-nav.ts
-│       ├── content/                  # HTML Stitch demo content (*.ts)
+│       ├── content/                  # HTML Stitch/demo content (*.ts), gồm landing/audiences/public-integrations/demo
 │       ├── lib/
 │       │   ├── auth-session.ts       # localStorage + cookie reviewai-auth-token
 │       │   ├── auth-api-proxy.ts     # Helper proxy auth routes → NestJS
@@ -476,18 +477,21 @@ C2-App-143/
 |------------|---------|
 | `docs/` | Frontend/backend handoff docs: API contract, PRD alignment, cleanup backlog |
 | `src/app/(app)/` | ~30 màn hình dashboard (reviews, AI, alerts, reports…) |
+| `src/app/demo/` | Public demo route: video placeholder, ảnh giao diện dạng khung, hướng dẫn nhanh |
 | `src/app/(app)/reviews/import/` | Route import review theo normalized import batch flow |
+| `src/app/loading.tsx`, `src/app/(app)/loading.tsx` | Route-level loading UI cho public routes và app shell |
 | `src/app/api/` | Next.js API routes: backend-first proxy, `x-data-source`, mock fallback |
 | `src/app/api/analysis`, `dashboard`, `dashboard/issues`, `dashboard/trends`, `recommendations`, `reviews`, `reviews/import`, `chat` | Backend-connected routes documented in `frontend/docs/API_CONTRACT.md` |
 | `src/components/` | UI components: `HtmlPage`, layout, AI chat widget |
 | `src/components/ai/AiChatPanel.tsx` | AI Assistant UI; gọi `/api/chat`, hỗ trợ stop/retry/report, hiển thị topic/confidence/evidence |
+| `src/components/ui/KineticDotsLoader.tsx` | Loader dùng chung cho route transition và loading state trong các workspace |
 | `src/components/demo/ReviewWorkspace.tsx` | `/reviews`; đọc `/api/reviews`, fallback/loading/error state |
 | `src/components/demo/IntelligenceWorkspace.tsx` | `/recurring-issues`; đọc `/api/dashboard/issues`, map evidence reviews |
 | `src/components/demo/OperationsWorkspace.tsx` | `/priorities`; đọc `/api/recommendations` |
 | `src/components/demo/MarketWorkspace.tsx` | `/trends`; đọc `/api/dashboard/trends` |
 | `src/components/demo/DashboardHome.tsx` | `/dashboard`; tổng hợp reviews/issues/recommendations/trends qua API proxy |
 | `src/components/import/ReviewImportWizard.tsx` | Review import wizard: preview JSON/CSV, POST `/api/reviews/import`, trigger pipeline |
-| `src/content/` | HTML Stitch demo (luồng UI tạm thời) |
+| `src/content/` | HTML Stitch/demo content (landing, audiences, public integrations, demo, auth/onboarding) |
 | `src/services/` + `src/types/` | Luồng data chuẩn (ưu tiên khi thêm tính năng) |
 | `src/services/data-source.ts` | `ServiceResult<T>`, `backendResult`, `mockResult`, `jsonWithSource`, header `x-data-source` |
 | `src/services/backend-adapters.ts` | Adapter đổi shape backend sang normalized frontend model |
@@ -495,10 +499,10 @@ C2-App-143/
 | `src/services/imports.ts` | Import JSON/CSV lên backend, tự inject `hotelId`/`platformId`, optional run pipeline |
 | `src/services/chat.ts` | AI chat service: gọi backend chat endpoint, map context thành evidence, fallback mock |
 | `src/types/schema.ts` | Normalized ReviewAI entity/enums used for backend handoff |
-| `src/config/routes.ts` | Định nghĩa 34 route — đồng bộ với `USER_INTERACTIONS_SPEC.md` |
-| `src/middleware.ts` | Bảo vệ route `(app)/*`: đọc cookie `reviewai-auth-token`, redirect `/login?redirect=` hoặc `?expired=true` |
+| `src/config/routes.ts` | Định nghĩa 35 route — đồng bộ với `USER_INTERACTIONS_SPEC.md` |
+| `src/proxy.ts` | Bảo vệ route `(app)/*`: đọc cookie `reviewai-auth-token`, redirect `/login?redirect=` hoặc `?expired=true`; `/demo` là public |
 | `src/lib/auth-session.ts` | Lưu/xóa session: `localStorage` + cookie HttpOnly-safe client cookie |
-| `src/lib/jwt-utils.ts` | Decode JWT, kiểm tra hết hạn (Edge middleware) |
+| `src/lib/jwt-utils.ts` | Decode JWT, kiểm tra hết hạn (Edge proxy) |
 | `src/services/auth.ts` | `loginWithCredentials`, `registerAccount` → `/api/auth/*` |
 | `src/services/password-reset.ts` | Client forgot/verify/reset password |
 | `src/components/auth/*` | UI quên mật khẩu, reset, banner login |
@@ -519,7 +523,7 @@ C2-App-143/
 | `/ai-assistant` + floating widget | `src/components/ai/AiChatPanel.tsx` + `src/app/api/chat/route.ts` | `src/services/chat.ts` | `backend/src/modules/chat` | `ai-assistant-mock.ts` |
 | `/login`, `/register` | `HtmlPage` + `src/app/api/auth/login|register/route.ts` | `src/services/auth.ts` | `backend/src/modules/auth` | Form error inline |
 | `/forgot-password`, `/reset-password` | `components/auth/*` + `src/app/api/auth/forgot-password|verify-otp|reset-password` | `src/services/password-reset.ts` | `PasswordResetService` + `mail.service` | OTP log console nếu không SMTP |
-| Route guard `(app)/*` | `src/middleware.ts` | `src/lib/auth-session.ts`, `jwt-utils.ts` | JWT từ `POST /api/auth/login` | Redirect public `/login` |
+| Route guard `(app)/*` | `src/proxy.ts` | `src/lib/auth-session.ts`, `jwt-utils.ts` | JWT từ `POST /api/auth/login` | Redirect public `/login` |
 | API debug source | All connected `src/app/api/**/route.ts` | `src/services/data-source.ts` | N/A | Header stays `mock` |
 
 **Chạy frontend:**
@@ -575,7 +579,7 @@ Backend `.env` cần PostgreSQL + `AI_SERVICE_URL=http://localhost:5000`. Xem [C
 POST /api/auth/login
   → AuthService sign token
   → Frontend lưu accessToken vào localStorage + cookie reviewai-auth-token
-  → middleware.ts đọc cookie → cho phép (app) routes
+  → proxy.ts đọc cookie → cho phép (app) routes
 
 POST /api/auth/forgot-password → MailService (SMTP hoặc log OTP)
 POST /api/auth/verify-otp      → reset_token (JWT ngắn hạn)
@@ -645,13 +649,13 @@ Lần đầu gọi `/ai/embeddings` sẽ tải model MiniLM (~470MB) nếu chưa
 
 ## Danh sách file liên quan đến thay đổi backend-first
 
-### Auth + Route Guards (2026-06-16)
+### Auth + Route Guards (2026-06-19)
 
 | File | Thay đổi / vai trò |
 |------|--------------------|
-| `frontend/src/middleware.ts` | Route guard: public paths, cookie JWT, redirect login |
+| `frontend/src/proxy.ts` | Route guard: public paths, cookie JWT, redirect login; public allowlist gồm `/demo` |
 | `frontend/src/lib/auth-session.ts` | Session localStorage + cookie `reviewai-auth-token` |
-| `frontend/src/lib/jwt-utils.ts` | JWT decode/expiry cho Edge middleware |
+| `frontend/src/lib/jwt-utils.ts` | JWT decode/expiry cho Edge proxy |
 | `frontend/src/lib/auth-api-proxy.ts` | Proxy helper auth routes → NestJS |
 | `frontend/src/services/auth.ts` | Client login/register |
 | `frontend/src/services/password-reset.ts` | Client forgot/verify/reset |
@@ -704,8 +708,8 @@ Lần đầu gọi `/ai/embeddings` sẽ tải model MiniLM (~470MB) nếu chưa
 | `backend/src/modules/uploads/uploads.controller.ts` | Endpoint nhập review JSON/CSV |
 | `backend/src/modules/uploads/uploads.service.ts` | Parse/import review, trả `importBatchId`, `totalRows`, `importedCount`, `failedCount` |
 | `backend/src/modules/pipeline` | Chạy pipeline phân tích sau import |
-| `frontend/src/lib/auth-session.ts` | Auth session + cookie cho middleware |
-| `frontend/src/middleware.ts` | Next.js route guard |
+| `frontend/src/lib/auth-session.ts` | Auth session + cookie cho route guard |
+| `frontend/src/proxy.ts` | Next.js Proxy route guard |
 | `frontend/src/services/auth.ts` | Login/register client service |
 
 ### Frontend proxy/data layer
@@ -757,6 +761,7 @@ Lần đầu gọi `/ai/embeddings` sẽ tải model MiniLM (~470MB) nếu chưa
 | `frontend/src/components/demo/DashboardHome.tsx` | `/dashboard` tổng hợp proxy routes |
 | `frontend/src/components/import/ReviewImportWizard.tsx` | `/reviews/import` upload JSON/CSV thật + pipeline |
 | `frontend/src/components/ai/AiChatPanel.tsx` | AI Assistant gọi `/api/chat` |
+| `frontend/src/components/ui/KineticDotsLoader.tsx` | Loader dùng chung khi chuyển trang hoặc tải dữ liệu lâu |
 
 ### Verification
 

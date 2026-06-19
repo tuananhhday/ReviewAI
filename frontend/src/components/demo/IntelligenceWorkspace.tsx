@@ -9,25 +9,36 @@ import {
   ClipboardList,
   Lightbulb,
   MessageSquareText,
+  PlayCircle,
   Sparkles,
   Target,
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
 import {
-  analysisJobs,
+  analysisJobs as seedAnalysisJobs,
   aspectCatalog,
   aspectSentimentSummary as aspects,
   getIssueEvidence,
   issueClusters,
-  modelRuns,
-  promptVersions,
+  modelRuns as seedModelRuns,
+  promptVersions as seedPromptVersions,
   type Sentiment,
 } from '@/lib/demo-data';
 import type { IssueView } from '@/services/issues';
-import type { PlatformCode, ReviewIssueMapping, ReviewRecord } from '@/types/schema';
+import type {
+  AnalysisJob,
+  ModelRun,
+  PipelineRunResult,
+  PipelineStepStatus,
+  PlatformCode,
+  PromptVersion,
+  ReviewIssueMapping,
+  ReviewRecord,
+} from '@/types/schema';
 import { BarChart, RadarChart, StackedBarChart } from './DemoCharts';
 import { DemoPageHeader } from './DemoPageHeader';
+import { KineticDotsLoader } from '@/components/ui/KineticDotsLoader';
 
 const severityLabel = {
   critical: 'Cao',
@@ -61,6 +72,18 @@ interface NormalizedIssue {
   evidenceReviews: EvidenceReview[];
 }
 
+interface AnalysisOverviewResponse {
+  jobs: AnalysisJob[];
+  modelRuns: ModelRun[];
+  promptVersions: PromptVersion[];
+}
+
+interface AnalysisRunResponse {
+  job: AnalysisJob;
+  modelRuns: ModelRun[];
+  pipeline: PipelineRunResult | null;
+}
+
 const platformLabelByCode: Record<PlatformCode, string> = {
   google: 'Google',
   booking: 'Booking',
@@ -76,9 +99,33 @@ function ratingToSentiment(rating: number): Sentiment {
 
 function analysisStatusLabel(status: string | undefined) {
   if (status === 'completed') return 'Đã hoàn tất';
+  if (status === 'completed_with_errors') return 'Hoàn tất có lỗi';
   if (status === 'running') return 'Đang chạy';
   if (status === 'failed') return 'Lỗi';
   return 'Đang chờ';
+}
+
+function pipelineModeLabel(mode: PipelineRunResult['analysisMode'] | undefined) {
+  if (mode === 'fastapi-ai-service') return 'FastAPI AI';
+  if (mode === 'rule-based-fallback') return 'Luật dự phòng';
+  return 'Chưa chạy';
+}
+
+function pipelineStatusLabel(status: PipelineStepStatus | undefined) {
+  if (status === 'completed') return 'Hoàn tất';
+  if (status === 'completed_with_errors') return 'Hoàn tất có lỗi';
+  if (status === 'failed') return 'Lỗi';
+  if (status === 'running') return 'Đang chạy';
+  if (status === 'skipped') return 'Bỏ qua';
+  return 'Chưa rõ';
+}
+
+function pipelineStatusClass(status: PipelineStepStatus | undefined) {
+  if (status === 'completed') return 'bg-green-100 text-green-800';
+  if (status === 'completed_with_errors') return 'bg-amber-100 text-amber-800';
+  if (status === 'failed') return 'bg-red-100 text-red-800';
+  if (status === 'running') return 'bg-blue-100 text-blue-700';
+  return 'bg-slate-100 text-slate-600';
 }
 
 function recordToEvidence(
@@ -188,9 +235,9 @@ function IssueBadge({ issue, status }: { issue: IssueItem; status?: string }) {
   const confidence = issueConfidence(issue);
   return (
     <div className="flex flex-wrap justify-end gap-2">
-      <Badge className={issue.severity === 'Cao' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}>{issue.severity}</Badge>
-      <Badge className={confidence < 70 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}>AI {confidence}%</Badge>
-      {status && <Badge className={status === 'Đã duyệt' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}>{status}</Badge>}
+      <Badge className={issue.severity === 'Cao' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}>{issue.severity}</Badge>
+      <Badge className={confidence < 70 ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}>AI {confidence}%</Badge>
+      {status && <Badge className={status === 'Đã duyệt' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-700'}>{status}</Badge>}
     </div>
   );
 }
@@ -209,16 +256,16 @@ function StatCard({
   tone?: 'neutral' | 'good' | 'risk';
 }) {
   return (
-    <Card className={cx(tone === 'risk' && 'border-rose-200 bg-rose-50/40', tone === 'good' && 'border-emerald-200 bg-emerald-50/40')}>
+    <Card className={cx(tone === 'risk' && 'border-red-200 bg-red-50/40', tone === 'good' && 'border-green-200 bg-green-50/40')}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-slate-500">{label}</p>
           <p className="mt-2 text-3xl font-bold text-slate-950">{value}</p>
-          <p className={cx('mt-2 text-sm font-semibold', tone === 'risk' ? 'text-rose-700' : tone === 'good' ? 'text-emerald-700' : 'text-slate-600')}>
+          <p className={cx('mt-2 text-sm font-semibold', tone === 'risk' ? 'text-red-700' : tone === 'good' ? 'text-green-700' : 'text-slate-600')}>
             {note}
           </p>
         </div>
-        <div className={cx('rounded-lg p-2', tone === 'risk' ? 'bg-rose-100 text-rose-700' : tone === 'good' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700')}>
+        <div className={cx('rounded-lg p-2', tone === 'risk' ? 'bg-red-100 text-red-700' : tone === 'good' ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-700')}>
           {icon}
         </div>
       </div>
@@ -245,10 +292,10 @@ function RelatedReviewList({ items }: { items: EvidenceReview[] }) {
               <p className="mt-0.5 text-xs text-slate-500">{[review.platform, review.date].filter(Boolean).join(' · ')}</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Badge className={review.sentiment === 'negative' ? 'bg-rose-50 text-rose-700' : review.sentiment === 'neutral' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}>
+              <Badge className={review.sentiment === 'negative' ? 'bg-red-100 text-red-800' : review.sentiment === 'neutral' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}>
                 {review.sentiment === 'negative' ? 'Tiêu cực' : review.sentiment === 'neutral' ? 'Trung tính' : 'Tích cực'}
               </Badge>
-              <Badge className="bg-amber-50 text-amber-700">{review.rating} sao</Badge>
+              <Badge className="bg-amber-100 text-amber-800">{review.rating} sao</Badge>
             </div>
           </div>
           <p className="mt-3 text-sm leading-6 text-slate-700">{review.content}</p>
@@ -259,10 +306,90 @@ function RelatedReviewList({ items }: { items: EvidenceReview[] }) {
 }
 
 export function AiAnalysisHome() {
+  const [overview, setOverview] = useState<AnalysisOverviewResponse>({
+    jobs: seedAnalysisJobs,
+    modelRuns: seedModelRuns,
+    promptVersions: seedPromptVersions,
+  });
+  const [analysisSource, setAnalysisSource] = useState<'backend' | 'mock'>('mock');
+  const [analysisLoading, setAnalysisLoading] = useState(true);
+  const [analysisRunning, setAnalysisRunning] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [pipeline, setPipeline] = useState<PipelineRunResult | null>(null);
+
   const weakest = [...aspects].sort((a, b) => a.score - b.score)[0];
   const strongest = [...aspects].sort((a, b) => b.score - a.score)[0];
   const negativeHotspots = aspects.filter((item) => item.negative >= 23);
   const averageScore = (aspects.reduce((sum, item) => sum + item.score, 0) / aspects.length).toFixed(1);
+  const latestJob = overview.jobs[0] ?? seedAnalysisJobs[0];
+  const modelRunCount = overview.modelRuns.length;
+  const activePromptCount = overview.promptVersions.filter((item) => item.status === 'active').length;
+  const completedSteps = pipeline?.steps.filter((step) => step.status === 'completed').length ?? 0;
+
+  useEffect(() => {
+    let active = true;
+
+    fetch('/api/analysis')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+        const source = response.headers.get('x-data-source') === 'backend' ? 'backend' : 'mock';
+        const data = (await response.json()) as AnalysisOverviewResponse;
+        if (!active) return;
+        setOverview({
+          jobs: data.jobs.length > 0 ? data.jobs : seedAnalysisJobs,
+          modelRuns: data.modelRuns,
+          promptVersions: data.promptVersions.length > 0 ? data.promptVersions : seedPromptVersions,
+        });
+        setAnalysisSource(source);
+        setAnalysisError(null);
+      })
+      .catch(() => {
+        if (!active) return;
+        setOverview({
+          jobs: seedAnalysisJobs,
+          modelRuns: seedModelRuns,
+          promptVersions: seedPromptVersions,
+        });
+        setAnalysisSource('mock');
+        setAnalysisError('Không tải được dấu vết AI trực tiếp, đang hiển thị dữ liệu mẫu.');
+      })
+      .finally(() => {
+        if (active) setAnalysisLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const runPipeline = async () => {
+    if (analysisRunning) return;
+    setAnalysisRunning(true);
+    setAnalysisError(null);
+
+    try {
+      const response = await fetch('/api/analysis/run', { method: 'POST' });
+      if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+
+      const source = response.headers.get('x-data-source') === 'backend' ? 'backend' : 'mock';
+      const data = (await response.json()) as AnalysisRunResponse;
+
+      setPipeline(data.pipeline);
+      setAnalysisSource(source);
+      setOverview((current) => ({
+        jobs: [data.job, ...current.jobs.filter((job) => job.id !== data.job.id)],
+        modelRuns: [
+          ...data.modelRuns,
+          ...current.modelRuns.filter((run) => run.analysisJobId !== data.job.id),
+        ],
+        promptVersions: current.promptVersions,
+      }));
+    } catch {
+      setAnalysisError('Không chạy được pipeline AI. Kiểm tra backend/FastAPI rồi thử lại.');
+    } finally {
+      setAnalysisRunning(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -288,24 +415,73 @@ export function AiAnalysisHome() {
         <SectionHeader
           title="Dấu vết xử lý AI"
           description="Theo dõi tác vụ phân tích, lần chạy mô hình và phiên bản mẫu lệnh để kiểm tra kết quả AI có nguồn gốc rõ ràng."
+          action={
+            <button
+              type="button"
+              onClick={runPipeline}
+              disabled={analysisRunning}
+              className="inline-flex items-center gap-2 rounded-lg bg-slate-950 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+            >
+              <PlayCircle className="h-4 w-4" />
+              {analysisRunning ? 'Đang chạy pipeline…' : 'Chạy pipeline AI'}
+            </button>
+          }
         />
+        {(analysisLoading || analysisError || analysisSource === 'mock') && (
+          <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+            <p className="text-sm font-semibold text-slate-700">
+              {analysisLoading
+                ? 'Đang tải dấu vết AI…'
+                : analysisError ?? 'Đang hiển thị dữ liệu mẫu; backend chưa trả dữ liệu thật.'}
+            </p>
+          </div>
+        )}
         <div className="grid gap-3 md:grid-cols-3">
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
             <p className="text-xs font-semibold text-slate-500">Tác vụ phân tích</p>
-            <p className="mt-1 text-2xl font-bold text-slate-950">{analysisStatusLabel(analysisJobs[0]?.status)}</p>
-            <p className="mt-1 text-sm text-slate-600">{analysisJobs[0]?.processedReviews ?? 0}/{analysisJobs[0]?.totalReviews ?? 0} đánh giá đã xử lý</p>
+            <p className="mt-1 text-2xl font-bold text-slate-950">{analysisStatusLabel(latestJob?.status)}</p>
+            <p className="mt-1 text-sm text-slate-600">{latestJob?.processedReviews ?? 0}/{latestJob?.totalReviews ?? 0} đánh giá đã xử lý</p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
             <p className="text-xs font-semibold text-slate-500">Lần chạy mô hình</p>
-            <p className="mt-1 text-2xl font-bold text-slate-950">{modelRuns.length}</p>
+            <p className="mt-1 text-2xl font-bold text-slate-950">{modelRunCount}</p>
             <p className="mt-1 text-sm text-slate-600">Khía cạnh, cảm xúc, gom cụm, khuyến nghị</p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
             <p className="text-xs font-semibold text-slate-500">Phiên bản mẫu lệnh</p>
-            <p className="mt-1 text-2xl font-bold text-slate-950">{promptVersions.filter((item) => item.status === 'active').length}</p>
+            <p className="mt-1 text-2xl font-bold text-slate-950">{activePromptCount}</p>
             <p className="mt-1 text-sm text-slate-600">Mẫu lệnh đang dùng cho MVP</p>
           </div>
         </div>
+        {pipeline && (
+          <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50/50 p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-emerald-950">Pipeline vừa chạy: {pipelineModeLabel(pipeline.analysisMode)}</p>
+                <p className="mt-1 text-xs font-semibold text-emerald-700">
+                  {completedSteps}/{pipeline.steps.length} bước hoàn tất · job {pipeline.analysisJobId ?? 'chưa có mã'}
+                </p>
+              </div>
+              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${pipelineStatusClass(pipeline.status)}`}>
+                {pipelineStatusLabel(pipeline.status)}
+              </span>
+            </div>
+            <div className="grid gap-2 md:grid-cols-3">
+              {pipeline.steps.map((step) => (
+                <div key={step.id} className="rounded-lg border border-emerald-100 bg-white p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs font-semibold text-slate-700">{step.label}</p>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${pipelineStatusClass(step.status)}`}>
+                      {pipelineStatusLabel(step.status)}
+                    </span>
+                  </div>
+                  {step.detail && <p className="mt-2 text-xs text-slate-500">{step.detail}</p>}
+                  {step.error && <p className="mt-2 text-xs font-semibold text-red-700">{step.error}</p>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </Card>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(360px,0.7fr)]">
@@ -314,22 +490,22 @@ export function AiAnalysisHome() {
             <SectionHeader title="Cảm xúc theo khía cạnh" description="Tỷ lệ tích cực, trung tính và tiêu cực trên từng chủ đề dịch vụ." />
             <StackedBarChart data={aspects.map((item) => ({ label: item.name, positive: item.positive, neutral: item.neutral, negative: item.negative }))} />
             <div className="mt-4 flex flex-wrap gap-3 text-xs font-semibold text-slate-500">
-              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Tích cực</span>
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-green-500" />Tích cực</span>
               <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-amber-400" />Trung tính</span>
-              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-rose-500" />Tiêu cực</span>
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-red-600" />Tiêu cực</span>
             </div>
           </Card>
 
           <Card>
             <SectionHeader title="Điểm dịch vụ theo radar" description="Tổng hợp chất lượng theo các khía cạnh cốt lõi." />
-            <RadarChart labels={aspects.map((item) => item.name)} series={[{ name: 'ReviewAI Resort', color: '#0f766e', values: aspects.map((item) => item.score) }]} />
+            <RadarChart labels={aspects.map((item) => item.name)} series={[{ name: 'ReviewAI Resort', color: '#059669', values: aspects.map((item) => item.score) }]} />
           </Card>
         </div>
 
         <div className="space-y-6">
-          <Card className="border-rose-200 bg-rose-50/40">
+          <Card className="border-red-200 bg-red-50/40">
             <div className="flex items-start gap-3">
-              <div className="rounded-lg bg-rose-100 p-2 text-rose-700"><AlertTriangle className="h-5 w-5" /></div>
+              <div className="rounded-lg bg-red-100 p-2 text-red-700"><AlertTriangle className="h-5 w-5" /></div>
               <div>
                 <h2 className="font-semibold text-slate-950">Điểm cần ưu tiên</h2>
                 <p className="mt-2 text-sm leading-6 text-slate-700">
@@ -346,10 +522,10 @@ export function AiAnalysisHome() {
                 <div key={item.name} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <div className="flex items-center justify-between gap-3">
                     <p className="font-semibold text-slate-950">{item.name}</p>
-                    <Badge className="bg-rose-50 text-rose-700">{item.negative}% tiêu cực</Badge>
+                    <Badge className="bg-red-100 text-red-800">{item.negative}% tiêu cực</Badge>
                   </div>
                   <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200">
-                    <div className="h-full rounded-full bg-rose-500" style={{ width: `${item.negative}%` }} />
+                    <div className="h-full rounded-full bg-red-600" style={{ width: `${item.negative}%` }} />
                   </div>
                 </div>
               ))}
@@ -367,7 +543,7 @@ export function AiAnalysisHome() {
                         <p className="font-semibold text-slate-950">{item.aspect}</p>
                         <p className="mt-1 text-xs text-slate-500">{item.reason}</p>
                       </div>
-                      <Badge className={item.confidence < 80 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}>
+                      <Badge className={item.confidence < 80 ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}>
                         AI chắc chắn {item.confidence}%
                       </Badge>
                     </div>
@@ -473,9 +649,12 @@ export function RecurringIssuesHome() {
       />
 
       {loading && (
-        <Card className="border-blue-200 bg-blue-50/50">
-          <p className="text-sm font-semibold text-blue-700">Đang tải cụm vấn đề từ hệ thống…</p>
-        </Card>
+        <KineticDotsLoader
+          className="rounded-lg border border-blue-200 bg-blue-50/50 shadow-sm"
+          minHeight={180}
+          message="Đang tải cụm vấn đề..."
+          delayedMessage="Đang gom bằng chứng review và mức độ lặp lại."
+        />
       )}
       {!loading && error && (
         <Card className="border-amber-200 bg-amber-50/60">
@@ -500,7 +679,7 @@ export function RecurringIssuesHome() {
           <Card>
             <SectionHeader title="Tần suất vấn đề" description="Chọn một cụm để xem đánh giá liên quan và hướng xử lý." />
             <BarChart
-              data={issues.map((item) => ({ label: item.title, value: item.frequency, color: item.severity === 'Cao' ? '#dc2626' : '#f59e0b' }))}
+              data={issues.map((item) => ({ label: item.title, value: item.frequency, color: item.severity === 'Cao' ? '#DC2626' : '#F59E0B' }))}
               activeLabel={selected?.title}
               onSelect={(label) => setSelectedId(issues.find((item) => item.title === label)?.id ?? selectedId)}
             />
@@ -524,7 +703,7 @@ export function RecurringIssuesHome() {
                   onClick={() => setSelectedId(issue.id)}
                   className={cx(
                     'w-full rounded-lg border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-sm',
-                    selected?.id === issue.id ? 'border-emerald-300 bg-emerald-50/60 ring-4 ring-emerald-50' : 'border-slate-200 bg-white',
+                    selected?.id === issue.id ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white',
                   )}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">

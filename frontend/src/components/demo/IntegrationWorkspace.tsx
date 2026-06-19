@@ -119,20 +119,20 @@ function statusMeta(status: Connector['status']) {
   if (status === 'healthy') {
     return {
       label: 'Ổn định',
-      className: 'bg-emerald-50 text-emerald-700',
+      className: 'bg-green-100 text-green-800',
       icon: CheckCircle2,
     };
   }
   if (status === 'warning') {
     return {
       label: 'Cần theo dõi',
-      className: 'bg-amber-50 text-amber-700',
+      className: 'bg-amber-100 text-amber-800',
       icon: AlertTriangle,
     };
   }
   return {
     label: 'Mất kết nối',
-    className: 'bg-rose-50 text-rose-700',
+    className: 'bg-red-100 text-red-800',
     icon: WifiOff,
   };
 }
@@ -151,10 +151,10 @@ function StatCard({
   tone?: 'emerald' | 'blue' | 'amber' | 'rose';
 }) {
   const toneClass = {
-    emerald: 'bg-emerald-50 text-emerald-700',
-    blue: 'bg-blue-50 text-blue-700',
-    amber: 'bg-amber-50 text-amber-700',
-    rose: 'bg-rose-50 text-rose-700',
+    emerald: 'bg-green-100 text-green-800',
+    blue: 'bg-blue-100 text-blue-700',
+    amber: 'bg-amber-100 text-amber-800',
+    rose: 'bg-red-100 text-red-800',
   }[tone];
 
   return (
@@ -195,19 +195,28 @@ function ConnectorCard({
 
   return (
     <article
+      role="button"
+      tabIndex={0}
+      onClick={() => onSelect(connector.platform)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onSelect(connector.platform);
+        }
+      }}
       className={cx(
-        'rounded-lg border bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-sm',
-        selected ? 'border-emerald-300 ring-4 ring-emerald-50' : 'border-slate-200',
+        'cursor-pointer rounded-lg border bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-sm',
+        selected ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200',
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <button type="button" onClick={() => onSelect(connector.platform)} className="min-w-0 text-left">
+        <div className="min-w-0 text-left">
           <div className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: platformColors[connector.platform] }} />
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{connector.platform}</p>
           </div>
           <h2 className="mt-2 font-semibold text-slate-950">{connector.label}</h2>
-        </button>
+        </div>
         <Badge className={meta.className}>
           <Icon className="mr-1 h-3.5 w-3.5" />
           {meta.label}
@@ -231,7 +240,10 @@ function ConnectorCard({
       <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"
-          onClick={() => onToggle(connector.platform)}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggle(connector.platform);
+          }}
           className={cx(
             'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition',
             connected ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50' : 'bg-emerald-600 text-white hover:bg-emerald-700',
@@ -242,7 +254,10 @@ function ConnectorCard({
         </button>
         <button
           type="button"
-          onClick={() => onSync(connector.platform)}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSync(connector.platform);
+          }}
           disabled={!connected || syncing}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -366,7 +381,7 @@ export function IntegrationsHome() {
                 <div key={`${event.time}-${event.source}`} className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-[72px_120px_1fr]">
                   <span className="text-sm font-semibold text-slate-500">{event.time}</span>
                   <span className="text-sm font-semibold text-slate-950">{event.source}</span>
-                  <span className={cx('text-sm', event.type === 'error' ? 'text-rose-700' : event.type === 'warning' ? 'text-amber-700' : 'text-slate-600')}>{event.message}</span>
+                  <span className={cx('text-sm', event.type === 'error' ? 'text-red-700' : event.type === 'warning' ? 'text-amber-800' : 'text-slate-600')}>{event.message}</span>
                 </div>
               ))}
             </div>
@@ -376,7 +391,14 @@ export function IntegrationsHome() {
         <div className="space-y-6">
           <Card>
             <SectionHeader title="Sức khỏe đồng bộ" description="Đường liền là tỷ lệ thành công, đường đứt là SLA mục tiêu." />
-            <LineChart points={syncTrend} color="#059669" secondaryColor="#94a3b8" suffix="%" />
+            <LineChart
+              points={syncTrend}
+              color="#059669"
+              secondaryColor="#94a3b8"
+              valueFormatter={(value) => `${Math.round(value)}%`}
+              primaryLabel="Thành công"
+              secondaryLabel="SLA mục tiêu"
+            />
           </Card>
 
           <Card>
@@ -384,11 +406,11 @@ export function IntegrationsHome() {
             <BarChart data={reviewVolume} activeLabel={selected} onSelect={(label) => setSelected(label as Platform)} />
           </Card>
 
-          <Card className={selectedConnector.status === 'offline' || !connected[selected] ? 'border-rose-200 bg-rose-50/40' : undefined}>
+          <Card className={selectedConnector.status === 'offline' || !connected[selected] ? 'border-red-200 bg-red-50/40' : undefined}>
             <SectionHeader title="Chi tiết kết nối" description={selectedConnector.label} />
             <div className="space-y-4">
               <div className="flex items-start gap-3 rounded-lg bg-white p-4">
-                <span className="rounded-lg bg-emerald-50 p-2 text-emerald-700">
+                <span className="rounded-lg bg-green-100 p-2 text-green-800">
                   <ShieldCheck className="h-5 w-5" />
                 </span>
                 <div>

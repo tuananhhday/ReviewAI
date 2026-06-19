@@ -8,7 +8,7 @@ The frontend calls `/api/*`; each proxy route calls the NestJS backend when
 errors should be hardened to remain explicit backend errors; track this in
 `CLEANUP_BACKLOG.md` before production use.
 
-Last verified locally: 2026-06-14.
+Last verified locally: 2026-06-19.
 
 ## Contract Rules
 
@@ -28,6 +28,7 @@ Create `frontend/.env.local` for local backend integration:
 ```env
 BACKEND_API_URL=http://localhost:3005
 BACKEND_API_TIMEOUT_MS=2500
+BACKEND_PIPELINE_TIMEOUT_MS=180000
 BACKEND_DEMO_HOTEL_ID=1
 BACKEND_ADMIN_EMAIL=admin@ai20k.com
 BACKEND_ADMIN_PASSWORD=123456
@@ -37,6 +38,10 @@ BACKEND_DEMO_PLATFORM_ID=1
 
 The backend must run at `http://localhost:3005/api` and accept JWT login at
 `POST /api/auth/login`.
+
+Protected app routes are guarded by `frontend/src/proxy.ts` using the
+`reviewai-auth-token` cookie. Public marketing routes include `/`, `/danh-cho-ai`,
+`/tich-hop`, and `/demo`.
 
 ## Core Data Flow
 
@@ -130,7 +135,34 @@ Response:
     failed?: Array<{ index: number; reason: string }>;
     imported?: unknown[];
   };
-  pipeline: unknown | null;
+  pipeline: PipelineRunResult | null;
+}
+```
+
+When `runPipeline` is true and the backend pipeline succeeds, `pipeline` is a
+normalized summary mapped from `POST /api/pipeline/hotels/:hotelId/run`:
+
+```ts
+{
+  hotelId: string;
+  status: 'completed' | 'completed_with_errors' | 'failed' | 'running' | 'skipped' | 'unknown';
+  analysisMode: 'fastapi-ai-service' | 'rule-based-fallback' | 'unknown';
+  analysisJobId?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  durationMs?: number;
+  steps: Array<{
+    id: string;
+    label: string;
+    status: PipelineRunResult['status'];
+    total?: number;
+    processed?: number;
+    created?: number;
+    generated?: number;
+    failed?: number;
+    error?: string;
+    detail?: string;
+  }>;
 }
 ```
 
@@ -158,8 +190,16 @@ Current error behavior:
 {
   job: AnalysisJob;
   modelRuns: ModelRun[];
+  pipeline: PipelineRunResult | null;
 }
 ```
+
+The proxy calls `POST /api/pipeline/hotels/:hotelId/run`. The backend pipeline
+now attempts FastAPI AI first (`/api/v1/ai/analyze-review-batch`) and falls back
+to rule-based analysis if the AI service is unavailable. The returned pipeline
+summary exposes translation, review analysis, issue clustering, insights,
+recommendations, trend metrics, embedding generation, competitor comparison, and
+dashboard report steps.
 
 ### GET `/api/analysis/status/[jobId]`
 
@@ -244,11 +284,20 @@ Backend response is mapped from `{ answer, context }` into:
   topics?: string[];
   confidence?: number;
   evidence?: string[];
+  evidenceReviews?: Array<{
+    id: string;
+    score: number;
+    rating: number | null;
+    title?: string | null;
+    text: string;
+  }>;
   links?: Array<{ label: string; route: string }>;
 }
 ```
 
-Backend `context` also includes **`relevantReviews`** — top review matches from **pgvector semantic search** (MiniLM 384d, cosine KNN):
+Backend `context` also includes **`relevantReviews`** — top review matches from
+**pgvector semantic search** (MiniLM 384d, cosine KNN). The frontend maps those
+items into chat evidence lines and `evidenceReviews`:
 
 ```ts
 context: {
@@ -299,8 +348,8 @@ The smoke script checks:
 
 - Backend direct login and `GET /api/organizations`.
 - Frontend proxy routes and `x-data-source`.
-- Rendered pages: `/dashboard`, `/reviews`, `/recurring-issues`, `/priorities`,
-  `/trends`, `/reviews/import`, `/ai-assistant`.
+- Rendered pages: `/`, `/demo`, `/dashboard`, `/reviews`, `/recurring-issues`,
+  `/priorities`, `/trends`, `/reviews/import`, `/ai-assistant`.
 
 ## Backend Handoff Checklist
 

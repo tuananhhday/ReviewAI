@@ -6,6 +6,9 @@ import type {
   ModelRun,
   PeriodType,
   PlatformCode,
+  PipelineAnalysisMode,
+  PipelineRunResult,
+  PipelineStepStatus,
   ProcessingStatus,
   PromptVersion,
   Recommendation,
@@ -244,6 +247,32 @@ export function mapBackendPromptVersion(value: unknown): PromptVersion {
   };
 }
 
+export function mapBackendPipelineRun(value: unknown): PipelineRunResult {
+  const row = toRecord(value);
+  const steps = toRecord(row.steps);
+
+  return {
+    hotelId: stringValue(row.hotelId),
+    status: toPipelineStepStatus(row.status),
+    analysisMode: toPipelineAnalysisMode(row.analysisMode),
+    analysisJobId: optionalString(row.analysisJobId),
+    startedAt: optionalDate(row.startedAt),
+    finishedAt: optionalDate(row.finishedAt),
+    durationMs: optionalNumber(row.durationMs),
+    steps: [
+      mapPipelineStep('translation', 'Dịch và chuẩn hóa', steps.translation),
+      mapPipelineStep('analyzeReviews', 'Phân tích review', steps.analyzeReviews),
+      mapPipelineStep('issueClusters', 'Gom cụm vấn đề', steps.issueClusters),
+      mapPipelineStep('insights', 'Tạo insight', steps.insights),
+      mapPipelineStep('recommendations', 'Đề xuất hành động', steps.recommendations),
+      mapPipelineStep('trendMetrics', 'Tính xu hướng', steps.trendMetrics),
+      mapPipelineStep('embeddings', 'Sinh embedding', steps.embeddings),
+      mapPipelineStep('competitorComparisons', 'So sánh đối thủ', steps.competitorComparisons),
+      mapPipelineStep('dashboardReport', 'Tạo báo cáo', steps.dashboardReport),
+    ],
+  };
+}
+
 function createTrendMetric(
   id: unknown,
   hotelId: string,
@@ -286,6 +315,11 @@ function numberValue(value: unknown, fallback = 0): number {
     return Number.isFinite(parsed) ? parsed : fallback;
   }
   return fallback;
+}
+
+function optionalNumber(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  return numberValue(value);
 }
 
 function dateValue(value: unknown): string {
@@ -376,9 +410,101 @@ function toPeriodType(value: unknown): PeriodType {
 function toAnalysisStatus(value: unknown): AnalysisJobStatus {
   const normalized = stringValue(value).toLowerCase();
   if (normalized === 'running') return 'running';
+  if (normalized === 'completed_with_errors') return 'completed_with_errors';
   if (normalized === 'completed' || normalized === 'success') return 'completed';
   if (normalized === 'failed' || normalized === 'error') return 'failed';
   return 'queued';
+}
+
+function toPipelineAnalysisMode(value: unknown): PipelineAnalysisMode {
+  const normalized = stringValue(value).toLowerCase();
+  if (normalized === 'fastapi-ai-service') return 'fastapi-ai-service';
+  if (normalized === 'rule-based-fallback') return 'rule-based-fallback';
+  return 'unknown';
+}
+
+function toPipelineStepStatus(value: unknown): PipelineStepStatus {
+  const normalized = stringValue(value).toLowerCase();
+  if (normalized === 'completed_with_errors') return 'completed_with_errors';
+  if (normalized === 'completed' || normalized === 'success') return 'completed';
+  if (normalized === 'failed' || normalized === 'error') return 'failed';
+  if (normalized === 'running') return 'running';
+  if (normalized === 'skipped') return 'skipped';
+  return 'unknown';
+}
+
+function mapPipelineStep(id: string, label: string, value: unknown) {
+  const row = toRecord(value);
+  const error = optionalString(row.error ?? row.errorMessage);
+  const total = firstOptionalNumber(
+    row.total,
+    row.totalReviews,
+    row.totalIssues,
+    row.totalRecommendations,
+    row.totalReports,
+  );
+  const processed = firstOptionalNumber(
+    row.processedReviews,
+    row.analyzed,
+    row.importedCount,
+    row.generated,
+  );
+  const created = firstOptionalNumber(
+    row.totalClusters,
+    row.totalInsights,
+    row.totalRecommendations,
+    row.created,
+  );
+  const generated = firstOptionalNumber(row.generated, row.totalEmbeddings);
+  const failed = firstOptionalNumber(row.failedCount, row.failedReviews, row.failed);
+  const status =
+    error ? 'failed' : row.status ? toPipelineStepStatus(row.status) : inferPipelineStepStatus(row);
+
+  return {
+    id,
+    label,
+    status,
+    total,
+    processed,
+    created,
+    generated,
+    failed,
+    error,
+    detail: buildPipelineStepDetail({ total, processed, created, generated, failed }),
+  };
+}
+
+function inferPipelineStepStatus(row: BackendRecord): PipelineStepStatus {
+  if (Object.keys(row).length === 0) return 'skipped';
+  const failed = firstOptionalNumber(row.failedCount, row.failedReviews, row.failed);
+  if (failed && failed > 0) return 'completed_with_errors';
+  return 'completed';
+}
+
+function firstOptionalNumber(...values: unknown[]): number | undefined {
+  for (const value of values) {
+    const parsed = optionalNumber(value);
+    if (parsed !== undefined) return parsed;
+  }
+  return undefined;
+}
+
+function buildPipelineStepDetail(input: {
+  total?: number;
+  processed?: number;
+  created?: number;
+  generated?: number;
+  failed?: number;
+}): string | undefined {
+  const parts = [
+    input.total !== undefined ? `Tổng ${input.total}` : null,
+    input.processed !== undefined ? `Xử lý ${input.processed}` : null,
+    input.created !== undefined ? `Tạo ${input.created}` : null,
+    input.generated !== undefined ? `Sinh ${input.generated}` : null,
+    input.failed !== undefined && input.failed > 0 ? `Lỗi ${input.failed}` : null,
+  ].filter(Boolean);
+
+  return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 
 function toJobType(value: unknown): AnalysisJob['jobType'] {

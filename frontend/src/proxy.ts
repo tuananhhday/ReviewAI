@@ -13,6 +13,7 @@ const PUBLIC_PATHS = new Set([
   '/login/google',
   '/danh-cho-ai',
   '/tich-hop',
+  '/demo',
 ]);
 
 function isPublicPath(pathname: string): boolean {
@@ -30,7 +31,7 @@ function readToken(request: NextRequest): string | null {
   return null;
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const token = readToken(request);
   const hasValidToken = token ? isJwtValid(token) : false;

@@ -152,7 +152,7 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
             <ReviewAILogo variant="icon" size="sm" label="Trợ lý ReviewAI" />
             <div className="min-w-0">
               <p className="font-label-md font-bold text-on-surface truncate">Trợ lý ReviewAI</p>
-              <p className="text-[11px] text-on-surface-variant truncate">Topic · confidence · evidence</p>
+              <p className="text-[11px] text-on-surface-variant truncate">Chủ đề · độ chắc chắn · bằng chứng</p>
             </div>
           </div>
           <div className="flex items-center gap-xs shrink-0">

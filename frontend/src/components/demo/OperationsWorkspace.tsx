@@ -16,6 +16,7 @@ import { alerts as seedAlerts, recommendationRecords } from '@/lib/demo-data';
 import type { Recommendation } from '@/types/schema';
 import { DemoPageHeader } from './DemoPageHeader';
 import { showFlashMessage } from '@/lib/ui-feedback';
+import { KineticDotsLoader } from '@/components/ui/KineticDotsLoader';
 
 type AlertItem = (typeof seedAlerts)[number];
 
@@ -69,29 +70,29 @@ function Badge({ children, className }: { children: React.ReactNode; className?:
 }
 
 function severityClass(severity: string) {
-  if (severity === 'Nghiêm trọng' || severity.includes('Nghi')) return 'bg-rose-50 text-rose-700';
-  if (severity === 'Cao') return 'bg-amber-50 text-amber-700';
-  return 'bg-blue-50 text-blue-700';
+  if (severity === 'Nghiêm trọng' || severity.includes('Nghi')) return 'bg-red-100 text-red-800';
+  if (severity === 'Cao') return 'bg-amber-100 text-amber-800';
+  return 'bg-blue-100 text-blue-700';
 }
 
 function statusClass(status: string) {
-  if (status.includes('Đang')) return 'bg-blue-50 text-blue-700';
-  if (status.includes('Hoàn') || status.includes('Đã xử lý')) return 'bg-emerald-50 text-emerald-700';
-  if (status.includes('Mới') || status.includes('Đã xem')) return 'bg-amber-50 text-amber-700';
-  if (status.includes('Từ chối')) return 'bg-rose-50 text-rose-700';
+  if (status.includes('Đang')) return 'bg-blue-100 text-blue-700';
+  if (status.includes('Hoàn') || status.includes('Đã xử lý')) return 'bg-green-100 text-green-800';
+  if (status.includes('Mới') || status.includes('Đã xem')) return 'bg-amber-100 text-amber-800';
+  if (status.includes('Từ chối')) return 'bg-red-100 text-red-800';
   return 'bg-slate-100 text-slate-700';
 }
 
 function statusDotClass(status: string, selected: boolean) {
   if (selected) {
     if (status.includes('Đang')) return 'bg-blue-700 text-white ring-4 ring-blue-100';
-    if (status.includes('Hoàn')) return 'bg-emerald-700 text-white ring-4 ring-emerald-100';
-    if (status.includes('Từ chối')) return 'bg-rose-700 text-white ring-4 ring-rose-100';
+    if (status.includes('Hoàn')) return 'bg-green-700 text-white ring-4 ring-green-100';
+    if (status.includes('Từ chối')) return 'bg-red-700 text-white ring-4 ring-red-100';
     return 'bg-amber-600 text-white ring-4 ring-amber-100';
   }
   if (status.includes('Đang')) return 'bg-blue-500 text-white hover:bg-blue-600';
   if (status.includes('Hoàn')) return 'bg-emerald-500 text-white hover:bg-emerald-600';
-  if (status.includes('Từ chối')) return 'bg-rose-500 text-white hover:bg-rose-600';
+  if (status.includes('Từ chối')) return 'bg-red-600 text-white hover:bg-red-700';
   return 'bg-amber-500 text-white hover:bg-amber-600';
 }
 
@@ -99,12 +100,12 @@ function statusButtonClass(status: string, active: boolean) {
   if (!active) {
     if (status.includes('Đang')) return 'border-blue-200 text-blue-700 hover:bg-blue-50';
     if (status.includes('Hoàn')) return 'border-emerald-200 text-emerald-700 hover:bg-emerald-50';
-    if (status.includes('Từ chối')) return 'border-rose-200 text-rose-700 hover:bg-rose-50';
+    if (status.includes('Từ chối')) return 'border-red-200 text-red-700 hover:bg-red-50';
     return 'border-amber-200 text-amber-700 hover:bg-amber-50';
   }
   if (status.includes('Đang')) return 'border-blue-700 bg-blue-700 text-white';
   if (status.includes('Hoàn')) return 'border-emerald-700 bg-emerald-700 text-white';
-  if (status.includes('Từ chối')) return 'border-rose-700 bg-rose-700 text-white';
+  if (status.includes('Từ chối')) return 'border-red-700 bg-red-700 text-white';
   return 'border-amber-600 bg-amber-600 text-white';
 }
 
@@ -154,7 +155,7 @@ function AlertCard({
     <article
       className={cx(
         'rounded-lg border bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-sm',
-        selected ? 'border-emerald-300 ring-4 ring-emerald-50' : critical ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200',
+        selected ? 'border-emerald-300 bg-emerald-50/40' : critical ? 'border-red-200 bg-red-50/40' : 'border-slate-200',
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -165,7 +166,7 @@ function AlertCard({
         <div className="flex flex-wrap gap-2">
           <Badge className={severityClass(alert.severity)}>{alert.severity}</Badge>
           <Badge className="bg-slate-100 text-slate-700">{slaForAlert(alert)}</Badge>
-          <Badge className={confidence < 70 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}>
+          <Badge className={confidence < 70 ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}>
             AI chắc chắn {confidence}%
           </Badge>
         </div>
@@ -198,7 +199,7 @@ function PriorityBadge({ item }: { item: PriorityItem }) {
   return (
     <div className="flex flex-wrap justify-end gap-2">
       <Badge className={statusClass(item.status)}>{item.status}</Badge>
-      <Badge className={priorityConfidence(item) < 75 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}>
+      <Badge className={priorityConfidence(item) < 75 ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}>
         AI {priorityConfidence(item)}%
       </Badge>
     </div>
@@ -282,10 +283,10 @@ export function AlertsHome() {
       />
 
       <div className="grid gap-4 md:grid-cols-3">
-        <Card className="border-rose-200 bg-rose-50/40">
+        <Card className="border-red-200 bg-red-50/40">
           <p className="text-sm font-medium text-slate-500">Nghiêm trọng</p>
           <p className="mt-2 text-3xl font-bold text-slate-950">{items.filter((item) => item.severity.includes('Nghi')).length}</p>
-          <p className="mt-2 text-sm font-semibold text-rose-700">Cần xử lý trong 2h</p>
+          <p className="mt-2 text-sm font-semibold text-red-700">Cần xử lý trong 2h</p>
         </Card>
         <Card>
           <p className="text-sm font-medium text-slate-500">Đang mở</p>
@@ -361,7 +362,7 @@ export function AlertsHome() {
             <div className="mt-3 flex flex-wrap gap-2">
               <Badge className="bg-slate-100 text-slate-700">{slaForAlert(selected)}</Badge>
               <Badge className={statusClass(selected.status)}>{selected.status}</Badge>
-              <Badge className={alertConfidence(selected) < 70 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}>
+              <Badge className={alertConfidence(selected) < 70 ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}>
                 AI chắc chắn {alertConfidence(selected)}%
               </Badge>
             </div>
@@ -461,9 +462,12 @@ export function PrioritiesHome() {
       />
 
       {loading && (
-        <Card className="border-blue-200 bg-blue-50/50">
-          <p className="text-sm font-semibold text-blue-700">Đang tải hành động ưu tiên từ hệ thống…</p>
-        </Card>
+        <KineticDotsLoader
+          className="rounded-lg border border-blue-200 bg-blue-50/50 shadow-sm"
+          minHeight={180}
+          message="Đang tải hành động ưu tiên..."
+          delayedMessage="Đang xếp hạng tác động và mức độ khẩn cấp."
+        />
       )}
       {!loading && error && (
         <Card className="border-amber-200 bg-amber-50/60">
@@ -582,7 +586,7 @@ export function PrioritiesHome() {
               onClick={() => setSelectedId(item.id)}
               className={cx(
                 'rounded-lg border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-sm',
-                selectedId === item.id ? 'border-emerald-300 bg-emerald-50/60 ring-4 ring-emerald-50' : 'border-slate-200 bg-white',
+                selectedId === item.id ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white',
               )}
             >
               <div className="flex items-start justify-between gap-2">

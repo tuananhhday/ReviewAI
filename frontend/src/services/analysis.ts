@@ -4,10 +4,24 @@ import { analysisJobs, modelRuns, promptVersions } from '@/lib/demo-data';
 import {
   mapBackendAnalysisJob,
   mapBackendModelRun,
+  mapBackendPipelineRun,
   mapBackendPromptVersion,
   toArray,
 } from './backend-adapters';
-import { backendResult, mockResult } from './data-source';
+import { backendResult, mockResult, type ServiceResult } from './data-source';
+import type { AnalysisJob, ModelRun, PipelineRunResult, PromptVersion } from '@/types/schema';
+
+export interface AnalysisOverviewData {
+  jobs: AnalysisJob[];
+  modelRuns: ModelRun[];
+  promptVersions: PromptVersion[];
+}
+
+export interface AnalysisRunData {
+  job: AnalysisJob;
+  modelRuns: ModelRun[];
+  pipeline: PipelineRunResult | null;
+}
 
 export async function getAnalysisOverviewData() {
   const backendData = await getBackendAnalysisOverview();
@@ -21,24 +35,37 @@ export async function getAnalysisOverviewData() {
   });
 }
 
-export async function runAnalysisJob() {
+export async function runAnalysisJob(): Promise<ServiceResult<AnalysisRunData>> {
   const hotelId = getBackendHotelId();
 
   if (isBackendConfigured() && hotelId) {
     try {
-      await fetchBackend(`/api/pipeline/hotels/${hotelId}/run`, {
-        method: 'POST',
-        auth: true,
-        timeoutMs: getPipelineTimeoutMs(),
-      });
+      const pipeline = mapBackendPipelineRun(
+        await fetchBackend(`/api/pipeline/hotels/${hotelId}/run`, {
+          method: 'POST',
+          auth: true,
+          timeoutMs: getPipelineTimeoutMs(),
+        }),
+      );
 
       const overview = await getBackendAnalysisOverview();
       if (overview) {
+        const job =
+          overview.jobs.find((item) => item.id === pipeline.analysisJobId) ??
+          overview.jobs[0] ??
+          analysisJobs[0];
         return backendResult({
-          job: overview.jobs[0] ?? analysisJobs[0],
-          modelRuns: overview.modelRuns,
+          job,
+          modelRuns: overview.modelRuns.filter((run) => run.analysisJobId === job.id),
+          pipeline,
         });
       }
+
+      return backendResult({
+        job: analysisJobs[0],
+        modelRuns: [],
+        pipeline,
+      });
     } catch {
       // Fall through to deterministic mock data when backend is unavailable.
     }
@@ -48,6 +75,33 @@ export async function runAnalysisJob() {
   return mockResult({
     job: analysisJobs[0],
     modelRuns,
+    pipeline: null,
+  });
+}
+
+export async function generateReviewEmbeddings() {
+  const hotelId = getBackendHotelId();
+
+  if (isBackendConfigured() && hotelId) {
+    try {
+      const result = await fetchBackend(`/api/review-embeddings/hotels/${hotelId}/generate`, {
+        method: 'POST',
+        auth: true,
+        timeoutMs: getPipelineTimeoutMs(),
+      });
+
+      return backendResult(result);
+    } catch {
+      // Fall through to deterministic mock data when backend is unavailable.
+    }
+  }
+
+  await simulateLatency();
+  return mockResult({
+    hotelId: hotelId ?? 'demo',
+    totalReviews: 0,
+    embeddingModel: null,
+    generated: 0,
   });
 }
 
@@ -78,7 +132,7 @@ export async function getAnalysisStatus(jobId: string) {
   });
 }
 
-async function getBackendAnalysisOverview() {
+async function getBackendAnalysisOverview(): Promise<AnalysisOverviewData | null> {
   const hotelId = getBackendHotelId();
   if (!isBackendConfigured() || !hotelId) return null;
 

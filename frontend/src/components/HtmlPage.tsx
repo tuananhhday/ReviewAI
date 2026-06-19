@@ -164,6 +164,39 @@ export function HtmlPage({ html, className }: HtmlPageProps) {
     const container = containerRef.current;
     if (!container) return;
 
+    const revealElements = Array.from(container.querySelectorAll<HTMLElement>('[data-reveal]'));
+    const shouldReduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let revealObserver: IntersectionObserver | null = null;
+    let revealFrameId: number | null = null;
+    let revealStartFrameId: number | null = null;
+
+    if (revealElements.length > 0) {
+      if (shouldReduceMotion || !('IntersectionObserver' in window)) {
+        revealElements.forEach((element) => element.classList.add('is-revealed'));
+      } else {
+        container.classList.add('reveal-ready');
+
+        revealFrameId = window.requestAnimationFrame(() => {
+          revealStartFrameId = window.requestAnimationFrame(() => {
+            revealObserver = new IntersectionObserver(
+              (entries) => {
+                entries.forEach((entry) => {
+                  if (!entry.isIntersecting) return;
+                  entry.target.classList.add('is-revealed');
+                  revealObserver?.unobserve(entry.target);
+                });
+              },
+              {
+                rootMargin: '0px 0px -8% 0px',
+                threshold: 0.14,
+              },
+            );
+            revealElements.forEach((element) => revealObserver?.observe(element));
+          });
+        });
+      }
+    }
+
     const windowWithDemoHandlers = window as typeof window & {
       togglePlatform?: (button: HTMLButtonElement) => void;
       switchTab?: (tab: string) => void;
@@ -327,6 +360,10 @@ export function HtmlPage({ html, className }: HtmlPageProps) {
     container.addEventListener('submit', handleSubmit, true);
 
     return () => {
+      if (revealFrameId !== null) window.cancelAnimationFrame(revealFrameId);
+      if (revealStartFrameId !== null) window.cancelAnimationFrame(revealStartFrameId);
+      revealObserver?.disconnect();
+      container.classList.remove('reveal-ready');
       delete windowWithDemoHandlers.togglePlatform;
       delete windowWithDemoHandlers.switchTab;
       container.removeEventListener('click', handleClick);

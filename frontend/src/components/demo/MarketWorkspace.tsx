@@ -19,6 +19,7 @@ import { competitors, trendData, type TimePoint, type TimeRange } from '@/lib/de
 import type { TrendMetric } from '@/types/schema';
 import { BarChart, LineChart, RadarChart } from './DemoCharts';
 import { DemoPageHeader } from './DemoPageHeader';
+import { KineticDotsLoader } from '@/components/ui/KineticDotsLoader';
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(' ');
@@ -99,14 +100,14 @@ function StatCard({
   tone?: 'neutral' | 'good' | 'risk';
 }) {
   return (
-    <Card className={cx(tone === 'good' && 'border-emerald-200 bg-emerald-50/40', tone === 'risk' && 'border-rose-200 bg-rose-50/40')}>
+    <Card className={cx(tone === 'good' && 'border-green-200 bg-green-50/40', tone === 'risk' && 'border-red-200 bg-red-50/40')}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-slate-500">{label}</p>
           <p className="mt-2 text-3xl font-bold text-slate-950">{value}</p>
-          <p className={cx('mt-2 text-sm font-semibold', tone === 'good' ? 'text-emerald-700' : tone === 'risk' ? 'text-rose-700' : 'text-slate-600')}>{note}</p>
+          <p className={cx('mt-2 text-sm font-semibold', tone === 'good' ? 'text-green-700' : tone === 'risk' ? 'text-red-700' : 'text-slate-600')}>{note}</p>
         </div>
-        <div className={cx('rounded-lg p-2', tone === 'good' ? 'bg-emerald-100 text-emerald-700' : tone === 'risk' ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700')}>
+        <div className={cx('rounded-lg p-2', tone === 'good' ? 'bg-green-100 text-green-800' : tone === 'risk' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700')}>
           {icon}
         </div>
       </div>
@@ -171,9 +172,12 @@ export function TrendsHome() {
       />
 
       {loading && (
-        <Card className="border-blue-200 bg-blue-50/50">
-          <p className="text-sm font-semibold text-blue-700">Đang tải dữ liệu xu hướng từ hệ thống…</p>
-        </Card>
+        <KineticDotsLoader
+          className="rounded-lg border border-blue-200 bg-blue-50/50 shadow-sm"
+          minHeight={180}
+          message="Đang tải dữ liệu xu hướng..."
+          delayedMessage="Đang dựng lại chuỗi thời gian và dự báo mới nhất."
+        />
       )}
       {!loading && error && (
         <Card className="border-amber-200 bg-amber-50/60">
@@ -201,9 +205,11 @@ export function TrendsHome() {
             <SectionHeader title="Điểm đánh giá theo thời gian" description="Đường chính là kỳ hiện tại, đường chấm là mốc so sánh trước đó." />
             <LineChart
               points={data.map((item) => ({ label: item.label, value: item.rating, secondary: Math.max(1, item.rating - 0.18) }))}
-              suffix=" sao"
-              color="#0f766e"
+              color="#059669"
               secondaryColor="#94a3b8"
+              valueFormatter={(value) => `${value.toFixed(1)} sao`}
+              primaryLabel="Kỳ hiện tại"
+              secondaryLabel="So sánh trước"
             />
             <div className="mt-3 grid gap-3 md:grid-cols-3">
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
@@ -222,9 +228,11 @@ export function TrendsHome() {
             <SectionHeader title="Xu hướng cảm xúc" description="Tích cực và tiêu cực theo cùng một trục để thấy khoảng cách chất lượng." />
             <LineChart
               points={data.map((item) => ({ label: item.label, value: item.positive, secondary: item.negative }))}
-              suffix="%"
-              color="#16a34a"
-              secondaryColor="#dc2626"
+              color="#22C55E"
+              secondaryColor="#DC2626"
+              valueFormatter={(value) => `${Math.round(value)}%`}
+              primaryLabel="Tích cực"
+              secondaryLabel="Tiêu cực"
             />
           </Card>
         </div>
@@ -232,7 +240,7 @@ export function TrendsHome() {
         <div className="space-y-6">
           <Card>
             <SectionHeader title="Số lượng đánh giá" description="Số lượng giúp phân biệt xu hướng thật với nhiễu dữ liệu." />
-            <BarChart data={data.map((item) => ({ label: item.label, value: item.reviews, color: '#0f766e' }))} />
+            <BarChart data={data.map((item) => ({ label: item.label, value: item.reviews, color: '#059669' }))} />
           </Card>
 
           <Card className="border-emerald-200 bg-emerald-50/50">
@@ -274,7 +282,7 @@ export function CompetitorHome() {
   const ratingGap = (reviewAi.rating - topCompetitor.rating).toFixed(1);
   const series = competitors.map((item, index) => ({
     name: item.name,
-    color: ['#0f766e', '#2563eb', '#dc2626', '#7c3aed'][index],
+    color: ['#059669', '#2563EB', '#DC2626', '#7C3AED'][index],
     values: [item.room, item.service, item.food, item.location, item.value],
     visible: visible[item.name],
   }));
@@ -365,7 +373,7 @@ export function CompetitorHome() {
         <div className="space-y-6">
           <Card>
             <SectionHeader title="Điểm đối thủ" description="Xếp hạng tổng thể theo nguồn đánh giá." />
-            <BarChart data={[...competitors].sort((a, b) => b.rating - a.rating).map((item) => ({ label: item.name, value: item.rating, color: item.name === 'ReviewAI Resort' ? '#0f766e' : '#64748b' }))} maxValue={5} />
+            <BarChart data={[...competitors].sort((a, b) => b.rating - a.rating).map((item) => ({ label: item.name, value: item.rating, color: item.name === 'ReviewAI Resort' ? '#059669' : '#64748B' }))} maxValue={5} />
           </Card>
 
           <Card className="border-emerald-200 bg-emerald-50/50">

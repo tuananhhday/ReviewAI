@@ -59,6 +59,10 @@ out/
 .ai-log/*.jsonl
 .ai-log/archive/
 
+# Local automation/browser artifacts
+.rollback/
+.run-logs/
+
 backend/.env
 
 backend/node_modules

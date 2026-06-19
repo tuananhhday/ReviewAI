@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {
   getReviewAspectAnalysis,
+  platformBadgeStyles,
   reviewRecords,
   reviews,
   sentimentLabels,
@@ -27,6 +28,7 @@ import {
 import type { ReviewListItem, ReviewsData } from '@/types/reviews';
 import { DemoPageHeader } from './DemoPageHeader';
 import { showFlashMessage } from '@/lib/ui-feedback';
+import { KineticDotsLoader } from '@/components/ui/KineticDotsLoader';
 
 const platformSet = new Set<Platform>(['Google', 'Booking', 'Agoda', 'TripAdvisor']);
 
@@ -70,17 +72,10 @@ const sentimentOptionLabel: Record<'all' | Sentiment, string> = {
   negative: 'Tiêu cực',
 };
 
-const platformBadgeClass: Record<Platform, string> = {
-  Google: 'bg-blue-50 text-blue-700',
-  Booking: 'bg-sky-50 text-sky-800',
-  Agoda: 'bg-rose-50 text-rose-700',
-  TripAdvisor: 'bg-emerald-50 text-emerald-700',
-};
-
 const sentimentBadgeClass: Record<Sentiment, string> = {
-  positive: 'bg-emerald-50 text-emerald-700',
-  neutral: 'bg-amber-50 text-amber-700',
-  negative: 'bg-rose-50 text-rose-700',
+  positive: 'bg-green-100 text-green-800',
+  neutral: 'bg-amber-100 text-amber-800',
+  negative: 'bg-red-100 text-red-800',
 };
 
 function reviewConfidence(review: ReviewDemo) {
@@ -100,16 +95,20 @@ function Card({ children, className }: { children: React.ReactNode; className?: 
   return <section className={cx('rounded-lg border border-slate-200 bg-white p-5 shadow-sm', className)}>{children}</section>;
 }
 
-function Badge({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <span className={cx('inline-flex rounded-full px-2.5 py-1 text-xs font-semibold', className)}>{children}</span>;
+function Badge({ children, className, style }: { children: React.ReactNode; className?: string; style?: React.CSSProperties }) {
+  return (
+    <span className={cx('inline-flex rounded-full px-2.5 py-1 text-xs font-semibold', className)} style={style}>
+      {children}
+    </span>
+  );
 }
 
 function ReviewMetaBadges({ review }: { review: ReviewDemo }) {
   return (
     <div className="flex flex-wrap gap-2">
-      <Badge className={platformBadgeClass[review.platform]}>{review.platform}</Badge>
+      <Badge style={platformBadgeStyles[review.platform]}>{review.platform}</Badge>
       <Badge className={sentimentBadgeClass[review.sentiment]}>{sentimentLabels[review.sentiment]}</Badge>
-      <Badge className="bg-amber-50 text-amber-700">{review.rating} sao</Badge>
+      <Badge className="bg-amber-100 text-amber-800">{review.rating} sao</Badge>
     </div>
   );
 }
@@ -140,8 +139,8 @@ function ReviewCard({
     <article
       className={cx(
         'rounded-lg border bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-sm',
-        selected ? 'border-emerald-300 ring-4 ring-emerald-50' : 'border-slate-200',
-        review.sentiment === 'negative' && !selected && 'border-rose-200 bg-rose-50/40',
+        selected ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200',
+        review.sentiment === 'negative' && !selected && 'border-red-200 bg-red-50/40',
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -161,19 +160,19 @@ function ReviewCard({
           {aspectAnalysis.map(({ reviewAspect, aspect, sentiment }) => (
             <Badge
               key={reviewAspect.id}
-              className={sentiment?.label === 'negative' ? 'bg-rose-50 text-rose-700' : sentiment?.label === 'neutral' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}
+              className={sentiment?.label === 'negative' ? 'bg-red-100 text-red-800' : sentiment?.label === 'neutral' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}
             >
               {aspect?.name ?? review.aspect} · {Math.round(reviewAspect.confidence * 100)}%
             </Badge>
           ))}
         </div>
       )}
-      {review.issue && <p className="mt-2 text-xs font-semibold text-rose-700">Vấn đề: {review.issue}</p>}
+      {review.issue && <p className="mt-2 text-xs font-semibold text-red-700">Vấn đề: {review.issue}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Badge className={confidence < 70 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}>
+        <Badge className={confidence < 70 ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}>
           AI chắc chắn {confidence}%
         </Badge>
-        <Badge className={status === 'Đã duyệt' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}>
+        <Badge className={status === 'Đã duyệt' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-700'}>
           {status ?? 'Chờ duyệt'}
         </Badge>
       </div>
@@ -355,9 +354,12 @@ export function ReviewsHome() {
       />
 
       {loading && (
-        <Card className="border-blue-200 bg-blue-50/50">
-          <p className="text-sm font-semibold text-blue-700">Đang tải đánh giá từ hệ thống…</p>
-        </Card>
+        <KineticDotsLoader
+          className="rounded-lg border border-blue-200 bg-blue-50/50 shadow-sm"
+          minHeight={180}
+          message="Đang tải đánh giá..."
+          delayedMessage="Đang đồng bộ review từ các nguồn dữ liệu."
+        />
       )}
       {!loading && error && (
         <Card className="border-amber-200 bg-amber-50/60">
@@ -376,15 +378,15 @@ export function ReviewsHome() {
           <p className="mt-2 text-3xl font-bold text-slate-950">{importedReviewCount.toLocaleString('vi-VN')}</p>
           <p className="mt-2 text-sm font-semibold text-emerald-700">{allReviews.length} đánh giá đang hiển thị</p>
         </Card>
-        <Card className="border-rose-200 bg-rose-50/40">
+        <Card className="border-red-200 bg-red-50/40">
           <p className="text-sm font-medium text-slate-500">Tiêu cực</p>
           <p className="mt-2 text-3xl font-bold text-slate-950">{negativeCount}</p>
-          <p className="mt-2 text-sm font-semibold text-rose-700">Cần phản hồi trong 24h</p>
+          <p className="mt-2 text-sm font-semibold text-red-700">Cần phản hồi trong 24h</p>
         </Card>
         <Card>
           <p className="text-sm font-medium text-slate-500">Có vấn đề vận hành</p>
           <p className="mt-2 text-3xl font-bold text-slate-950">{unresolvedCount}</p>
-          <p className="mt-2 text-sm font-semibold text-amber-700">Chờ phân công xử lý</p>
+          <p className="mt-2 text-sm font-semibold text-amber-800">Chờ phân công xử lý</p>
         </Card>
         <Card>
           <p className="text-sm font-medium text-slate-500">Chờ duyệt AI</p>
@@ -470,7 +472,7 @@ export function ReviewsHome() {
                   {[selected.date, selected.language, selected.aspect].filter(Boolean).join(' · ')}
                 </p>
                 <p className="mt-3 text-sm leading-6 text-slate-700">{selected.content}</p>
-                {selected.issue && <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">Vấn đề: {selected.issue}</p>}
+                {selected.issue && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">Vấn đề: {selected.issue}</p>}
               </div>
               <div className="mt-4 grid gap-2">
                 <Link href={`/reviews/reply?review=${selected.id}`} className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
@@ -620,7 +622,7 @@ export function ReviewReplyHome() {
                   onClick={() => chooseReview(review)}
                   className={cx(
                     'w-full rounded-lg border p-3 text-left transition hover:bg-slate-50',
-                    selected.id === review.id ? 'border-emerald-300 bg-emerald-50/60 ring-4 ring-emerald-50' : 'border-slate-200 bg-white',
+                    selected.id === review.id ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white',
                   )}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">

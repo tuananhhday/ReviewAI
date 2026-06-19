@@ -7,6 +7,7 @@ import {
   getIssueEvidence,
   insights,
   issueClusters,
+  platformBadgeStyles,
   platformSummary,
   recommendationRecords,
   reviews,
@@ -24,6 +25,7 @@ import type { TrendMetric } from '@/types/schema';
 import { BarChart, DonutChart, LineChart, StackedBarChart } from './DemoCharts';
 import { DemoPageHeader } from './DemoPageHeader';
 import { showFlashMessage } from '@/lib/ui-feedback';
+import { KineticDotsLoader } from '@/components/ui/KineticDotsLoader';
 // TODO(contract-cleanup): remove LegacyDashboardDemo after DemoViews.tsx is deleted.
 import { DashboardDemo as LegacyDashboardDemo } from './DemoViews';
 
@@ -159,7 +161,7 @@ function StatCard({
     <div
       className={cx(
         'rounded-lg border bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md',
-        tone === 'alert' ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200',
+        tone === 'alert' ? 'border-red-200 bg-red-50/40' : 'border-slate-200',
       )}
     >
       <div className="flex items-start justify-between gap-3">
@@ -167,14 +169,14 @@ function StatCard({
           <p className="text-sm font-medium text-slate-500">{label}</p>
           <p className="mt-2 text-3xl font-bold text-slate-950">{value}</p>
         </div>
-        <div className={cx('rounded-lg p-2', tone === 'alert' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-50 text-emerald-700')}>
+        <div className={cx('rounded-lg p-2', tone === 'alert' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-800')}>
           {icon}
         </div>
       </div>
       <div className="mt-4 flex items-center justify-between gap-3">
-        <p className={cx('text-sm font-semibold', tone === 'alert' ? 'text-rose-700' : 'text-emerald-700')}>{delta}</p>
+        <p className={cx('text-sm font-semibold', tone === 'alert' ? 'text-red-700' : 'text-green-700')}>{delta}</p>
         <svg viewBox="0 0 84 28" className="h-7 w-20 shrink-0" aria-hidden="true">
-          <path d={sparkline} fill="none" stroke={tone === 'alert' ? '#dc2626' : '#0f766e'} strokeWidth="3" strokeLinecap="round" />
+          <path d={sparkline} fill="none" stroke={tone === 'alert' ? '#DC2626' : '#22C55E'} strokeWidth="3" strokeLinecap="round" />
         </svg>
       </div>
     </div>
@@ -203,7 +205,7 @@ function ReviewList({
           key={review.id}
           className={cx(
             'rounded-lg border bg-white p-4',
-            review.sentiment === 'negative' ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200',
+            review.sentiment === 'negative' ? 'border-red-200 bg-red-50/40' : 'border-slate-200',
           )}
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -215,23 +217,18 @@ function ReviewList({
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
               <span
-                className={cx(
-                  'rounded-full px-2.5 py-1 text-xs font-semibold',
-                  review.platform === 'Google' && 'bg-blue-50 text-blue-700',
-                  review.platform === 'Booking' && 'bg-sky-50 text-sky-800',
-                  review.platform === 'Agoda' && 'bg-rose-50 text-rose-700',
-                  review.platform === 'TripAdvisor' && 'bg-emerald-50 text-emerald-700',
-                )}
+                className="rounded-full px-2.5 py-1 text-xs font-semibold"
+                style={platformBadgeStyles[review.platform]}
               >
                 {review.platform}
               </span>
-              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">{review.rating} sao</span>
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">{review.rating} sao</span>
               <span
                 className={cx(
                   'rounded-full px-2.5 py-1 text-xs font-semibold',
-                  review.sentiment === 'positive' && 'bg-emerald-50 text-emerald-700',
-                  review.sentiment === 'neutral' && 'bg-amber-50 text-amber-700',
-                  review.sentiment === 'negative' && 'bg-rose-50 text-rose-700',
+                  review.sentiment === 'positive' && 'bg-green-100 text-green-800',
+                  review.sentiment === 'neutral' && 'bg-amber-100 text-amber-800',
+                  review.sentiment === 'negative' && 'bg-red-100 text-red-800',
                 )}
               >
                 {sentimentLabels[review.sentiment]}
@@ -239,7 +236,7 @@ function ReviewList({
             </div>
           </div>
           <p className="mt-3 text-sm leading-6 text-slate-700">{review.content}</p>
-          {review.issue && <p className="mt-2 text-xs font-medium text-rose-700">Vấn đề: {review.issue}</p>}
+          {review.issue && <p className="mt-2 text-xs font-medium text-red-700">Vấn đề: {review.issue}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             <Link href="/reviews/reply" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700">
               {review.sentiment === 'positive' ? 'Cảm ơn bằng AI' : 'Phản hồi AI'}
@@ -393,9 +390,12 @@ export function DashboardHome() {
   return (
     <PageFrame>
       {loading && (
-        <section className="rounded-lg border border-blue-200 bg-blue-50/50 p-4 text-sm font-semibold text-blue-700">
-          Đang tải dữ liệu tổng quan từ hệ thống…
-        </section>
+        <KineticDotsLoader
+          className="rounded-lg border border-blue-200 bg-blue-50/50"
+          minHeight={180}
+          message="Đang tải dữ liệu tổng quan..."
+          delayedMessage="Đang tổng hợp review, insight và xu hướng mới nhất."
+        />
       )}
       {!loading && usingFallback && (
         <section className="rounded-lg border border-amber-200 bg-amber-50/60 p-4 text-sm font-semibold text-amber-800">
@@ -415,14 +415,21 @@ export function DashboardHome() {
           <Card title="Điểm đánh giá theo thời gian" action={<RangeControl value={range} onChange={setRange} />}>
             <LineChart
               points={latestTrend.map((item) => ({ label: item.label, value: item.rating, secondary: Math.max(1, item.rating - 0.18) }))}
-              suffix=" sao"
-              color="#0f766e"
+              color="#059669"
               secondaryColor="#94a3b8"
+              valueFormatter={(value) => `${value.toFixed(1)} sao`}
+              primaryLabel="Kỳ hiện tại"
+              secondaryLabel="So sánh trước"
             />
-            <div className="mt-2 flex justify-between px-2 text-xs font-semibold text-slate-500">
-              <span>1 sao</span>
-              <span>3 sao</span>
-              <span>5 sao</span>
+            <div className="mt-3 flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-500">
+              <span className="inline-flex items-center gap-2">
+                <span className="h-1 w-6 rounded-full bg-teal-700" />
+                Kỳ hiện tại
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <span className="h-1 w-6 rounded-full border-t-2 border-dashed border-slate-400" />
+                So sánh trước
+              </span>
             </div>
           </Card>
 
@@ -496,9 +503,9 @@ export function DashboardHome() {
           <Card title="Cảm xúc theo nền tảng">
             <StackedBarChart data={platformSentiment} />
             <div className="mt-4 flex flex-wrap gap-3 text-xs font-semibold text-slate-500">
-              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Tích cực</span>
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-green-500" />Tích cực</span>
               <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-amber-400" />Trung tính</span>
-              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-rose-500" />Tiêu cực</span>
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-red-600" />Tiêu cực</span>
             </div>
           </Card>
 

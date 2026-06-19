@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -99,15 +99,15 @@ function Badge({ children, className }: { children: React.ReactNode; className?:
 }
 
 function statusClass(status: UserStatus) {
-  if (status === 'Active') return 'bg-emerald-50 text-emerald-700';
-  if (status === 'Pending') return 'bg-amber-50 text-amber-700';
-  return 'bg-rose-50 text-rose-700';
+  if (status === 'Active') return 'bg-green-100 text-green-800';
+  if (status === 'Pending') return 'bg-amber-100 text-amber-800';
+  return 'bg-red-100 text-red-800';
 }
 
 function roleClass(role: UserRole) {
   if (role === 'Admin') return 'bg-slate-950 text-white';
-  if (role === 'Manager') return 'bg-blue-50 text-blue-700';
-  if (role === 'Editor') return 'bg-emerald-50 text-emerald-700';
+  if (role === 'Manager') return 'bg-blue-100 text-blue-700';
+  if (role === 'Editor') return 'bg-green-100 text-green-800';
   return 'bg-slate-100 text-slate-700';
 }
 
@@ -125,10 +125,10 @@ function StatCard({
   tone?: 'emerald' | 'blue' | 'amber' | 'rose';
 }) {
   const toneClass = {
-    emerald: 'bg-emerald-50 text-emerald-700',
-    blue: 'bg-blue-50 text-blue-700',
-    amber: 'bg-amber-50 text-amber-700',
-    rose: 'bg-rose-50 text-rose-700',
+    emerald: 'bg-green-100 text-green-800',
+    blue: 'bg-blue-100 text-blue-700',
+    amber: 'bg-amber-100 text-amber-800',
+    rose: 'bg-red-100 text-red-800',
   }[tone];
 
   return (
@@ -163,7 +163,24 @@ export function UsersHome() {
   const [role, setRole] = useState<'All' | UserRole>('All');
   const [query, setQuery] = useState('');
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [openUserMenuEmail, setOpenUserMenuEmail] = useState<string | null>(null);
   const visibleUsers = users.filter((user) => (role === 'All' || user.role === role) && `${user.name} ${user.email}`.toLowerCase().includes(query.toLowerCase()));
+
+  useEffect(() => {
+    const closeMenu = (event: MouseEvent) => {
+      if (!(event.target as HTMLElement | null)?.closest('[data-user-menu-root]')) {
+        setOpenUserMenuEmail(null);
+      }
+    };
+
+    document.addEventListener('mousedown', closeMenu);
+    return () => document.removeEventListener('mousedown', closeMenu);
+  }, []);
+
+  const handleUserAction = (user: (typeof users)[number], action: string) => {
+    setOpenUserMenuEmail(null);
+    showFlashMessage(`${action}: ${user.name}`);
+  };
 
   return (
     <div className="space-y-6">
@@ -226,7 +243,7 @@ export function UsersHome() {
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-lg border border-slate-200">
+          <div className="overflow-visible rounded-lg border border-slate-200">
             <div className="hidden grid-cols-[1.5fr_0.8fr_0.8fr_0.9fr_56px] bg-slate-50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 lg:grid">
               <span>Người dùng</span>
               <span>Vai trò</span>
@@ -252,14 +269,44 @@ export function UsersHome() {
                     <p>{user.lastSeen}</p>
                     <p className="text-xs text-slate-400">{teamLabel[user.team] ?? user.team}</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => showFlashMessage(`Tùy chọn cho ${user.name}: Sửa · Khóa · Gửi lại lời mời`)}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-                    aria-label={`Tùy chọn cho ${user.name}`}
-                  >
-                    <MoreHorizontal className="h-4 w-4" />
-                  </button>
+                  <div className="relative" data-user-menu-root>
+                    <button
+                      type="button"
+                      onClick={() => setOpenUserMenuEmail((current) => (current === user.email ? null : user.email))}
+                      className={cx(
+                        'inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50',
+                        openUserMenuEmail === user.email && 'border-emerald-300 bg-emerald-50/60 text-emerald-700',
+                      )}
+                      aria-expanded={openUserMenuEmail === user.email}
+                      aria-haspopup="menu"
+                      aria-label={`Tùy chọn cho ${user.name}`}
+                    >
+                      <MoreHorizontal className="h-4 w-4" />
+                    </button>
+                    {openUserMenuEmail === user.email && (
+                      <div
+                        role="menu"
+                        className="absolute right-0 z-20 mt-2 w-44 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-lg"
+                      >
+                        {[
+                          'Xem quyền',
+                          'Sửa người dùng',
+                          user.status === 'Locked' ? 'Mở khóa tài khoản' : 'Khóa tài khoản',
+                          'Gửi lại lời mời',
+                        ].map((action) => (
+                          <button
+                            key={action}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleUserAction(user, action)}
+                            className="block w-full px-3 py-2 text-left font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
+                          >
+                            {action}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -384,7 +431,7 @@ export function NewUserHome() {
                     key={item.role}
                     type="button"
                     onClick={() => setRole(item.role as UserRole)}
-                    className={cx('rounded-lg border p-4 text-left transition', role === item.role ? 'border-emerald-300 bg-emerald-50 ring-4 ring-emerald-50' : 'border-slate-200 bg-white hover:bg-slate-50')}
+                    className={cx('rounded-lg border p-4 text-left transition', role === item.role ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white hover:bg-slate-50')}
                   >
                     <p className="font-semibold text-slate-950">{roleLabel[item.role as UserRole]}</p>
                     <p className="mt-1 text-sm text-slate-500">{item.scope}</p>
@@ -399,7 +446,7 @@ export function NewUserHome() {
               </span>
               <Toggle enabled={sendInvite} onChange={() => setSendInvite((value) => !value)} />
             </label>
-            {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
+            {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
             <button
               type="button"
               onClick={handleInvite}
@@ -584,12 +631,12 @@ export function SettingsHome() {
             </div>
           </Card>
 
-          <Card className="border-rose-200 bg-rose-50/50">
+          <Card className="border-red-200 bg-red-50/50">
             <SectionHeader title="Vùng nguy hiểm" description="Các thao tác ảnh hưởng dữ liệu workspace." />
             <button
               type="button"
               onClick={() => showFlashMessage('Vô hiệu hóa workspace cần xác nhận quản trị — API chưa triển khai.')}
-              className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50"
+              className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
             >
               <Trash2 className="h-4 w-4" />
               Vô hiệu hóa workspace

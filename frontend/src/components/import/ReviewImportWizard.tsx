@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, Database, FileSpreadsheet, PlayCircle, Upload } from 'lucide-react';
+import { ArrowRight, Bot, CheckCircle2, Database, FileSpreadsheet, PlayCircle, Upload } from 'lucide-react';
 import { DemoPageHeader } from '@/components/demo/DemoPageHeader';
+import type { PipelineRunResult, PipelineStepStatus } from '@/types/schema';
 
 type ImportStep = 'upload' | 'preview' | 'done';
 type ImportFormat = 'json' | 'csv';
@@ -22,6 +23,7 @@ interface ImportResultSummary {
   importedCount: number;
   failedCount: number;
   pipelineTriggered: boolean;
+  pipeline: PipelineRunResult | null;
   source: 'backend' | 'mock';
 }
 
@@ -73,7 +75,7 @@ function StepPill({ active, done, label }: { active?: boolean; done?: boolean; l
     <span
       className={cx(
         'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold',
-        active || done ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-500',
+        active || done ? 'border-emerald-200 bg-emerald-50/60 text-emerald-700' : 'border-slate-200 bg-white text-slate-500',
       )}
     >
       {done ? <CheckCircle2 className="h-3.5 w-3.5" /> : <span className="h-2 w-2 rounded-full bg-current" />}
@@ -100,6 +102,29 @@ function rowStatusLabel(status: string) {
   if (status === 'imported') return 'Đã nhập';
   if (status === 'queued') return 'Đang chờ';
   return status;
+}
+
+function pipelineModeLabel(mode: PipelineRunResult['analysisMode']) {
+  if (mode === 'fastapi-ai-service') return 'FastAPI AI';
+  if (mode === 'rule-based-fallback') return 'Luật dự phòng';
+  return 'Không rõ';
+}
+
+function pipelineStatusLabel(status: PipelineStepStatus) {
+  if (status === 'completed') return 'Hoàn tất';
+  if (status === 'completed_with_errors') return 'Hoàn tất có lỗi';
+  if (status === 'failed') return 'Lỗi';
+  if (status === 'running') return 'Đang chạy';
+  if (status === 'skipped') return 'Bỏ qua';
+  return 'Chưa rõ';
+}
+
+function pipelineStatusClass(status: PipelineStepStatus) {
+  if (status === 'completed') return 'bg-green-100 text-green-800';
+  if (status === 'completed_with_errors') return 'bg-amber-100 text-amber-800';
+  if (status === 'failed') return 'bg-red-100 text-red-800';
+  if (status === 'running') return 'bg-blue-100 text-blue-700';
+  return 'bg-slate-100 text-slate-600';
 }
 
 function buildPreview(format: ImportFormat, content: string): PreviewRow[] {
@@ -194,7 +219,7 @@ export function ReviewImportWizard() {
       const source = response.headers.get('x-data-source') === 'backend' ? 'backend' : 'mock';
       const payload = (await response.json()) as {
         import?: { importBatchId?: string | null; totalRows?: number; importedCount?: number; failedCount?: number };
-        pipeline?: unknown;
+        pipeline?: PipelineRunResult | null;
       };
       const importInfo = payload.import ?? {};
 
@@ -204,6 +229,7 @@ export function ReviewImportWizard() {
         importedCount: importInfo.importedCount ?? 0,
         failedCount: importInfo.failedCount ?? 0,
         pipelineTriggered: Boolean(payload.pipeline),
+        pipeline: payload.pipeline ?? null,
         source,
       });
       setStep('done');
@@ -234,8 +260,8 @@ export function ReviewImportWizard() {
       </div>
 
       {importError && (
-        <Card className="border-rose-200 bg-rose-50/60">
-          <p className="text-sm font-semibold text-rose-700">{importError}</p>
+        <Card className="border-red-200 bg-red-50/60">
+          <p className="text-sm font-semibold text-red-700">{importError}</p>
         </Card>
       )}
 
@@ -307,10 +333,36 @@ export function ReviewImportWizard() {
             <div className="rounded-lg border border-slate-200 bg-white p-3">
               <p className="text-xs font-semibold text-slate-500">Quy trình AI</p>
               <p className="mt-1 text-sm font-bold text-emerald-700">
-                {result ? (result.pipelineTriggered ? 'đã chạy' : 'bỏ qua') : isDone ? 'đang chờ' : '—'}
+                {result ? (result.pipelineTriggered ? pipelineModeLabel(result.pipeline!.analysisMode) : 'Bỏ qua') : isDone ? 'Đang chờ' : '—'}
               </p>
             </div>
           </div>
+          {result?.pipeline && (
+            <div className="mt-4 rounded-lg border border-emerald-200 bg-white p-3">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Bot className="h-4 w-4 text-emerald-700" />
+                  <p className="text-sm font-semibold text-slate-950">Tóm tắt pipeline AI</p>
+                </div>
+                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${pipelineStatusClass(result.pipeline.status)}`}>
+                  {pipelineStatusLabel(result.pipeline.status)}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {result.pipeline.steps.slice(0, 5).map((step) => (
+                  <div key={step.id} className="flex items-start justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2">
+                    <div>
+                      <p className="text-xs font-semibold text-slate-700">{step.label}</p>
+                      {step.detail && <p className="mt-0.5 text-[11px] text-slate-500">{step.detail}</p>}
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${pipelineStatusClass(step.status)}`}>
+                      {pipelineStatusLabel(step.status)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <button
             type="button"
             onClick={runImport}
@@ -375,7 +427,7 @@ export function ReviewImportWizard() {
               </h2>
               <p className="mt-1 text-sm text-emerald-700">
                 {result.source === 'backend'
-                  ? `Lô ${result.importBatchId ?? 'mới'} đã lưu vào CSDL${result.pipelineTriggered ? ' và quy trình AI đã chạy.' : '.'}`
+                  ? `Lô ${result.importBatchId ?? 'mới'} đã lưu vào CSDL${result.pipelineTriggered ? ` và pipeline ${pipelineModeLabel(result.pipeline!.analysisMode)} đã chạy.` : '.'}`
                   : 'Đang dùng dữ liệu mẫu (backend chưa sẵn sàng).'}
               </p>
             </div>
