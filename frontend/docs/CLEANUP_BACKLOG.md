@@ -19,6 +19,7 @@ Last updated: 2026-06-14.
 - `GET /api/reviews/import` calls backend import batches first.
 - `POST /api/reviews/import` uploads real JSON/CSV content and can run the backend pipeline, with mock fallback when backend is unavailable/unconfigured.
 - `POST /api/chat` proxies to backend hotel chat first.
+- `/ai-assistant` uses a frontend chat workspace with localStorage conversation history, context panel, evidence display, and backend/mock source labels.
 - Frontend API routes expose `x-data-source: backend|mock`.
 - `frontend/scripts/test-backend-connection.mjs` verifies backend direct calls, proxy routes, page rendering, and source consistency.
 
@@ -81,6 +82,7 @@ These services are backend-connected but still map into legacy page view models:
 
 - Decide whether `GET /api/dashboard` and `GET /api/reviews` stay as production view-model aggregate routes or are replaced by fully normalized page queries.
 - Replace or backend-connect `GET /api/alerts`.
+- Persist AI assistant conversation history in backend storage when product requirements move beyond local browser history.
 - Keep only normalized endpoints or documented aggregate endpoints.
 
 ## Current Safe State

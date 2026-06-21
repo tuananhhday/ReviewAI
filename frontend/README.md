@@ -149,6 +149,7 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   │   └── vite.svg
 │   ├── components/
 │   │   ├── ai/
+│   │   │   ├── AiAssistantWorkspace.tsx
 │   │   │   ├── AiChatPanel.tsx
 │   │   │   └── AiChatWidget.tsx
 │   │   ├── demo/
@@ -374,6 +375,12 @@ Contract đầy đủ (request/response shape) ở [`docs/API_CONTRACT.md`](./do
 | `GET /api/dashboard/trends` | `getTrendMetricsData()` | Backend trend metrics/dashboard trends first |
 | `GET /api/recommendations` | `getRecommendationsData()` | Backend recommendations first |
 | `POST /api/chat` | `askAssistant()` | Backend hotel chat first, kèm evidence từ pgvector nếu có embedding, mock fallback |
+
+## Trợ lý AI workspace
+
+Route `/ai-assistant` dùng `src/components/ai/AiAssistantWorkspace.tsx` thay cho khung chat full-page cũ. Workspace gồm sidebar lịch sử hội thoại lưu bằng `localStorage`, vùng chat chính, composer nhiều dòng, quick prompts, stop/retry/report và panel ngữ cảnh bên phải để hiển thị confidence, topic, action link, evidence text và `evidenceReviews` từ semantic search khi backend trả dữ liệu.
+
+Floating widget trên các route app khác vẫn dùng `AiChatPanel.tsx` để giữ trải nghiệm gọn ở góc màn hình. Cả workspace và widget đều gửi câu hỏi qua `POST /api/chat`, đọc `x-data-source` để phân biệt backend/mock, rồi render metadata trả về từ `askAssistant()`.
 
 **Endpoint legacy (view-model demo — không dùng làm contract backend):**
 

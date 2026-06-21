@@ -73,7 +73,7 @@ Those fields are compatibility view data only.
 | `/recurring-issues` | Issue clusters | Reads backend issue clusters and evidence first | Evidence shape comes from `/api/issues/:id/evidence` |
 | `/priorities` | Recommendation/action board | Reads backend recommendations first | Status updates remain future work |
 | `/trends` | Trend metrics | Reads backend trend metrics/dashboard trends first | Keep fallback for empty backend |
-| `/ai-assistant` | Hotel-data chat | Proxies to backend chat first; Stop aborts request | Streaming is future work |
+| `/ai-assistant` | Hotel-data chat workspace | Proxies to backend chat first; localStorage conversation history, quick prompts, Stop aborts request, right context panel shows confidence/topics/evidence/actions | Backend-persisted history and streaming are future work |
 | `/reports` | Management reports | Still demo/report-export heavy | Backend report snapshot exists but PDF export remains frontend/mock |
 
 ## Scope That Can Stay Demo For Now

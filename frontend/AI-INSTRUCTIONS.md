@@ -135,7 +135,7 @@ Thêm route mới: [path, ví dụ: /insights]
 | Style từ Stitch | `src/styles/stitch-components.css` — import trong `src/app/layout.tsx` |
 | Yêu cầu môi trường / cách chạy | `requirements.txt`, `package.json`, `README.md` |
 | Kiểm tra setup trước dev/build | `scripts/verify-setup.mjs` (chạy tự động qua `predev` / `prebuild`) |
-| Trợ lý AI chat | `src/components/ai/AiChatPanel.tsx`, `src/app/api/chat/route.ts`, `src/services/chat.ts`, evidence pgvector từ `context.relevantReviews`, fallback `src/lib/ai-assistant-mock.ts` |
+| Trợ lý AI chat | `src/components/ai/AiAssistantWorkspace.tsx` cho route `/ai-assistant`, `src/components/ai/AiChatPanel.tsx` cho floating widget, `src/app/api/chat/route.ts`, `src/services/chat.ts`, evidence pgvector từ `context.relevantReviews`, lịch sử localStorage phía frontend, fallback `src/lib/ai-assistant-mock.ts` |
 | Smoke test backend/frontend | `scripts/test-backend-connection.mjs`, `npm.cmd run smoke` |
 | Regenerate page.tsx | `scripts/generate-next-pages.mjs` |
 

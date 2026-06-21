@@ -70,7 +70,13 @@ Luu y quan trong: mot so HTML demo co `onclick="..."` nhu `switchTab(...)`, `tog
 | Cau tra loi chua chinh xac | Bam link duoi message AI | Mo inline form textarea de ghi ly do. Submit xong message hien badge "Da bao cao". |
 | Error bubble AI | Bam Thu lai | Gui lai prompt cuoi cung neu co loi API/backend. |
 | Link trong cau tra loi AI | Bam route goi y | Dieu huong den route tuong ung; neu panel dang compact thi dong panel. |
-| `/ai-assistant` | Chat full page | Hoat dong nhu chat panel, khong co floating widget lap lai. |
+| `/ai-assistant` | Workspace tro ly AI | Hien layout rieng gom lich su chat ben trai, thread chat chinh, composer va panel ngu canh ben phai; khong hien floating widget lap lai. |
+| `/ai-assistant` sidebar | Chat moi | Tao conversation local moi, them welcome message, chon conversation moi. |
+| `/ai-assistant` sidebar | Tim lich su chat | Loc conversation theo title hoac noi dung message dang luu trong localStorage. |
+| `/ai-assistant` sidebar | Chon conversation | Doi thread dang xem sang conversation duoc chon. |
+| `/ai-assistant` sidebar | Ghim / doi ten / xoa | Cap nhat conversation local; neu xoa conversation dang active thi chon conversation con lai hoac tao conversation moi. |
+| `/ai-assistant` composer | Enter / Shift+Enter | Enter gui cau hoi; Shift+Enter xuong dong trong textarea. |
+| `/ai-assistant` context panel | Xem ngu canh | Hien data source, do tin cay, chu de, action link, evidence text va review lien quan neu backend tra semantic evidence. |
 
 ## 4. Public va onboarding
 
