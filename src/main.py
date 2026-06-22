@@ -66,9 +66,14 @@ gemini_retry = retry(
 
 # Khởi tạo Gemini Client chính thức từ SDK google-genai
 gemini_api_key = os.getenv("GEMINI_API_KEY")
+client = None
 if not gemini_api_key:
-    logger.warning("CẢNH BÁO: Không tìm thấy GEMINI_API_KEY trong biến môi trường. Client sẽ cố gắng sử dụng cấu hình mặc định.")
-client = genai.Client(api_key=gemini_api_key) if gemini_api_key else genai.Client()
+    logger.warning("CẢNH BÁO: Không tìm thấy GEMINI_API_KEY trong biến môi trường. Bỏ qua khởi tạo Gemini Client.")
+else:
+    try:
+        client = genai.Client(api_key=gemini_api_key)
+    except Exception as e:
+        logger.warning(f"Không thể khởi tạo Gemini Client với GEMINI_API_KEY được cấp: {e}")
 
 # Cấu hình mặc định theo PRD
 MODEL_NAME = "gemini-1.5-flash"
@@ -76,32 +81,35 @@ EMBEDDING_MODEL = "text-embedding-004"
 
 # Tự động nhận diện và fallback mô hình thông minh nếu đang chạy trong môi trường sandbox thiếu mô hình cũ
 try:
-    available_models = [m.name for m in client.models.list()]
-    model_names_only = [m.replace("models/", "") for m in available_models]
-    
-    # 1. Fallback cho Gemini Generation Model
-    if "gemini-1.5-flash" not in model_names_only:
-        for preferred in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-3.5-flash"]:
-            if preferred in model_names_only:
-                MODEL_NAME = preferred
-                break
-        else:
-            flash_models = [name for name in model_names_only if "flash" in name]
-            if flash_models:
-                MODEL_NAME = flash_models[0]
-        logger.info(f"Không tìm thấy gemini-1.5-flash. Tự động fallback sang mô hình flash có sẵn: {MODEL_NAME}")
+    if client:
+        available_models = [m.name for m in client.models.list()]
+        model_names_only = [m.replace("models/", "") for m in available_models]
         
-    # 2. Fallback cho Gemini Embedding Model
-    if "text-embedding-004" not in model_names_only:
-        for preferred in ["gemini-embedding-2", "gemini-embedding-001"]:
-            if preferred in model_names_only:
-                EMBEDDING_MODEL = preferred
-                break
-        else:
-            embedding_models = [name for name in model_names_only if "embedding" in name]
-            if embedding_models:
-                EMBEDDING_MODEL = embedding_models[0]
-        logger.info(f"Không tìm thấy text-embedding-004. Tự động fallback sang mô hình embedding có sẵn: {EMBEDDING_MODEL}")
+        # 1. Fallback cho Gemini Generation Model
+        if "gemini-1.5-flash" not in model_names_only:
+            for preferred in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-3.5-flash"]:
+                if preferred in model_names_only:
+                    MODEL_NAME = preferred
+                    break
+            else:
+                flash_models = [name for name in model_names_only if "flash" in name]
+                if flash_models:
+                    MODEL_NAME = flash_models[0]
+            logger.info(f"Không tìm thấy gemini-1.5-flash. Tự động fallback sang mô hình flash có sẵn: {MODEL_NAME}")
+            
+        # 2. Fallback cho Gemini Embedding Model
+        if "text-embedding-004" not in model_names_only:
+            for preferred in ["gemini-embedding-2", "gemini-embedding-001"]:
+                if preferred in model_names_only:
+                    EMBEDDING_MODEL = preferred
+                    break
+            else:
+                embedding_models = [name for name in model_names_only if "embedding" in name]
+                if embedding_models:
+                    EMBEDDING_MODEL = embedding_models[0]
+            logger.info(f"Không tìm thấy text-embedding-004. Tự động fallback sang mô hình embedding có sẵn: {EMBEDDING_MODEL}")
+    else:
+        logger.warning("Gemini Client chưa được khởi tạo. Bỏ qua cấu hình fallback tự động của Gemini.")
 except Exception as e:
     logger.warning(f"Không thể lấy danh sách mô hình từ Gemini API: {e}. Sử dụng cấu hình mặc định.")
 

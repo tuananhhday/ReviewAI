@@ -41,11 +41,19 @@ ASPECT_NAMES = [
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
     """Chat with the AI agent."""
+    import uuid
+    from src.services.db_service import DBService
     try:
+        session_id = request.session_id or f"transient-{uuid.uuid4()}"
+        messages, summary = DBService.get_chat_history(session_id)
+
         result = await agent.ainvoke({
             "query": request.message,
             "context": request.context,
-            "hotel_id": str(request.hotel_id) if request.hotel_id is not None else None
+            "hotel_id": str(request.hotel_id) if request.hotel_id is not None else None,
+            "session_id": session_id,
+            "messages": messages,
+            "summary": summary
         })
         if result.get("error") and not result.get("response"):
             raise HTTPException(status_code=500, detail=result.get("error"))

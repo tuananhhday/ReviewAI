@@ -152,7 +152,7 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
             <ReviewAILogo variant="icon" size="sm" label="Trợ lý ReviewAI" />
             <div className="min-w-0">
               <p className="font-label-md font-bold text-on-surface truncate">Trợ lý ReviewAI</p>
-              <p className="text-[11px] text-on-surface-variant truncate">Topic · confidence · evidence</p>
+              <p className="text-[11px] text-on-surface-variant truncate">Hỗ trợ phân tích & phản hồi đánh giá</p>
             </div>
           </div>
           <div className="flex items-center gap-xs shrink-0">
@@ -201,48 +201,18 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
                 {renderMarkdownLite(msg.text)}
                 {msg.role === 'assistant' &&
                   msg.isUserReply &&
-                  (msg.topics || confidenceTone || msg.evidence) && (
+                  msg.evidence && msg.evidence.length > 0 && (
                     <div className="mt-sm space-y-sm border-t border-outline-variant/50 pt-sm">
-                      {msg.topics && msg.topics.length > 0 && (
-                        <div className="flex flex-wrap gap-xs">
-                          {msg.topics.map((topic) => (
-                            <span
-                              key={topic}
-                              className="rounded-full border border-outline-variant bg-white px-sm py-[2px] text-[11px] font-label-md text-on-surface-variant"
-                            >
-                              {topic}
-                            </span>
+                      <details className="rounded-lg border border-outline-variant bg-white px-sm py-xs">
+                        <summary className="cursor-pointer text-[12px] font-label-md text-on-surface-variant">
+                          Bằng chứng review ({msg.evidence.length})
+                        </summary>
+                        <ul className="mt-xs list-disc space-y-xs pl-md text-[12px] text-on-surface-variant">
+                          {msg.evidence.map((item) => (
+                            <li key={item}>{item}</li>
                           ))}
-                        </div>
-                      )}
-                      {confidenceTone && typeof msg.confidence === 'number' && (
-                        <div className="space-y-xs">
-                          <div className="flex items-center justify-between gap-sm text-[11px] text-on-surface-variant">
-                            <span>AI tự đánh giá</span>
-                            <span className={confidenceTone.text}>
-                              {confidenceTone.label} · {msg.confidence}%
-                            </span>
-                          </div>
-                          <div className="h-2 overflow-hidden rounded-full bg-surface-container-high">
-                            <div
-                              className={`h-full rounded-full ${confidenceTone.bar}`}
-                              style={{ width: `${Math.max(0, Math.min(100, msg.confidence))}%` }}
-                            />
-                          </div>
-                        </div>
-                      )}
-                      {msg.evidence && msg.evidence.length > 0 && (
-                        <details className="rounded-lg border border-outline-variant bg-white px-sm py-xs">
-                          <summary className="cursor-pointer text-[12px] font-label-md text-on-surface-variant">
-                            Bằng chứng review ({msg.evidence.length})
-                          </summary>
-                          <ul className="mt-xs list-disc space-y-xs pl-md text-[12px] text-on-surface-variant">
-                            {msg.evidence.map((item) => (
-                              <li key={item}>{item}</li>
-                            ))}
-                          </ul>
-                        </details>
-                      )}
+                        </ul>
+                      </details>
                     </div>
                   )}
                 {msg.links && msg.links.length > 0 && (

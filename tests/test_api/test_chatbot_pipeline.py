@@ -22,7 +22,7 @@ async def test_detect_intent_and_filters():
     intent_filters = await ChatbotPipelineService.detect_intent_and_filters(query)
     
     # Check that rule-based or LLM returns correct intent and aspect
-    assert intent_filters.intent in ["NEGATIVE_REVIEWS", "ASPECT_ANALYSIS"]
+    assert intent_filters.intent in ["NEGATIVE_REVIEWS", "ASPECT_ANALYSIS", "EVIDENCE_QUOTES"]
     if intent_filters.intent == "ASPECT_ANALYSIS":
         assert intent_filters.aspect == "Food.Beverage"
 

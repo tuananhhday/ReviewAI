@@ -1,6 +1,13 @@
-from __future__ import annotations
+from typing import TypedDict, Annotated
 
-from typing import TypedDict
+def reduce_messages(left: list, right: list) -> list:
+    if not left:
+        left = []
+    if not right:
+        return left
+    if right[0] is None:
+        return right[1:]
+    return left + right
 
 
 class AgentState(TypedDict, total=False):
@@ -17,3 +24,6 @@ class AgentState(TypedDict, total=False):
     error: str
     metadata: dict
     hotel_id: str
+    messages: Annotated[list, reduce_messages]
+    summary: str
+    session_id: str

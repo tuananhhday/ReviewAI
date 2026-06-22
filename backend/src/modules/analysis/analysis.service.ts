@@ -1,4 +1,4 @@
-﻿import {
+import {
   BadRequestException,
   Injectable,
   NotFoundException,
@@ -176,14 +176,25 @@ export class AnalysisService {
     let sentimentScore = '0.0000';
     let reason = 'Không phát hiện rõ cảm xúc tích cực hoặc tiêu cực.';
 
-    const negativeWords = ['chậm', 'ồn', 'bẩn', 'tệ', 'kém', 'đắt', 'khó chịu'];
+    const negativeWords = [
+      'chậm', 'cham', 'slow',
+      'ồn', 'on', 'noisy', 'noise',
+      'bẩn', 'ban', 'dirty',
+      'tệ', 'te', 'bad', 'poor',
+      'kém', 'kem', 'weak',
+      'đắt', 'dat', 'expensive',
+      'khó chịu', 'kho chiu', 'uncomfortable',
+      'thất vọng', 'that vong', 'disappointed',
+      'no wifi', 'no hot water', 'leak'
+    ];
     const positiveWords = [
-      'sạch',
-      'tốt',
-      'thân thiện',
-      'đẹp',
-      'nhanh',
-      'hài lòng',
+      'sạch', 'sach', 'clean',
+      'tốt', 'tot', 'good', 'great', 'excellent',
+      'thân thiện', 'than thien', 'friendly',
+      'đẹp', 'dep', 'beautiful', 'nice',
+      'nhanh', 'nhanh', 'fast', 'quick',
+      'hài lòng', 'hai long', 'satisfied', 'pleased',
+      'love', 'amazing', 'perfect', 'friendly'
     ];
 
     const hasNegative = negativeWords.some((word) => text.includes(word));

@@ -7,66 +7,139 @@ Template chính thức cho học viên **VinUni AI20K Build Phase** — monorepo
 
 ## ⚡ Quick Start — ReviewAI Monorepo (3 tầng)
 
-### Yêu cầu
+### Yêu cầu hệ thống
 
 Docker Desktop, Node.js 20+, Python 3.11+
 
-### Bước 1: Clone và tạo file env
+### ⚙️ Các Biến Môi Trường (Environment Variables)
 
-```powershell
-git clone https://github.com/AI20K-Build-Cohort-2/C2-App-143.git
-cd C2-App-143
-git checkout hieu-dev   # hoặc nhánh team của bạn
+Hệ thống cần cấu hình biến môi trường riêng tại cả 3 tầng. Hãy tạo và chỉnh sửa các file `.env` tương ứng:
 
-copy backend\.env.example backend\.env
-copy frontend\.env.example frontend\.env
-copy .env.example .env
-# Sửa OPENAI_API_KEY trong .env nếu cần LLM thật
+#### 1. Root `.env` (Dành cho FastAPI AI Service)
+Tạo file `.env` ở thư mục gốc của dự án từ [`.env.example`](file:///.env.example):
+```env
+# ---- LLM Configuration ----
+OPENAI_API_KEY=sk-proj-... # OpenAI API Key của bạn (hoặc config GEMINI_API_KEY/OPENROUTER_API_KEY)
+OPENAI_MODEL=gpt-4o-mini
+
+# ---- Database ----
+DATABASE_URL=postgresql://postgres:password@localhost:5432/ai20k_193_review_intelligence
+
+# ---- Vector Store ----
+CHROMA_PERSIST_DIR=./data/chroma
+
+# ---- App Config ----
+APP_ENV=development
+APP_PORT=5000
+APP_HOST=127.0.0.1
+CORS_ORIGINS=http://localhost:3000,http://localhost:3005
+
+# ---- LangSmith (AI Tracing & Logs) ----
+LANGCHAIN_API_KEY=lsv2_pt_...
+LANGCHAIN_PROJECT=VinUniFinal
+LANGCHAIN_TRACING_V2=true
+
+# ---- AI Hook Logging (BTC VinUni) ----
+AI_LOG_SERVER=https://ai-logs.note.transformerlabs.ai/api/ingest
+AI_LOG_API_KEY=ai20k_...
+AI_LOG_DIR=.ai-log
 ```
 
-Password PostgreSQL chuẩn team: **`123456`**
+#### 2. Backend `backend/.env` (Dành cho NestJS API)
+Tạo file `backend/.env` từ [`backend/.env.example`](file:///backend/.env.example):
+```env
+APP_PORT=3005
+NODE_ENV=development
 
-### Bước 2: PostgreSQL pgvector (Docker)
+DB_HOST=localhost
+DB_PORT=5432
+DB_USERNAME=postgres
+DB_PASSWORD=123456 # Password PostgreSQL chuẩn team
+DB_DATABASE=ai20k_193_review_intelligence
 
-```powershell
+JWT_SECRET=change_me_for_local_development
+JWT_EXPIRES_IN=7d
+
+UPLOAD_DIR=uploads
+AI_SERVICE_URL=http://localhost:5000
+```
+
+#### 3. Frontend `frontend/.env` (Dành cho Next.js UI)
+Tạo file `frontend/.env` từ [`frontend/.env.example`](file:///frontend/.env.example):
+```env
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+BACKEND_API_URL=http://localhost:3005
+BACKEND_API_TIMEOUT_MS=2500
+BACKEND_PIPELINE_TIMEOUT_MS=180000
+BACKEND_ADMIN_EMAIL=admin@ai20k.com
+BACKEND_ADMIN_PASSWORD=123456
+BACKEND_DEMO_HOTEL_ID=1 # Id của resort Đà Nẵng sau khi seed dữ liệu
+```
+
+---
+
+### 🚀 Các Bước Thiết Lập (Setup Instructions)
+
+#### Bước 1: Khởi tạo database PostgreSQL pgvector (Docker)
+```bash
 docker compose -f docker-compose.dev.yml up -d
 
-Get-Content backend\database\01_schema_postgresql.sql -Raw |
-  docker exec -i c2_app_143_postgres psql -U postgres -d ai20k_193_review_intelligence
+# Import database schema ban đầu (Windows PowerShell)
+Get-Content backend\database\01_schema_postgresql.sql -Raw | docker exec -i c2_app_143_postgres psql -U postgres -d ai20k_193_review_intelligence
+
+# Hoặc trên Linux/macOS
+docker exec -i c2_app_143_postgres psql -U postgres -d ai20k_193_review_intelligence < backend/database/01_schema_postgresql.sql
 ```
 
-### Bước 3: FastAPI AI service (port 5000)
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+#### Bước 2: Chạy FastAPI AI service (port 5000)
+```bash
+python3 -m venv .venv
+source .venv/bin/activate  # Trên Windows: .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 uvicorn src.main:app --reload --host 127.0.0.1 --port 5000
 ```
 
-### Bước 4: NestJS backend (port 3005)
-
-Terminal mới:
-
-```powershell
+#### Bước 3: Chạy NestJS backend (port 3005)
+Mở một terminal mới:
+```bash
 cd backend
 npm install
 npm run start:dev
-# Swagger: http://localhost:3005/api/docs
+
+# Chạy seed dữ liệu demo (khởi tạo hotel, reviews mẫu và vector embeddings)
 npm run seed:demo
 ```
 
-### Bước 5: Frontend (port 3000)
-
-Terminal mới:
-
-```powershell
+#### Bước 4: Chạy Frontend (port 3000)
+Mở một terminal mới:
+```bash
 cd frontend
 npm install
 npm run dev
-# App: http://localhost:3000
+# Để chạy smoke test tự động
 npm run smoke
 ```
+
+---
+
+### 💬 Câu Hỏi Chatbot Mẫu (Chatbot Sample Queries)
+
+Khi sử dụng widget **AI Chat Assistant** trên giao diện Next.js, bạn có thể gửi các câu hỏi mẫu sau đây để kiểm tra khả năng truy vấn ngữ cảnh (RAG qua pgvector) và tóm tắt lỗi vận hành:
+
+1. **Truy vấn lỗi thiết bị & cơ sở vật chất:**
+   - *"Khách hàng phàn nàn gì nhiều nhất về phòng 302? Có lỗi thiết bị nào lặp lại không?"*
+   - *"Tóm tắt các phản hồi tiêu cực liên quan đến máy điều hòa phòng 104."*
+2. **Truy vấn quy trình vận hành & dịch vụ:**
+   - *"Khách hàng nói gì về thời gian check-in và thủ tục nhận phòng ở sảnh lobby?"*
+   - *"Nhận xét của du khách về chất lượng đồ ăn sáng buffet tại nhà hàng như thế nào?"*
+3. **Truy vấn phản ánh về nhân viên & thái độ phục vụ:**
+   - *"Có phản hồi tiêu cực nào về thái độ của nhân viên lễ tân hay hỗ trợ khách hàng không?"*
+4. **Hỏi đáp về phương án khắc phục:**
+   - *"Đề xuất hành động sửa chữa ưu tiên dựa trên các phàn nàn về điều hòa chảy nước của tuần qua."*
+5. **Yêu cầu hỗ trợ soạn thư (Smart Responder):**
+   - *"Hãy soạn một thư xin lỗi khách hàng tên Nguyễn Văn An ở phòng 302 về sự cố điều hòa. Hãy nhớ tuân thủ rào cản tài chính nghiêm ngặt, chỉ xin lỗi và hứa khắc phục chứ tuyệt đối không tặng voucher hay bồi thường."*
+
+---
 
 ### URL local
 
@@ -74,9 +147,10 @@ npm run smoke
 |---------|-----|
 | Frontend | http://localhost:3000 |
 | NestJS API | http://localhost:3005/api |
-| Swagger | http://localhost:3005/api/docs |
+| Swagger Docs | http://localhost:3005/api/docs |
 | FastAPI AI | http://localhost:5000/health |
 | PostgreSQL | localhost:5432 |
+
 
 ---
 

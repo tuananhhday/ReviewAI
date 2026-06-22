@@ -7,6 +7,7 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=5000, description="User message")
     context: str = Field(default="", description="Optional context information for RAG")
     hotel_id: str | int | None = Field(default=None, description="Optional Hotel ID")
+    session_id: str | None = Field(default=None, description="Optional conversation session ID")
 
 
 

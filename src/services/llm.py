@@ -1,3 +1,4 @@
+import os
 from typing import Any
 from langchain_openai import ChatOpenAI
 
@@ -47,50 +48,20 @@ class FallbackLLM:
         return FallbackLLM(structured_llms)
 
 
-def get_llm() -> Any:
+def get_llm(model_name: str = None, temperature: float = None) -> Any:
     settings = get_settings()
-    llms = []
-
-    # 1. Primary OpenAI
-    if settings.openai_api_key and not settings.openai_api_key.startswith("your-key-here"):
-        llms.append(ChatOpenAI(
-            model=settings.model_name,
-            api_key=settings.openai_api_key,
-            temperature=settings.llm_temperature,
-        ))
-
-    # 2. OpenRouter Fallback
-    if settings.openrouter_api_key:
-        llms.append(ChatOpenAI(
-            model=settings.openrouter_model,
-            api_key=settings.openrouter_api_key,
-            base_url="https://openrouter.ai/api/v1",
-            temperature=settings.llm_temperature,
-            max_tokens=800,
-        ))
-
-    # 3. Gemini Fallback
-    if settings.gemini_api_key:
-        llms.append(ChatOpenAI(
-            model=settings.gemini_model,
-            api_key=settings.gemini_api_key,
-            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
-            temperature=settings.llm_temperature,
-            max_tokens=800,
-        ))
-
-    # If no providers are configured, return default ChatOpenAI with empty key
-    if not llms:
-        return ChatOpenAI(
-            model=settings.model_name,
-            api_key="",
-            temperature=settings.llm_temperature,
-        )
-
-    if len(llms) == 1:
-        return llms[0]
-
-    return FallbackLLM(llms)
+    
+    # Use OpenAI API exclusively
+    api_key = settings.openai_api_key if settings.openai_api_key and not settings.openai_api_key.startswith("your-key-here") else os.environ.get("OPENAI_API_KEY", "")
+    
+    selected_model = model_name or settings.model_name or "gpt-4o-mini"
+    selected_temp = settings.llm_temperature if temperature is None else temperature
+    
+    return ChatOpenAI(
+        model=selected_model,
+        api_key=api_key,
+        temperature=selected_temp,
+    )
 
 
 def is_api_key_or_quota_error(e: Exception) -> bool:
