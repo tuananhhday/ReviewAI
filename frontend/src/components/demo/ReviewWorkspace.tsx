@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {
   getReviewAspectAnalysis,
+  platformBadgeStyles,
   reviewRecords,
   reviews,
   sentimentLabels,
@@ -26,6 +27,8 @@ import {
 } from '@/lib/demo-data';
 import type { ReviewListItem, ReviewsData } from '@/types/reviews';
 import { DemoPageHeader } from './DemoPageHeader';
+import { showFlashMessage } from '@/lib/ui-feedback';
+import { KineticDotsLoader } from '@/components/ui/KineticDotsLoader';
 
 const platformSet = new Set<Platform>(['Google', 'Booking', 'Agoda', 'TripAdvisor']);
 
@@ -69,17 +72,10 @@ const sentimentOptionLabel: Record<'all' | Sentiment, string> = {
   negative: 'Tiêu cực',
 };
 
-const platformBadgeClass: Record<Platform, string> = {
-  Google: 'bg-blue-50 text-blue-700',
-  Booking: 'bg-sky-50 text-sky-800',
-  Agoda: 'bg-rose-50 text-rose-700',
-  TripAdvisor: 'bg-emerald-50 text-emerald-700',
-};
-
 const sentimentBadgeClass: Record<Sentiment, string> = {
-  positive: 'bg-emerald-50 text-emerald-700',
-  neutral: 'bg-amber-50 text-amber-700',
-  negative: 'bg-rose-50 text-rose-700',
+  positive: 'bg-green-100 text-green-800',
+  neutral: 'bg-amber-100 text-amber-800',
+  negative: 'bg-red-100 text-red-800',
 };
 
 function reviewConfidence(review: ReviewDemo) {
@@ -99,16 +95,20 @@ function Card({ children, className }: { children: React.ReactNode; className?: 
   return <section className={cx('rounded-lg border border-slate-200 bg-white p-5 shadow-sm', className)}>{children}</section>;
 }
 
-function Badge({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <span className={cx('inline-flex rounded-full px-2.5 py-1 text-xs font-semibold', className)}>{children}</span>;
+function Badge({ children, className, style }: { children: React.ReactNode; className?: string; style?: React.CSSProperties }) {
+  return (
+    <span className={cx('inline-flex rounded-full px-2.5 py-1 text-xs font-semibold', className)} style={style}>
+      {children}
+    </span>
+  );
 }
 
 function ReviewMetaBadges({ review }: { review: ReviewDemo }) {
   return (
     <div className="flex flex-wrap gap-2">
-      <Badge className={platformBadgeClass[review.platform]}>{review.platform}</Badge>
+      <Badge style={platformBadgeStyles[review.platform]}>{review.platform}</Badge>
       <Badge className={sentimentBadgeClass[review.sentiment]}>{sentimentLabels[review.sentiment]}</Badge>
-      <Badge className="bg-amber-50 text-amber-700">{review.rating} sao</Badge>
+      <Badge className="bg-amber-100 text-amber-800">{review.rating} sao</Badge>
     </div>
   );
 }
@@ -119,12 +119,18 @@ function ReviewCard({
   status,
   onSelect,
   onApprove,
+  onReportDepartment,
+  onMarkResolved,
+  resolved,
 }: {
   review: ReviewDemo;
   selected?: boolean;
   status?: string;
   onSelect?: (review: ReviewDemo) => void;
   onApprove?: (review: ReviewDemo) => void;
+  onReportDepartment?: (review: ReviewDemo) => void;
+  onMarkResolved?: (reviewId: string) => void;
+  resolved?: boolean;
 }) {
   const confidence = reviewConfidence(review);
   const normalized = reviewRecords.find((item) => item.id === review.id);
@@ -133,8 +139,8 @@ function ReviewCard({
     <article
       className={cx(
         'rounded-lg border bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-sm',
-        selected ? 'border-emerald-300 ring-4 ring-emerald-50' : 'border-slate-200',
-        review.sentiment === 'negative' && !selected && 'border-rose-200 bg-rose-50/40',
+        selected ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200',
+        review.sentiment === 'negative' && !selected && 'border-red-200 bg-red-50/40',
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -154,19 +160,19 @@ function ReviewCard({
           {aspectAnalysis.map(({ reviewAspect, aspect, sentiment }) => (
             <Badge
               key={reviewAspect.id}
-              className={sentiment?.label === 'negative' ? 'bg-rose-50 text-rose-700' : sentiment?.label === 'neutral' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}
+              className={sentiment?.label === 'negative' ? 'bg-red-100 text-red-800' : sentiment?.label === 'neutral' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}
             >
               {aspect?.name ?? review.aspect} · {Math.round(reviewAspect.confidence * 100)}%
             </Badge>
           ))}
         </div>
       )}
-      {review.issue && <p className="mt-2 text-xs font-semibold text-rose-700">Vấn đề: {review.issue}</p>}
+      {review.issue && <p className="mt-2 text-xs font-semibold text-red-700">Vấn đề: {review.issue}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Badge className={confidence < 70 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}>
+        <Badge className={confidence < 70 ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}>
           AI chắc chắn {confidence}%
         </Badge>
-        <Badge className={status === 'Đã duyệt' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}>
+        <Badge className={status === 'Đã duyệt' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-700'}>
           {status ?? 'Chờ duyệt'}
         </Badge>
       </div>
@@ -175,24 +181,33 @@ function ReviewCard({
           <Bot className="h-3.5 w-3.5" />
           {review.sentiment === 'positive' ? 'Cảm ơn bằng AI' : 'Phản hồi AI'}
         </Link>
-        <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+        <button
+          type="button"
+          onClick={() => onReportDepartment?.(review)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
           <Flag className="h-3.5 w-3.5" />
           Báo cáo phòng ban
         </button>
-        <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+        <button
+          type="button"
+          onClick={() => onMarkResolved?.(review.id)}
+          disabled={resolved}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
           <ClipboardCheck className="h-3.5 w-3.5" />
-          Đánh dấu xử lý
+          {resolved ? 'Đã xử lý' : 'Đánh dấu xử lý'}
         </button>
         <button type="button" onClick={() => onApprove?.(review)} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">
           <CheckCircle2 className="h-3.5 w-3.5" />
-          Duyệt queue
+          Duyệt hàng đợi
         </button>
       </div>
     </article>
   );
 }
 
-function makeReply(review: ReviewDemo, tone = 'Chuyên nghiệp', language = 'Theo ngôn ngữ review') {
+function makeReply(review: ReviewDemo, tone = 'Chuyên nghiệp', language = 'Theo ngôn ngữ đánh giá') {
   const issue = review.issue ?? review.aspect.toLowerCase();
   const greeting = language === 'English' ? `Dear ${review.author},` : `Xin chào ${review.author},`;
   const closing =
@@ -235,6 +250,7 @@ export function ReviewsHome() {
   const [rating, setRating] = useState('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [queueStatus, setQueueStatus] = useState<Record<string, string>>({});
+  const [resolvedIds, setResolvedIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     let active = true;
@@ -308,17 +324,26 @@ export function ReviewsHome() {
     }));
   };
 
+  const reportDepartment = (review: ReviewDemo) => {
+    showFlashMessage(`Đã gửi báo cáo phòng ban cho đánh giá của ${review.author}.`);
+  };
+
+  const markResolved = (reviewId: string) => {
+    setResolvedIds((current) => new Set(current).add(reviewId));
+    showFlashMessage('Đánh giá đã được đánh dấu là đã xử lý.');
+  };
+
   return (
     <div className="space-y-6">
       <DemoPageHeader
-        eyebrow="Kho review"
-        title="Quản lý review tập trung"
-        description="Tìm kiếm, phân loại và xử lý review từ Google, Booking, Agoda và TripAdvisor trong một workspace vận hành."
+        eyebrow="Kho đánh giá"
+        title="Quản lý đánh giá tập trung"
+        description="Tìm kiếm, phân loại và xử lý đánh giá từ Google, Booking, Agoda và TripAdvisor trong một không gian vận hành."
         action={
           <div className="flex flex-wrap gap-2">
             <Link href="/reviews/import" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
               <Upload className="h-4 w-4" />
-              Import review
+              Nhập đánh giá
             </Link>
             <Link href="/reviews/reply" className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">
               <Sparkles className="h-4 w-4" />
@@ -329,9 +354,12 @@ export function ReviewsHome() {
       />
 
       {loading && (
-        <Card className="border-blue-200 bg-blue-50/50">
-          <p className="text-sm font-semibold text-blue-700">Đang tải review từ hệ thống…</p>
-        </Card>
+        <KineticDotsLoader
+          className="rounded-lg border border-blue-200 bg-blue-50/50 shadow-sm"
+          minHeight={180}
+          message="Đang tải đánh giá..."
+          delayedMessage="Đang đồng bộ review từ các nguồn dữ liệu."
+        />
       )}
       {!loading && error && (
         <Card className="border-amber-200 bg-amber-50/60">
@@ -346,24 +374,24 @@ export function ReviewsHome() {
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Card>
-          <p className="text-sm font-medium text-slate-500">Tổng review</p>
+          <p className="text-sm font-medium text-slate-500">Tổng đánh giá</p>
           <p className="mt-2 text-3xl font-bold text-slate-950">{importedReviewCount.toLocaleString('vi-VN')}</p>
-          <p className="mt-2 text-sm font-semibold text-emerald-700">{allReviews.length} review đang hiển thị</p>
+          <p className="mt-2 text-sm font-semibold text-emerald-700">{allReviews.length} đánh giá đang hiển thị</p>
         </Card>
-        <Card className="border-rose-200 bg-rose-50/40">
+        <Card className="border-red-200 bg-red-50/40">
           <p className="text-sm font-medium text-slate-500">Tiêu cực</p>
           <p className="mt-2 text-3xl font-bold text-slate-950">{negativeCount}</p>
-          <p className="mt-2 text-sm font-semibold text-rose-700">Cần phản hồi trong 24h</p>
+          <p className="mt-2 text-sm font-semibold text-red-700">Cần phản hồi trong 24h</p>
         </Card>
         <Card>
           <p className="text-sm font-medium text-slate-500">Có vấn đề vận hành</p>
           <p className="mt-2 text-3xl font-bold text-slate-950">{unresolvedCount}</p>
-          <p className="mt-2 text-sm font-semibold text-amber-700">Chờ phân công xử lý</p>
+          <p className="mt-2 text-sm font-semibold text-amber-800">Chờ phân công xử lý</p>
         </Card>
         <Card>
           <p className="text-sm font-medium text-slate-500">Chờ duyệt AI</p>
           <p className="mt-2 text-3xl font-bold text-slate-950">{pendingCount}</p>
-          <p className="mt-2 text-sm font-semibold text-blue-700">Ưu tiên item confidence thấp</p>
+          <p className="mt-2 text-sm font-semibold text-blue-700">Ưu tiên mục có độ chắc chắn thấp</p>
         </Card>
       </div>
 
@@ -389,7 +417,7 @@ export function ReviewsHome() {
             ))}
           </select>
           <select value={rating} onChange={(event) => setRating(event.target.value)} className="h-10 rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100">
-            <option value="all">Mọi rating</option>
+            <option value="all">Mọi điểm</option>
             <option value="4">Từ 4 sao</option>
             <option value="3">Từ 3 sao</option>
             <option value="2">Từ 2 sao</option>
@@ -401,10 +429,10 @@ export function ReviewsHome() {
         <Card>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-950">Queue review cần duyệt ({queueItems.length})</h2>
-              <p className="mt-1 text-sm text-slate-500">AI đưa review rủi ro cao hoặc confidence thấp lên trước để con người kiểm tra.</p>
+              <h2 className="text-base font-semibold text-slate-950">Hàng đợi đánh giá cần duyệt ({queueItems.length})</h2>
+              <p className="mt-1 text-sm text-slate-500">AI đưa đánh giá rủi ro cao hoặc độ chắc chắn thấp lên trước để con người kiểm tra.</p>
             </div>
-            <button type="button" onClick={approveVisible} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Duyệt 5 item đầu</button>
+            <button type="button" onClick={approveVisible} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Duyệt 5 mục đầu</button>
           </div>
           <div className="space-y-3">
             {queueItems.map((review) => (
@@ -415,11 +443,14 @@ export function ReviewsHome() {
                 status={queueStatus[review.id]}
                 onSelect={(item) => setSelectedId(item.id)}
                 onApprove={approveReview}
+                onReportDepartment={reportDepartment}
+                onMarkResolved={markResolved}
+                resolved={resolvedIds.has(review.id)}
               />
             ))}
             {!loading && queueItems.length === 0 && (
               <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
-                Không có review nào khớp bộ lọc hiện tại.
+                Không có đánh giá nào khớp bộ lọc hiện tại.
               </p>
             )}
           </div>
@@ -428,8 +459,8 @@ export function ReviewsHome() {
         <Card className="xl:sticky xl:top-24">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-950">Chi tiết review</h2>
-              <p className="mt-1 text-sm text-slate-500">Chọn review để xem ngữ cảnh và hành động.</p>
+              <h2 className="text-base font-semibold text-slate-950">Chi tiết đánh giá</h2>
+              <p className="mt-1 text-sm text-slate-500">Chọn đánh giá để xem ngữ cảnh và hành động.</p>
             </div>
             {selected && <ReviewMetaBadges review={selected} />}
           </div>
@@ -441,26 +472,35 @@ export function ReviewsHome() {
                   {[selected.date, selected.language, selected.aspect].filter(Boolean).join(' · ')}
                 </p>
                 <p className="mt-3 text-sm leading-6 text-slate-700">{selected.content}</p>
-                {selected.issue && <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">Vấn đề: {selected.issue}</p>}
+                {selected.issue && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">Vấn đề: {selected.issue}</p>}
               </div>
               <div className="mt-4 grid gap-2">
                 <Link href={`/reviews/reply?review=${selected.id}`} className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
                   <Bot className="h-4 w-4" />
                   Phản hồi nhanh bằng AI
                 </Link>
-                <button type="button" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => selected && reportDepartment(selected)}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
                   <Flag className="h-4 w-4" />
                   Báo cáo phòng ban
                 </button>
-                <button type="button" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => selected && markResolved(selected.id)}
+                  disabled={!selected || resolvedIds.has(selected.id)}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
                   <CheckCircle2 className="h-4 w-4" />
-                  Đánh dấu đã xử lý
+                  {selected && resolvedIds.has(selected.id) ? 'Đã xử lý' : 'Đánh dấu đã xử lý'}
                 </button>
               </div>
             </>
           ) : (
             <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
-              {loading ? 'Đang tải review…' : 'Chọn một review để xem chi tiết.'}
+              {loading ? 'Đang tải đánh giá…' : 'Chọn một đánh giá để xem chi tiết.'}
             </p>
           )}
         </Card>
@@ -476,7 +516,7 @@ export function ReviewReplyHome() {
   const [selectedId, setSelectedId] = useState(initialReviewId);
   const selected = reviews.find((review) => review.id === selectedId) ?? reviews[0];
   const [tone, setTone] = useState('Chuyên nghiệp');
-  const [language, setLanguage] = useState('Theo ngôn ngữ review');
+  const [language, setLanguage] = useState('Theo ngôn ngữ đánh giá');
   const [reply, setReply] = useState(() => makeReply(selected, tone, language));
   const [stage, setStage] = useState<'draft' | 'preview' | 'sent'>('draft');
   const [approved, setApproved] = useState(false);
@@ -525,16 +565,16 @@ export function ReviewReplyHome() {
   const workflowSteps = [
     { id: 'draft', label: 'Soạn nháp' },
     { id: 'preview', label: 'Xem trước & duyệt' },
-    { id: 'sent', label: 'Gửi mock' },
+    { id: 'sent', label: 'Gửi mô phỏng' },
   ];
   const currentStepIndex = stage === 'draft' ? 0 : stage === 'preview' ? 1 : 2;
 
   return (
     <div className="space-y-6">
       <DemoPageHeader
-        eyebrow="AI reply"
-        title="Duyệt phản hồi review bằng AI"
-        description="AI chỉ soạn nháp. Người dùng phải xem preview, xác nhận nội dung và bấm gửi mock trước khi phản hồi rời khỏi ReviewAI."
+        eyebrow="Phản hồi AI"
+        title="Duyệt phản hồi đánh giá bằng AI"
+        description="AI chỉ soạn nháp. Người dùng phải xem trước, xác nhận nội dung và bấm gửi mô phỏng trước khi phản hồi rời khỏi ReviewAI."
         action={
           <Link href="/reviews" className="inline-flex items-center justify-center rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             Quay lại danh sách
@@ -572,8 +612,8 @@ export function ReviewReplyHome() {
           </Card>
 
           <Card>
-            <h2 className="text-base font-semibold text-slate-950">Review nguồn</h2>
-            <p className="mt-1 text-sm text-slate-500">Chọn review cần phản hồi.</p>
+            <h2 className="text-base font-semibold text-slate-950">Đánh giá nguồn</h2>
+            <p className="mt-1 text-sm text-slate-500">Chọn đánh giá cần phản hồi.</p>
             <div className="mt-4 space-y-3">
               {reviews.slice(0, 6).map((review) => (
                 <button
@@ -582,7 +622,7 @@ export function ReviewReplyHome() {
                   onClick={() => chooseReview(review)}
                   className={cx(
                     'w-full rounded-lg border p-3 text-left transition hover:bg-slate-50',
-                    selected.id === review.id ? 'border-emerald-300 bg-emerald-50/60 ring-4 ring-emerald-50' : 'border-slate-200 bg-white',
+                    selected.id === review.id ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white',
                   )}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -600,8 +640,8 @@ export function ReviewReplyHome() {
           <Card>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-slate-950">Composer phản hồi</h2>
-                <p className="mt-1 text-sm text-slate-500">Bản nháp được cá nhân hóa theo review đã chọn.</p>
+                <h2 className="text-base font-semibold text-slate-950">Trình soạn phản hồi</h2>
+                <p className="mt-1 text-sm text-slate-500">Bản nháp được cá nhân hóa theo đánh giá đã chọn.</p>
               </div>
               <ReviewMetaBadges review={selected} />
             </div>
@@ -639,9 +679,9 @@ export function ReviewReplyHome() {
                   }}
                   className="mt-2 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
                 >
-                  <option>Theo ngôn ngữ review</option>
+                  <option>Theo ngôn ngữ đánh giá</option>
                   <option>Tiếng Việt</option>
-                  <option>English</option>
+                  <option value="English">Tiếng Anh</option>
                 </select>
               </label>
             </div>
@@ -676,25 +716,25 @@ export function ReviewReplyHome() {
                 <div>
                   <p className="inline-flex items-center gap-2 text-sm font-semibold text-slate-950">
                     <Eye className="h-4 w-4 text-emerald-700" />
-                    Preview gửi lên {selected.platform}
+                    Xem trước nội dung gửi lên {selected.platform}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">ReviewAI sẽ gửi đúng nội dung bên dưới sau khi bạn duyệt.</p>
                 </div>
                 {stage === 'sent' && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Đã gửi mock
+                    Đã gửi mô phỏng
                   </span>
                 )}
               </div>
               {stage === 'draft' ? (
                 <p className="mt-4 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
-                  Bấm "Xem preview" để khóa bản nháp tạm thời và kiểm tra trước khi duyệt.
+                  Bấm "Xem trước" để khóa bản nháp tạm thời và kiểm tra trước khi duyệt.
                 </p>
               ) : (
                 <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    {selected.platform} reply · {selected.author}
+                    Phản hồi trên {selected.platform} · {selected.author}
                   </p>
                   <p className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-700">{reply}</p>
                 </div>
@@ -721,7 +761,7 @@ export function ReviewReplyHome() {
                 className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <Copy className="h-4 w-4" />
-                Copy
+                Sao chép
               </button>
               <button
                 type="button"
@@ -738,7 +778,7 @@ export function ReviewReplyHome() {
                   className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-40"
                 >
                   <Eye className="h-4 w-4" />
-                  Xem preview
+                  Xem trước
                 </button>
               )}
               {stage === 'preview' && (
@@ -760,13 +800,13 @@ export function ReviewReplyHome() {
                     className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-40"
                   >
                     <Send className="h-4 w-4" />
-                    Gửi phản hồi mock
+                    Gửi phản hồi mô phỏng
                   </button>
                 </>
               )}
               {stage === 'sent' && (
                 <Link href="/reviews" className="inline-flex items-center gap-2 rounded-lg bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">
-                  Về danh sách review
+                  Về danh sách đánh giá
                 </Link>
               )}
             </div>

@@ -81,6 +81,26 @@ export class UsersService {
     });
   }
 
+  async findByEmailIgnoreCase(email: string): Promise<User | null> {
+    return this.userRepository
+      .createQueryBuilder('user')
+      .where('LOWER(user.email) = LOWER(:email)', { email: email.trim() })
+      .getOne();
+  }
+
+  async updatePassword(userId: string, password: string): Promise<void> {
+    const user = await this.userRepository.findOne({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    user.passwordHash = await bcrypt.hash(password, 10);
+    await this.userRepository.save(user);
+  }
+
   async update(
     id: string,
     dto: UpdateUserDto,

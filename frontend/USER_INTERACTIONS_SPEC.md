@@ -11,6 +11,7 @@ Ghi chu setup: du an chay bang Node.js / Next.js. `requirements.txt` chi mo ta m
 | Nhom tuong tac | Hanh vi ky vong |
 | --- | --- |
 | Link co `href` bat dau bang `/` | Dieu huong noi bo bang Next router den dung route. Khong reload trang. |
+| Chuyen route hoac tai data lau | Hien `KineticDotsLoader` trong luc route segment hoac man hinh data chinh dang tai. Neu qua vai giay, thong diep loading duoc cap nhat de tranh cam giac bi treo. |
 | Link `http*` hoac `mailto:` | De trinh duyet xu ly nhu link ngoai. |
 | Link `href="#"` | Demo/link placeholder. Khi test khong yeu cau dieu huong; nen dam bao khong gay loi UI. |
 | Button co `data-route="/..."` | Dieu huong den route trong `data-route`. |
@@ -49,7 +50,7 @@ Luu y quan trong: mot so HTML demo co `onclick="..."` nhu `switchTab(...)`, `tog
 | Mobile overlay/close | Overlay hoac nut close | Dong sidebar mobile. |
 | Header breadcrumb | ReviewAI | Den `/`. |
 | Header bell | Thong bao | Den `/alerts`. |
-| Header theme button | Giao dien | Hien tai la demo button; click khong doi theme. |
+| Header theme button | Giao dien | Toggle giao dien sang/toi, cap nhat icon, ap dung theme cho app shell va luu lua chon vao `localStorage`. |
 | Header sync | Sync du lieu | Chay animation sync va hien alert thanh cong sau 2 giay. |
 | Not found page | Ve dashboard | Den `/dashboard`. |
 
@@ -62,33 +63,42 @@ Luu y quan trong: mot so HTML demo co `onclick="..."` nhu `switchTab(...)`, `tog
 | Chat panel | Nut dong | Dong panel neu panel co `onClose`. |
 | Chat panel day du | Mo rong | Den `/ai-assistant` neu link hien thi trong header panel. |
 | Quick prompt | Bam prompt co san | Gui prompt, them message nguoi dung, hien loading trong luc goi `POST /api/chat`; neu backend offline thi route co mock fallback. |
-| Cau tra loi AI | Xem metadata | Moi cau tra loi assistant co the hien topic tag, confidence "AI tu danh gia", evidence review dang details, va link route goi y. |
+| Cau tra loi AI | Xem metadata | Moi cau tra loi assistant co the hien chu de, do chac chan, bang chung review, review lien quan tu semantic search neu backend co embedding, va link route goi y. |
 | Input chat | Nhap cau hoi | Cap nhat noi dung input. Neu input duoi 5 ky tu, hien warning mau cam nhung van cho phep submit. |
 | Nut send | Gui | Chi enable khi input khong rong va khong dang typing. Submit request toi `POST /api/chat` qua frontend proxy. |
 | Nut Stop | Bam khi AI dang typing | Abort request dang chay bang `AbortController`, dung loading, them message "Da dung phan tich...". |
 | Cau tra loi chua chinh xac | Bam link duoi message AI | Mo inline form textarea de ghi ly do. Submit xong message hien badge "Da bao cao". |
 | Error bubble AI | Bam Thu lai | Gui lai prompt cuoi cung neu co loi API/backend. |
 | Link trong cau tra loi AI | Bam route goi y | Dieu huong den route tuong ung; neu panel dang compact thi dong panel. |
-| `/ai-assistant` | Chat full page | Hoat dong nhu chat panel, khong co floating widget lap lai. |
+| `/ai-assistant` | Workspace tro ly AI | Hien layout rieng gom lich su chat ben trai, thread chat chinh, composer va panel ngu canh ben phai; khong hien floating widget lap lai. |
+| `/ai-assistant` sidebar | Chat moi | Tao conversation local moi, them welcome message, chon conversation moi. |
+| `/ai-assistant` sidebar | Tim lich su chat | Loc conversation theo title hoac noi dung message dang luu trong localStorage. |
+| `/ai-assistant` sidebar | Chon conversation | Doi thread dang xem sang conversation duoc chon. |
+| `/ai-assistant` sidebar | Ghim / doi ten / xoa | Cap nhat conversation local; neu xoa conversation dang active thi chon conversation con lai hoac tao conversation moi. |
+| `/ai-assistant` composer | Enter / Shift+Enter | Enter gui cau hoi; Shift+Enter xuong dong trong textarea. |
+| `/ai-assistant` context panel | Xem ngu canh | Hien data source, do tin cay, chu de, action link, evidence text va review lien quan neu backend tra semantic evidence. |
 
 ## 4. Public va onboarding
 
 | Route | Nguoi dung bam/nhap | Hanh vi ky vong |
 | --- | --- | --- |
-| `/` landing | Demo / Xem demo truc tiep | Den `/dashboard`. |
+| `/` landing | Demo / Xem demo san pham / Xem video & giao dien demo | Den `/demo`. |
 | `/` landing | Danh cho ai | Den `/danh-cho-ai`. |
 | `/` landing | Tich hop | Den `/tich-hop`. |
 | `/` landing | Dang nhap | Den `/login`. |
 | `/` landing | Dung thu mien phi / Bat dau mien phi 14 ngay | Den `/register`. |
 | `/`, `/danh-cho-ai`, `/tich-hop` | Hero CTA chinh | Nut solid dieu huong den `/register` khi co `data-route="/register"`. |
-| `/`, `/danh-cho-ai`, `/tich-hop` | Hero CTA phu | Nut outline dieu huong den `/dashboard`. |
+| `/`, `/danh-cho-ai`, `/tich-hop` | Hero CTA phu | Nut outline dieu huong den `/demo`. |
 | `/` landing | Bat dau ngay bay gio / Noi chuyen voi chuyen gia | Demo action hien tai; khong dieu huong neu chua co `data-route`. |
 | `/` landing | Cac link Tinh nang, footer/social `#` | Placeholder; khong yeu cau dieu huong. |
-| `/danh-cho-ai` | Dang nhap / Dung thu mien phi / Xem demo | Den `/login`, `/register`, hoac `/dashboard` theo nut tuong ung. |
+| `/danh-cho-ai` | Dang nhap / Dung thu mien phi / Xem demo | Den `/login`, `/register`, hoac `/demo` theo nut tuong ung. |
 | `/danh-cho-ai` | Link Tich hop | Den `/tich-hop`. |
-| `/tich-hop` | Dang nhap / Dung thu mien phi / Xem demo | Den `/login`, `/register`, hoac `/dashboard` theo nut tuong ung. |
-| `/tich-hop` | Xem man hinh tich hop | Den `/integrations`. |
+| `/tich-hop` | Dang nhap / Dung thu mien phi / Xem demo | Den `/login`, `/register`, hoac `/demo` theo nut tuong ung. |
+| `/tich-hop` | Xem man hinh tich hop / Xem demo tich hop OTA | Den `/demo`. |
 | `/tich-hop` | Link Danh cho ai | Den `/danh-cho-ai`. |
+| `/demo` | Xem video demo | Scroll den section video demo tren cung trang. |
+| `/demo` | Dang nhap de dung thu dashboard | Den `/login?redirect=/dashboard`; sau login thanh cong redirect ve `/dashboard`. |
+| `/demo` | Phan tich thu review cua ban | Den `/register`. |
 | `/login` | Tiep tuc voi Google | Den `/login/google`. |
 | `/login` | Nut chon ngon ngu VI / EN | Demo control; hien tai chi hien thi lua chon ngon ngu tren UI, chua doi ngon ngu that. |
 | `/login` | Icon hien/an mat khau | Toggle input mat khau giua dang an va dang hien. |
@@ -125,6 +135,7 @@ Luu y quan trong: mot so HTML demo co `onclick="..."` nhu `switchTab(...)`, `tog
 | Tuong tac | Hanh vi ky vong |
 | --- | --- |
 | Select thoi gian, nen tang, ngon ngu | Thay doi gia tri select; hien tai chua filter du lieu that. |
+| Bieu do diem theo thoi gian | Tooltip hien diem da lam tron 1 chu so thap phan; khi chon 30/90 ngay, nhan ngay duoc gian cach de khong chong len nhau. |
 | Bang chung phia sau insight AI | Hien cac insight kem confidence va 2 review goc dai dien. Link `Mo ngu canh` den route lien quan. |
 | Chi tiet | Demo action; khong dieu huong. |
 | Xem tat ca cac van de | Theo text route resolver co the den `/dashboard` neu match "tiep tuc"; hien tai nen xem la demo action khong route ro rang. |
@@ -156,7 +167,7 @@ Component: `src/components/import/ReviewImportWizard.tsx`. Wizard 3 buoc: Chon n
 | Chon file (input type file) | Cap nhat ten file theo file user chon va chuyen sang buoc Preview. |
 | Dung file demo | Set file demo JSON va chuyen sang buoc Preview. |
 | Xem preview | Chuyen sang buoc Preview (hien 5 dong dau review_records sau mapping). |
-| Xac nhan import va chay AI | Chi enable tu buoc Preview tro di; POST `{ format, content, runPipeline: true }` toi `/api/reviews/import`. Thanh cong hien `importBatchId`, `totalRows`, `importedCount`, `failedCount`, `x-data-source`, va trang thai pipeline. |
+| Xac nhan import va chay AI | Chi enable tu buoc Preview tro di; POST `{ format, content, runPipeline: true }` toi `/api/reviews/import`. Thanh cong hien `importBatchId`, `totalRows`, `importedCount`, `failedCount`, `x-data-source`, mode pipeline FastAPI/fallback va tom tat cac buoc pipeline. |
 | Import loi | Backend validation/request loi | Hien error card khi proxy tra loi loi. Hien tai backend offline/unconfigured co the fallback mock; truoc production can harden de validation loi khong thanh mock success. |
 | Xem review moi | Sau khi tao batch | Den `/reviews`. |
 | Xem issue clusters | Sau khi tao batch, den `/recurring-issues`. |
@@ -182,6 +193,8 @@ Component: `src/components/import/ReviewImportWizard.tsx`. Wizard 3 buoc: Chon n
 
 | Tuong tac | Hanh vi ky vong |
 | --- | --- |
+| Chay pipeline AI | POST `/api/analysis/run`; neu backend/FastAPI san sang thi cap nhat job, model runs, mode FastAPI/fallback va danh sach buoc pipeline. Neu loi, hien canh bao de kiem tra backend/FastAPI. |
+| Dau vet xu ly AI | Tu dong GET `/api/analysis`; hien trang thai job, so lan chay model, phien ban mau lenh va `x-data-source`. Khi backend chua san sang thi hien du lieu mau. |
 | Tab Tong quan/Theo khia canh/Theo nen tang/Theo thoi gian | Ky vong san pham: chuyen tab noi dung. Hien tai HTML dung `onclick=switchTab`; can implement neu chua co global handler. |
 | Evidence cho insight AI | Mo details de xem ly do phan loai, confidence va review goc dai dien cho tung khia canh. |
 | Xem chi tiet | Demo action. |
@@ -218,6 +231,7 @@ Component: `src/components/import/ReviewImportWizard.tsx`. Wizard 3 buoc: Chon n
 | --- | --- |
 | Export Data | Ky vong san pham: xuat du lieu; hien tai demo action. |
 | Rating/Sentiment/Volume | Ky vong san pham: doi metric tren bieu do; hien tai demo action. |
+| Bieu do xu huong | Tooltip format diem/phan tram gon; nhan moc thoi gian duoc gian cach khi co nhieu diem du lieu. |
 
 ### `/competitor`
 
@@ -249,7 +263,9 @@ Component: `src/components/import/ReviewImportWizard.tsx`. Wizard 3 buoc: Chon n
 
 | Tuong tac | Hanh vi ky vong |
 | --- | --- |
+| Card nguon du lieu | Bam vao bat ky vung noi dung nao cua card se chon nguon do, doi vien/nen xanh va cap nhat panel chi tiet ket noi. |
 | Dong bo ngay | Ky vong san pham: chay sync cho integration; hien tai demo action. |
+| Nut trong card nguon du lieu | Ngat ket noi/Ket noi lai/Dong bo ngay chay dung action rieng, khong lam doi selected ngoai y muon. |
 | Settings icon | Ky vong san pham: mo cau hinh integration; hien tai demo action. |
 | Ket noi lai | Theo route resolver/global text co the den `/integrations`; san pham nen mo lai flow ket noi. |
 | Help icon | Ky vong san pham: mo tro giup; hien tai demo action. |
@@ -261,6 +277,7 @@ Component: `src/components/import/ReviewImportWizard.tsx`. Wizard 3 buoc: Chon n
 | --- | --- |
 | Them nguoi dung | Ky vong route `/users/new` theo icon `person_add`; neu test thay khong dieu huong thi can them `data-route="/users/new"`. |
 | Select vai tro/trang thai | Cho phep chon filter; hien tai chua filter that. |
+| Nut ba cham tung nguoi dung | Mo dropdown hanh dong gom Xem quyen, Sua nguoi dung, Khoa/Mo khoa tai khoan, Gui lai loi moi. Chon hanh dong hien feedback demo va dong menu. |
 | Xoa loc | Ky vong san pham: reset filters; hien tai demo action. |
 | Phan quyen vai tro | Hien modal `permission-modal` bang inline onclick neu ham/DOM co san. Can test thuc te. |
 | File download | Ky vong san pham: xuat danh sach user; hien tai demo action. |
@@ -306,8 +323,9 @@ Component: `src/components/import/ReviewImportWizard.tsx`. Wizard 3 buoc: Chon n
 | Search ten bao cao | Cho phep nhap text; hien tai chua filter that. |
 | Select loai bao cao/thoi gian | Cho phep chon; hien tai chua filter that. |
 | Calendar | Ky vong san pham: mo date picker; hien tai demo action. |
-| Xem chi tiet | Ky vong route `/reports/detail` theo icon `visibility` chua duoc map trong `navigation.ts`; neu muon test dieu huong can them `data-route`. |
-| Tai ve | Den `/reports/export-pdf` voi cac nut co `data-route`. |
+| Card bao cao | Bam vao bat ky vung noi dung nao cua card se chon bao cao do, doi vien/nen xanh va cap nhat ban xem nhanh ben phai. |
+| Xem chi tiet | Den `/reports/detail` bang link trong card, khong lam selected sai truoc khi dieu huong. |
+| Tai ve | Tai file bao cao demo cho card do, khong lam selected sai. |
 | Chia se | Ky vong san pham: mo share dialog; hien tai demo action. |
 | Huy | Ky vong san pham: huy report dang xu ly; hien tai demo action. |
 | Pagination | Demo action. |
@@ -368,7 +386,7 @@ Component: `src/components/import/ReviewImportWizard.tsx`. Wizard 3 buoc: Chon n
 
 ## 7. Cac diem can uu tien khi viet test tu dong
 
-1. Navigation co route that: landing/public marketing nav (`/danh-cho-ai`, `/tich-hop`, `/dashboard`), auth buttons, sidebar, header alerts/sync, onboarding flow, alerts action buttons, reviews -> reply, reports -> export-pdf, export PDF download.
+1. Navigation co route that: landing/public marketing nav (`/danh-cho-ai`, `/tich-hop`, `/demo`), auth buttons, dashboard redirect sau login, sidebar, header alerts/sync, onboarding flow, alerts action buttons, reviews -> reply, reports -> export-pdf, export PDF download.
 2. Chat AI: open/close, quick prompt, submit input, link goi y.
 3. Form submit: login, register, onboarding configure.
 4. Demo controls: search/select/checkbox/radio khong crash va giu duoc gia tri sau thao tac.

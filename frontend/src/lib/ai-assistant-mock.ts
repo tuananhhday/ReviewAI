@@ -1,3 +1,5 @@
+import type { SemanticReviewEvidence } from '@/types/schema';
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -6,6 +8,9 @@ export interface ChatMessage {
   topics?: string[];
   confidence?: number;
   evidence?: string[];
+  evidenceReviews?: SemanticReviewEvidence[];
+  source?: 'backend' | 'mock' | 'unknown';
+  createdAt?: string;
   reported?: boolean;
   error?: boolean;
   /** True when this assistant message answers a user prompt (not welcome/system). */
@@ -166,6 +171,7 @@ export function createMessage(
     id: `${role}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     role,
     text,
+    createdAt: new Date().toISOString(),
     ...metadata,
   };
 }

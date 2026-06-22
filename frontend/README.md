@@ -38,6 +38,7 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   ├── update-map.mjs
 │   └── verify-setup.mjs
 ├── src/
+│   ├── proxy.ts
 │   ├── app/
 │   │   ├── (app)/
 │   │   │   ├── ai-analysis/
@@ -84,7 +85,8 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   │   │   │   ├── new/
 │   │   │   │   │   └── page.tsx
 │   │   │   │   └── page.tsx
-│   │   │   └── layout.tsx
+│   │   │   ├── layout.tsx
+│   │   │   └── loading.tsx
 │   │   ├── api/
 │   │   │   ├── alerts/
 │   │   │   │   └── route.ts
@@ -113,6 +115,8 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   │   │       └── route.ts
 │   │   ├── danh-cho-ai/
 │   │   │   └── page.tsx
+│   │   ├── demo/
+│   │   │   └── page.tsx
 │   │   ├── forgot-password/
 │   │   │   ├── sent/
 │   │   │   │   └── page.tsx
@@ -136,6 +140,7 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   │   │   └── page.tsx
 │   │   ├── globals.css
 │   │   ├── layout.tsx
+│   │   ├── loading.tsx
 │   │   ├── not-found.tsx
 │   │   └── page.tsx
 │   ├── assets/
@@ -144,6 +149,7 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   │   └── vite.svg
 │   ├── components/
 │   │   ├── ai/
+│   │   │   ├── AiAssistantWorkspace.tsx
 │   │   │   ├── AiChatPanel.tsx
 │   │   │   └── AiChatWidget.tsx
 │   │   ├── demo/
@@ -165,6 +171,8 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   │   │   ├── AppLayout.tsx
 │   │   │   ├── AppSidebar.tsx
 │   │   │   └── sidebar-context.tsx
+│   │   ├── ui/
+│   │   │   └── KineticDotsLoader.tsx
 │   │   ├── AiAssistantView.tsx
 │   │   └── HtmlPage.tsx
 │   ├── config/
@@ -180,6 +188,7 @@ Dashboard phân tích phản hồi du lịch dành cho khách sạn/resort (demo
 │   │   ├── forgot-password.ts
 │   │   ├── integrations.ts
 │   │   ├── landing.ts
+│   │   ├── demo.ts
 │   │   ├── login-google.ts
 │   │   ├── login.ts
 │   │   ├── onboarding-complete.ts
@@ -267,7 +276,7 @@ Dự án có **hai tầng** đang chạy song song:
 
 | Layout | Route ví dụ | Shell |
 |--------|-------------|-------|
-| `public` | `/`, `/login`, `/login/google`, `/forgot-password`, `/forgot-password/sent`, `/reset-password`, `/register`, `/danh-cho-ai`, `/tich-hop` | HTML full-page (không sidebar) |
+| `public` | `/`, `/login`, `/login/google`, `/forgot-password`, `/forgot-password/sent`, `/reset-password`, `/register`, `/danh-cho-ai`, `/tich-hop`, `/demo` | HTML full-page (không sidebar) |
 | `onboarding` | `/onboarding/*` | HTML full-page + progress |
 | `app` | `/dashboard`, `/reviews`, … | `AppLayoutShell` (sidebar + header + chat AI) |
 
@@ -305,7 +314,7 @@ graph LR
 
 ---
 
-## 🗺 Bản đồ route (34 trang)
+## 🗺 Bản đồ route (35 trang)
 
 | Route | ID | Layout |
 |-------|-----|--------|
@@ -318,6 +327,7 @@ graph LR
 | `/register` | register | public |
 | `/danh-cho-ai` | audiences | public |
 | `/tich-hop` | public-integrations | public |
+| `/demo` | demo | public |
 | `/onboarding/connect` | onboarding-connect | onboarding |
 | `/onboarding/configure` | onboarding-configure | onboarding |
 | `/onboarding/complete` | onboarding-complete | onboarding |
@@ -357,14 +367,20 @@ Contract đầy đủ (request/response shape) ở [`docs/API_CONTRACT.md`](./do
 | Endpoint | Service | Mô tả |
 |----------|---------|-------|
 | `GET /api/reviews/import` | `getImportBatchesData()` | Backend import batches first, mock fallback |
-| `POST /api/reviews/import` | `createReviewImport()` | Real JSON/CSV import + optional backend pipeline |
+| `POST /api/reviews/import` | `createReviewImport()` | Real JSON/CSV import + optional backend pipeline summary |
 | `GET /api/analysis` | `getAnalysisOverviewData()` | Backend jobs, model runs, prompt versions first |
-| `POST /api/analysis/run` | `runAnalysisJob()` | Run backend pipeline first |
+| `POST /api/analysis/run` | `runAnalysisJob()` | Run backend pipeline first, trả pipeline summary gồm mode FastAPI/fallback và từng bước xử lý |
 | `GET /api/analysis/status/[jobId]` | `getAnalysisStatus()` | Status for one job |
 | `GET /api/dashboard/issues` | `getIssuesData()` | Backend issue clusters + review evidence first |
 | `GET /api/dashboard/trends` | `getTrendMetricsData()` | Backend trend metrics/dashboard trends first |
 | `GET /api/recommendations` | `getRecommendationsData()` | Backend recommendations first |
-| `POST /api/chat` | `askAssistant()` | Backend hotel chat first, mock fallback |
+| `POST /api/chat` | `askAssistant()` | Backend hotel chat first, kèm evidence từ pgvector nếu có embedding, mock fallback |
+
+## Trợ lý AI workspace
+
+Route `/ai-assistant` dùng `src/components/ai/AiAssistantWorkspace.tsx` thay cho khung chat full-page cũ. Workspace gồm sidebar lịch sử hội thoại lưu bằng `localStorage`, vùng chat chính, composer nhiều dòng, quick prompts, stop/retry/report và panel ngữ cảnh bên phải để hiển thị confidence, topic, action link, evidence text và `evidenceReviews` từ semantic search khi backend trả dữ liệu.
+
+Floating widget trên các route app khác vẫn dùng `AiChatPanel.tsx` để giữ trải nghiệm gọn ở góc màn hình. Cả workspace và widget đều gửi câu hỏi qua `POST /api/chat`, đọc `x-data-source` để phân biệt backend/mock, rồi render metadata trả về từ `askAssistant()`.
 
 **Endpoint legacy (view-model demo — không dùng làm contract backend):**
 
@@ -396,6 +412,7 @@ Chay backend o port `3005`, seed demo data, roi tao `frontend/.env.local`:
 ```env
 BACKEND_API_URL=http://localhost:3005
 BACKEND_API_TIMEOUT_MS=2500
+BACKEND_PIPELINE_TIMEOUT_MS=180000
 BACKEND_DEMO_HOTEL_ID=1
 BACKEND_ADMIN_EMAIL=admin@ai20k.com
 BACKEND_ADMIN_PASSWORD=123456
@@ -440,7 +457,7 @@ Set-Location frontend; npm.cmd run dev
 
 Trang giới thiệu `/` dùng ảnh local `public/hero.png` qua đường dẫn `/hero.png` để tránh chậm hoặc lỗi tải ảnh từ nguồn ngoài.
 
-Nav public hiện tại là **Tính năng | Dành cho ai | Tích hợp | Demo**. Ba trang public marketing `/`, `/danh-cho-ai`, `/tich-hop` dùng chung style hero cao cấp trong `src/app/globals.css` (`hero-premium-bg`, `hero-title`, `hero-insight`, `hero-cta-*`, `dashboard-preview-frame`, `integration-preview-frame`).
+Nav public hiện tại là **Tính năng | Dành cho ai | Tích hợp | Demo**. Bốn trang public marketing `/`, `/danh-cho-ai`, `/tich-hop`, `/demo` dùng chung style hero cao cấp trong `src/app/globals.css` (`hero-premium-bg`, `hero-title`, `hero-insight`, `hero-cta-*`, reveal animation). Trang `/demo` dùng `src/content/demo.ts`, có khung video/ảnh giao diện placeholder để thay bằng ảnh thật sau khi chụp.
 
 Production:
 

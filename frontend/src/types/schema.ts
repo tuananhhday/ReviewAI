@@ -3,8 +3,10 @@ export type SentimentLabel = 'positive' | 'neutral' | 'negative';
 export type ProcessingStatus = 'imported' | 'normalized' | 'analyzed' | 'needs_review';
 export type SeverityLevel = 'low' | 'medium' | 'high' | 'critical';
 export type RecommendationStatus = 'new' | 'in_progress' | 'done' | 'dismissed';
-export type AnalysisJobStatus = 'queued' | 'running' | 'completed' | 'failed';
+export type AnalysisJobStatus = 'queued' | 'running' | 'completed' | 'completed_with_errors' | 'failed';
 export type PeriodType = 'day' | 'week' | 'month';
+export type PipelineAnalysisMode = 'fastapi-ai-service' | 'rule-based-fallback' | 'unknown';
+export type PipelineStepStatus = 'completed' | 'completed_with_errors' | 'failed' | 'running' | 'skipped' | 'unknown';
 
 export interface Organization {
   id: string;
@@ -188,4 +190,36 @@ export interface TrendMetric {
   neutralPercent: number;
   negativePercent: number;
   reviewCount: number;
+}
+
+export interface PipelineStepSummary {
+  id: string;
+  label: string;
+  status: PipelineStepStatus;
+  total?: number;
+  processed?: number;
+  created?: number;
+  generated?: number;
+  failed?: number;
+  error?: string;
+  detail?: string;
+}
+
+export interface PipelineRunResult {
+  hotelId: string;
+  status: PipelineStepStatus;
+  analysisMode: PipelineAnalysisMode;
+  analysisJobId?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  durationMs?: number;
+  steps: PipelineStepSummary[];
+}
+
+export interface SemanticReviewEvidence {
+  id: string;
+  score: number;
+  rating: number | null;
+  title?: string | null;
+  text: string;
 }

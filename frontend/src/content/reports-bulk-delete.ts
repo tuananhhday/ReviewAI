@@ -6,9 +6,9 @@ export const html = `<!-- Page Content -->
 <div class="flex flex-col md:flex-row md:items-end justify-between gap-lg mb-xl">
 <div>
 <nav class="flex items-center gap-xs text-on-surface-variant mb-xs">
-<span class="text-body-sm">Market Insights</span>
+<span class="text-body-sm">Phân tích thị trường</span>
 <span class="material-symbols-outlined text-[16px]" data-icon="chevron_right">chevron_right</span>
-<span class="text-body-sm text-primary font-medium">Report History</span>
+<span class="text-body-sm text-primary font-medium">Lịch sử báo cáo</span>
 </nav>
 <h2 class="font-headline-lg text-headline-lg text-on-surface">Lịch sử báo cáo</h2>
 <p class="text-on-surface-variant mt-xs">Quản lý và theo dõi các báo cáo du lịch đã được tạo bởi AI.</p>
@@ -159,7 +159,7 @@ export const html = `<!-- Page Content -->
 <span class="material-symbols-outlined" data-icon="analytics">analytics</span>
 </div>
 <div>
-<div class="font-semibold text-on-surface">Sentiment Report - Phu Quoc 2023</div>
+<div class="font-semibold text-on-surface">Báo cáo cảm xúc - Phú Quốc 2023</div>
 <div class="text-body-sm text-on-surface-variant">ID: REP-2023-0095</div>
 </div>
 </div>
@@ -171,7 +171,7 @@ export const html = `<!-- Page Content -->
 <td class="py-lg px-md">
 <div class="flex items-center gap-sm">
 <img alt="Creator" class="w-6 h-6 rounded-full object-cover" data-alt="A portrait of a male data scientist working in a modern, brightly lit office environment. He is looking at the camera with a confident and professional demeanor. The background features blurred glass walls and green indoor plants, signaling a fresh, corporate-modern aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB7IXBtHbDYF6GMq5VJ-l0u94Pl60IzRn47vzSGwgzMODveKtNb2oV76pxizF0RUc1D1QsdAbcKUjzjY9R7EJdpSgEE0N69C2rTcJVMFWGxW3vX1Y4MfmITWxhAPFu-YdcugFALYafG307jxojk_O8dWTZp_FWopa5lC6-5RcGFvCJT48CQk4fDzGF9VHOtZbcxzUPbxdQ6_2edePhHZkoq8BeK2OT3AqVYP8ey5v5JE4TGBOtDqZGdhnIb7W-mswSr-1Cx6kM6wAc"/>
-<span class="text-body-md">Admin</span>
+<span class="text-body-md">Quản trị viên</span>
 </div>
 </td>
 <td class="py-lg px-md">
@@ -329,7 +329,7 @@ export const html = `<!-- Page Content -->
 </div>
 <div>
 <div class="text-display-lg text-secondary font-bold leading-none">AI</div>
-<div class="text-body-sm text-on-surface-variant font-medium">Insights Generated</div>
+<div class="text-body-sm text-on-surface-variant font-medium">Nhận định đã tạo</div>
 </div>
 </div>
 </div>

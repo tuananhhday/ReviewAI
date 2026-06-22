@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   BellRing,
   Bot,
@@ -31,6 +31,7 @@ import {
   type NavItem,
 } from '../../config/app-nav';
 import { cn } from '../../lib/utils';
+import { clearAuthSession } from '@/lib/auth-session';
 import { useSidebar } from './sidebar-context';
 import { ReviewAILogo } from '../brand/ReviewAILogo';
 
@@ -226,8 +227,15 @@ function SidebarHeader({
 export function AppSidebar() {
   const { collapsed, setCollapsed, mobileOpen, setMobileOpen } = useSidebar();
   const [isHovered, setIsHovered] = useState(false);
+  const router = useRouter();
 
   const isExpanded = !collapsed || isHovered;
+
+  const handleLogout = () => {
+    clearAuthSession();
+    setMobileOpen(false);
+    router.push('/login');
+  };
 
   const handleToggleCollapse = () => {
     setCollapsed(!collapsed);
@@ -332,7 +340,7 @@ export function AppSidebar() {
               )}
             >
               <img
-                alt="Admin"
+                alt="Quản trị viên"
                 className="w-8 h-8 rounded-full bg-primary-fixed object-cover shrink-0"
                 src={ADMIN_AVATAR}
               />
@@ -342,8 +350,8 @@ export function AppSidebar() {
                   isExpanded ? 'opacity-100 w-auto' : 'opacity-0 w-0 hidden',
                 )}
               >
-                <p className="font-label-md text-sidebar-foreground font-bold truncate">Admin</p>
-                <p className="text-[10px] text-primary-fixed-dim">Premium Plan</p>
+                <p className="font-label-md text-sidebar-foreground font-bold truncate">Quản trị viên</p>
+                <p className="text-[10px] text-primary-fixed-dim">Gói cao cấp</p>
               </div>
               {isExpanded &&
                 APP_NAV_FOOTER.map((item) => (
@@ -356,12 +364,12 @@ export function AppSidebar() {
                 ))}
             </div>
 
-            <Link
-              href="/"
+            <button
+              type="button"
               title={!isExpanded ? 'Đăng xuất' : undefined}
-              onClick={() => setMobileOpen(false)}
+              onClick={handleLogout}
               className={cn(
-                'flex items-center rounded-xl text-sm transition-all duration-200',
+                'flex items-center rounded-xl text-sm transition-all duration-200 w-full',
                 'text-muted-foreground hover:text-foreground hover:bg-foreground/[0.04]',
                 isExpanded ? expandedItemClass : collapsedItemClass,
               )}
@@ -375,7 +383,7 @@ export function AppSidebar() {
               >
                 Đăng xuất
               </span>
-            </Link>
+            </button>
           </div>
 
           {/* Mobile close */}

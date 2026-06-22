@@ -23,7 +23,7 @@ export const NAV_ICON_ROUTES: Record<string, string> = {
 
 const TEXT_LINK_ROUTES: [RegExp, string][] = [
   [/^dashboard$/i, '/dashboard'],
-  [/^demo$/i, '/dashboard'],
+  [/^demo$/i, '/demo'],
   [/^reviewai$/i, '/'],
   [/^tích hợp$/i, '/integrations'],
   [/^báo cáo$/i, '/reports'],
@@ -86,7 +86,7 @@ export function resolveRouteFromButton(
   const globalRoutes: [RegExp, string][] = [
     [/đăng nhập/i, '/login'],
     [/dùng thử miễn phí|bắt đầu miễn phí( 14 ngày)?|đăng ký/i, '/register'],
-    [/xem demo/i, '/dashboard'],
+    [/xem demo|xem video|xem mẫu|xem màn hình tích hợp/i, '/demo'],
     [/bắt đầu sử dụng dashboard/i, '/dashboard'],
     [/tiếp tục/i, '/dashboard'],
     [/gợi ý phản hồi ai/i, '/reviews/reply'],

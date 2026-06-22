@@ -1,7 +1,7 @@
 import { BRAND_FOOTER_WORDMARK_HTML } from '@/lib/brand';
 
 export const layout = "onboarding";
-export const title = "Onboarding - Hoàn tất";
+export const title = "Thiết lập - Hoàn tất";
 export const html = `<!-- Progress Header Section -->
 <header class="onboarding-step-header w-full px-lg">
 <div class="max-w-4xl mx-auto">
@@ -95,13 +95,13 @@ export const html = `<!-- Progress Header Section -->
 <div class="flex flex-col md:flex-row justify-between items-center max-w-7xl mx-auto px-lg">
 <div class="flex flex-col items-center md:items-start mb-lg md:mb-0">
 ${BRAND_FOOTER_WORDMARK_HTML}
-<p class="font-body-sm text-body-sm text-on-surface-variant opacity-70">© 2024 ReviewAI Tourism Intelligence. All rights reserved.</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant opacity-70">© 2024 ReviewAI Trí tuệ du lịch. Đã đăng ký bản quyền.</p>
 </div>
 <div class="flex flex-wrap justify-center gap-lg">
-<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Privacy Policy</a>
-<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Terms of Service</a>
-<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Contact Support</a>
-<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">API Documentation</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Chính sách bảo mật</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Điều khoản dịch vụ</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Liên hệ hỗ trợ</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Tài liệu API</a>
 </div>
 </div>
 </footer>`;

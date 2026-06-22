@@ -1,13 +1,13 @@
 import { simulateLatency } from '@/lib/api';
 import { BackendApiError, fetchBackend, getBackendHotelId, isBackendConfigured } from '@/lib/backend-api';
 import { analysisJobs, importBatches } from '@/lib/demo-data';
-import { mapBackendImportBatch, toArray, toRecord } from './backend-adapters';
+import { mapBackendImportBatch, mapBackendPipelineRun, toArray, toRecord } from './backend-adapters';
 import { backendResult, mockResult, type ServiceResult } from './data-source';
-import type { AnalysisJob, ImportBatch } from '@/types/schema';
+import type { AnalysisJob, ImportBatch, PipelineRunResult } from '@/types/schema';
 
 export interface ReviewImportResult {
   import?: unknown;
-  pipeline?: unknown;
+  pipeline?: PipelineRunResult | null;
   batch?: ImportBatch;
   nextAnalysisJob?: AnalysisJob;
 }
@@ -68,13 +68,13 @@ export async function createReviewImport(
         pipeline = await fetchBackend(`/api/pipeline/hotels/${hotelId}/run`, {
           method: 'POST',
           auth: true,
-          timeoutMs: 30000,
+          timeoutMs: getPipelineTimeoutMs(),
         }).catch(() => null);
       }
 
       return backendResult({
         import: importResult,
-        pipeline,
+        pipeline: pipeline ? mapBackendPipelineRun(pipeline) : null,
       });
     } catch (error) {
       if (isBackendValidationError(error)) throw error;
@@ -87,6 +87,11 @@ export async function createReviewImport(
     batch: importBatches[0],
     nextAnalysisJob: analysisJobs[0],
   });
+}
+
+function getPipelineTimeoutMs(): number {
+  const configured = Number(process.env.BACKEND_PIPELINE_TIMEOUT_MS ?? '');
+  return Number.isFinite(configured) && configured > 0 ? configured : 180000;
 }
 
 async function sendImport(payload: ReviewImportPayload): Promise<unknown> {

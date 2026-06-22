@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -26,9 +26,32 @@ import {
   Users,
 } from 'lucide-react';
 import { DemoPageHeader } from './DemoPageHeader';
+import { showFlashMessage } from '@/lib/ui-feedback';
+import { useRouter } from 'next/navigation';
 
 type UserStatus = 'Active' | 'Pending' | 'Locked';
 type UserRole = 'Admin' | 'Manager' | 'Editor' | 'Viewer';
+
+const roleLabel: Record<UserRole, string> = {
+  Admin: 'Quản trị viên',
+  Manager: 'Quản lý',
+  Editor: 'Biên tập viên',
+  Viewer: 'Người xem',
+};
+
+const statusLabel: Record<UserStatus, string> = {
+  Active: 'Hoạt động',
+  Pending: 'Chờ kích hoạt',
+  Locked: 'Đã khóa',
+};
+
+const teamLabel: Record<string, string> = {
+  Executive: 'Ban điều hành',
+  'Guest Relation': 'Chăm sóc khách hàng',
+  Operations: 'Vận hành',
+  Partner: 'Đối tác',
+  'F&B': 'Ẩm thực',
+};
 
 const users = [
   { name: 'Lê Quang Minh', email: 'minh.le@reviewai.tourism', role: 'Admin' as UserRole, status: 'Active' as UserStatus, team: 'Executive', joined: '12/01/2024', lastSeen: '5 phút trước' },
@@ -39,10 +62,10 @@ const users = [
 ];
 
 const roleMatrix = [
-  { role: 'Admin', users: 1, scope: 'Toàn quyền hệ thống', permissions: ['Quản lý billing', 'Quản lý người dùng', 'Xóa dữ liệu'] },
+  { role: 'Admin', users: 1, scope: 'Toàn quyền hệ thống', permissions: ['Quản lý thanh toán', 'Quản lý người dùng', 'Xóa dữ liệu'] },
   { role: 'Manager', users: 3, scope: 'Vận hành & báo cáo', permissions: ['Giao việc', 'Xuất báo cáo', 'Cấu hình cảnh báo'] },
-  { role: 'Editor', users: 5, scope: 'Xử lý review', permissions: ['Phản hồi review', 'Đánh dấu xử lý', 'Tạo action'] },
-  { role: 'Viewer', users: 3, scope: 'Chỉ xem dashboard', permissions: ['Xem dashboard', 'Xem báo cáo'] },
+  { role: 'Editor', users: 5, scope: 'Xử lý đánh giá', permissions: ['Phản hồi đánh giá', 'Đánh dấu xử lý', 'Tạo hành động'] },
+  { role: 'Viewer', users: 3, scope: 'Chỉ xem bảng điều khiển', permissions: ['Xem bảng điều khiển', 'Xem báo cáo'] },
 ];
 
 const auditLog = [
@@ -76,15 +99,15 @@ function Badge({ children, className }: { children: React.ReactNode; className?:
 }
 
 function statusClass(status: UserStatus) {
-  if (status === 'Active') return 'bg-emerald-50 text-emerald-700';
-  if (status === 'Pending') return 'bg-amber-50 text-amber-700';
-  return 'bg-rose-50 text-rose-700';
+  if (status === 'Active') return 'bg-green-100 text-green-800';
+  if (status === 'Pending') return 'bg-amber-100 text-amber-800';
+  return 'bg-red-100 text-red-800';
 }
 
 function roleClass(role: UserRole) {
   if (role === 'Admin') return 'bg-slate-950 text-white';
-  if (role === 'Manager') return 'bg-blue-50 text-blue-700';
-  if (role === 'Editor') return 'bg-emerald-50 text-emerald-700';
+  if (role === 'Manager') return 'bg-blue-100 text-blue-700';
+  if (role === 'Editor') return 'bg-green-100 text-green-800';
   return 'bg-slate-100 text-slate-700';
 }
 
@@ -102,10 +125,10 @@ function StatCard({
   tone?: 'emerald' | 'blue' | 'amber' | 'rose';
 }) {
   const toneClass = {
-    emerald: 'bg-emerald-50 text-emerald-700',
-    blue: 'bg-blue-50 text-blue-700',
-    amber: 'bg-amber-50 text-amber-700',
-    rose: 'bg-rose-50 text-rose-700',
+    emerald: 'bg-green-100 text-green-800',
+    blue: 'bg-blue-100 text-blue-700',
+    amber: 'bg-amber-100 text-amber-800',
+    rose: 'bg-red-100 text-red-800',
   }[tone];
 
   return (
@@ -139,7 +162,25 @@ function Toggle({ enabled, onChange }: { enabled: boolean; onChange: () => void 
 export function UsersHome() {
   const [role, setRole] = useState<'All' | UserRole>('All');
   const [query, setQuery] = useState('');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [openUserMenuEmail, setOpenUserMenuEmail] = useState<string | null>(null);
   const visibleUsers = users.filter((user) => (role === 'All' || user.role === role) && `${user.name} ${user.email}`.toLowerCase().includes(query.toLowerCase()));
+
+  useEffect(() => {
+    const closeMenu = (event: MouseEvent) => {
+      if (!(event.target as HTMLElement | null)?.closest('[data-user-menu-root]')) {
+        setOpenUserMenuEmail(null);
+      }
+    };
+
+    document.addEventListener('mousedown', closeMenu);
+    return () => document.removeEventListener('mousedown', closeMenu);
+  }, []);
+
+  const handleUserAction = (user: (typeof users)[number], action: string) => {
+    setOpenUserMenuEmail(null);
+    showFlashMessage(`${action}: ${user.name}`);
+  };
 
   return (
     <div className="space-y-6">
@@ -157,7 +198,7 @@ export function UsersHome() {
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard icon={Users} label="Tổng thành viên" value="12" helper="5 vai trò đang sử dụng" />
-        <StatCard icon={CheckCircle2} label="Đang hoạt động" value="10" helper="Online trong 7 ngày" />
+        <StatCard icon={CheckCircle2} label="Đang hoạt động" value="10" helper="Trực tuyến trong 7 ngày" />
         <StatCard icon={Clock3} label="Lời mời chờ" value="2" helper="Cần kích hoạt email" tone="amber" />
         <StatCard icon={AlertTriangle} label="Tài khoản khóa" value="1" helper="Cần kiểm tra bảo mật" tone="rose" />
       </div>
@@ -168,12 +209,21 @@ export function UsersHome() {
             title="Danh sách thành viên"
             description="Tìm nhanh người dùng, lọc theo vai trò và xử lý quyền truy cập."
             action={
-              <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setShowAdvancedFilters((value) => !value)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
                 <SlidersHorizontal className="h-4 w-4" />
-                Bộ lọc
+                {showAdvancedFilters ? 'Ẩn bộ lọc' : 'Bộ lọc'}
               </button>
             }
           />
+          {showAdvancedFilters && (
+            <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+              Lọc nâng cao theo trạng thái và đội phụ trách — dùng thanh tìm kiếm và vai trò phía trên.
+            </div>
+          )}
           <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -187,13 +237,13 @@ export function UsersHome() {
             <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
               {(['All', 'Admin', 'Manager', 'Editor', 'Viewer'] as const).map((item) => (
                 <button key={item} type="button" onClick={() => setRole(item)} className={cx('rounded-md px-3 py-1.5 text-sm font-semibold', role === item ? 'bg-slate-950 text-white' : 'text-slate-600 hover:bg-slate-100')}>
-                  {item === 'All' ? 'Tất cả' : item}
+                  {item === 'All' ? 'Tất cả' : roleLabel[item]}
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-lg border border-slate-200">
+          <div className="overflow-visible rounded-lg border border-slate-200">
             <div className="hidden grid-cols-[1.5fr_0.8fr_0.8fr_0.9fr_56px] bg-slate-50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 lg:grid">
               <span>Người dùng</span>
               <span>Vai trò</span>
@@ -213,15 +263,50 @@ export function UsersHome() {
                       <p className="text-sm text-slate-500">{user.email}</p>
                     </div>
                   </div>
-                  <Badge className={roleClass(user.role)}>{user.role}</Badge>
-                  <Badge className={statusClass(user.status)}>{user.status}</Badge>
+                  <Badge className={roleClass(user.role)}>{roleLabel[user.role]}</Badge>
+                  <Badge className={statusClass(user.status)}>{statusLabel[user.status]}</Badge>
                   <div className="text-sm text-slate-600">
                     <p>{user.lastSeen}</p>
-                    <p className="text-xs text-slate-400">{user.team}</p>
+                    <p className="text-xs text-slate-400">{teamLabel[user.team] ?? user.team}</p>
                   </div>
-                  <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">
-                    <MoreHorizontal className="h-4 w-4" />
-                  </button>
+                  <div className="relative" data-user-menu-root>
+                    <button
+                      type="button"
+                      onClick={() => setOpenUserMenuEmail((current) => (current === user.email ? null : user.email))}
+                      className={cx(
+                        'inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50',
+                        openUserMenuEmail === user.email && 'border-emerald-300 bg-emerald-50/60 text-emerald-700',
+                      )}
+                      aria-expanded={openUserMenuEmail === user.email}
+                      aria-haspopup="menu"
+                      aria-label={`Tùy chọn cho ${user.name}`}
+                    >
+                      <MoreHorizontal className="h-4 w-4" />
+                    </button>
+                    {openUserMenuEmail === user.email && (
+                      <div
+                        role="menu"
+                        className="absolute right-0 z-20 mt-2 w-44 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-lg"
+                      >
+                        {[
+                          'Xem quyền',
+                          'Sửa người dùng',
+                          user.status === 'Locked' ? 'Mở khóa tài khoản' : 'Khóa tài khoản',
+                          'Gửi lại lời mời',
+                        ].map((action) => (
+                          <button
+                            key={action}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleUserAction(user, action)}
+                            className="block w-full px-3 py-2 text-left font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
+                          >
+                            {action}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -235,7 +320,7 @@ export function UsersHome() {
               {roleMatrix.map((item) => (
                 <div key={item.role} className="rounded-lg border border-slate-200 bg-white p-4">
                   <div className="flex items-center justify-between">
-                    <Badge className={roleClass(item.role as UserRole)}>{item.role}</Badge>
+                    <Badge className={roleClass(item.role as UserRole)}>{roleLabel[item.role as UserRole]}</Badge>
                     <span className="text-sm font-semibold text-slate-500">{item.users} người</span>
                   </div>
                   <p className="mt-3 text-sm font-semibold text-slate-950">{item.scope}</p>
@@ -263,8 +348,32 @@ export function UsersHome() {
 }
 
 export function NewUserHome() {
+  const router = useRouter();
   const [role, setRole] = useState<UserRole>('Viewer');
   const [sendInvite, setSendInvite] = useState(true);
+  const [name, setName] = useState('Mai Linh');
+  const [email, setEmail] = useState('linh.mai@reviewai.tourism');
+  const [team, setTeam] = useState('F&B');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleInvite = async () => {
+    if (!name.trim() || !email.trim()) {
+      setError('Vui lòng nhập họ tên và email.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Email không hợp lệ.');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    window.setTimeout(() => {
+      setSubmitting(false);
+      showFlashMessage(sendInvite ? `Đã gửi lời mời tới ${email.trim()}.` : `Đã tạo lời mời cho ${name.trim()}.`);
+      router.push('/users');
+    }, 800);
+  };
 
   return (
     <div className="space-y-6">
@@ -286,20 +395,32 @@ export function NewUserHome() {
             <div className="grid gap-4 md:grid-cols-2">
               <label className="text-sm font-semibold text-slate-700">
                 Họ và tên
-                <input className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="Mai Linh" />
+                <input
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                />
               </label>
               <label className="text-sm font-semibold text-slate-700">
                 Email công việc
-                <input className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="linh.mai@reviewai.tourism" />
+                <input
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                />
               </label>
             </div>
             <label className="text-sm font-semibold text-slate-700">
               Đội phụ trách
-              <select className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="F&B">
-                <option>Guest Relation</option>
-                <option>Operations</option>
-                <option>F&B</option>
-                <option>Executive</option>
+              <select
+                value={team}
+                onChange={(event) => setTeam(event.target.value)}
+                className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+              >
+                <option value="Guest Relation">Chăm sóc khách hàng</option>
+                <option value="Operations">Vận hành</option>
+                <option value="F&B">Ẩm thực</option>
+                <option value="Executive">Ban điều hành</option>
               </select>
             </label>
             <div>
@@ -310,9 +431,9 @@ export function NewUserHome() {
                     key={item.role}
                     type="button"
                     onClick={() => setRole(item.role as UserRole)}
-                    className={cx('rounded-lg border p-4 text-left transition', role === item.role ? 'border-emerald-300 bg-emerald-50 ring-4 ring-emerald-50' : 'border-slate-200 bg-white hover:bg-slate-50')}
+                    className={cx('rounded-lg border p-4 text-left transition', role === item.role ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white hover:bg-slate-50')}
                   >
-                    <p className="font-semibold text-slate-950">{item.role}</p>
+                    <p className="font-semibold text-slate-950">{roleLabel[item.role as UserRole]}</p>
                     <p className="mt-1 text-sm text-slate-500">{item.scope}</p>
                   </button>
                 ))}
@@ -325,15 +446,21 @@ export function NewUserHome() {
               </span>
               <Toggle enabled={sendInvite} onChange={() => setSendInvite((value) => !value)} />
             </label>
-            <button type="button" className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700">
+            {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+            <button
+              type="button"
+              onClick={handleInvite}
+              disabled={submitting}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-70"
+            >
               <Mail className="h-4 w-4" />
-              Gửi lời mời
+              {submitting ? 'Đang gửi…' : 'Gửi lời mời'}
             </button>
           </div>
         </Card>
 
         <Card>
-          <SectionHeader title="Preview quyền truy cập" description={`Vai trò đang chọn: ${role}`} />
+          <SectionHeader title="Xem trước quyền truy cập" description={`Vai trò đang chọn: ${roleLabel[role]}`} />
           <div className="space-y-3">
             {(roleMatrix.find((item) => item.role === role)?.permissions ?? []).map((permission) => (
               <div key={permission} className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm font-medium text-slate-700">
@@ -343,7 +470,7 @@ export function NewUserHome() {
             ))}
           </div>
           <div className="mt-5 rounded-lg bg-amber-50 p-4 text-sm leading-6 text-amber-800">
-            Vai trò có thể đổi sau trong trang quản lý người dùng. Với tài khoản đối tác, nên bắt đầu bằng Viewer.
+            Vai trò có thể đổi sau trong trang quản lý người dùng. Với tài khoản đối tác, nên bắt đầu bằng Người xem.
           </div>
         </Card>
       </div>
@@ -355,6 +482,16 @@ export function SettingsHome() {
   const [dailyReport, setDailyReport] = useState(true);
   const [twoFactor, setTwoFactor] = useState(true);
   const [apiAlerts, setApiAlerts] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const saveSettings = () => {
+    if (saving) return;
+    setSaving(true);
+    window.setTimeout(() => {
+      setSaving(false);
+      showFlashMessage('Cài đặt đã được lưu thành công.');
+    }, 700);
+  };
 
   return (
     <div className="space-y-6">
@@ -363,15 +500,20 @@ export function SettingsHome() {
         title="Cài đặt hệ thống"
         description="Quản lý hồ sơ doanh nghiệp, bảo mật, ngôn ngữ, gói dịch vụ và các thiết lập tự động hóa cho không gian làm việc của bạn."
         action={
-          <button type="button" className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700">
+          <button
+            type="button"
+            onClick={saveSettings}
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-70"
+          >
             <Save className="h-4 w-4" />
-            Lưu thay đổi
+            {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
           </button>
         }
       />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard icon={Building2} label="Workspace" value="Dalat Palace" helper="Asia/Bangkok · VND" />
+        <StatCard icon={Building2} label="Không gian làm việc" value="Dalat Palace" helper="Asia/Bangkok · VND" />
         <StatCard icon={ShieldCheck} label="Bảo mật" value="Tốt" helper="2FA đang bật" />
         <StatCard icon={Globe2} label="Ngôn ngữ" value="10+" helper="VI là ngôn ngữ chính" tone="blue" />
         <StatCard icon={CreditCard} label="Gói dịch vụ" value="Pro" helper="Gia hạn 15/10/2026" tone="amber" />
@@ -382,19 +524,23 @@ export function SettingsHome() {
           <Card>
             <SectionHeader title="Thông tin workspace" description="Cấu hình nhận diện doanh nghiệp và chuẩn hiển thị." />
             <div className="grid gap-5 md:grid-cols-[220px_1fr]">
-              <button type="button" className="flex h-44 flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-sm font-semibold text-slate-500 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700">
+              <button
+                type="button"
+                onClick={() => showFlashMessage('Chọn file logo (PNG/JPG, tối đa 2MB) — tính năng tải lên sẽ kết nối API uploads.')}
+                className="flex h-44 flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-sm font-semibold text-slate-500 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+              >
                 <Upload className="mb-2 h-5 w-5" />
                 Tải logo lên
               </button>
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="text-sm font-semibold text-slate-700">
-                  Tên khách sạn/Resort
+                  Tên khách sạn/khu nghỉ dưỡng
                   <input className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="Dalat Palace Heritage Hotel" />
                 </label>
                 <label className="text-sm font-semibold text-slate-700">
                   Múi giờ
                   <select className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="Asia/Bangkok">
-                    <option value="Asia/Bangkok">(GMT+07:00) Bangkok, Hanoi, Jakarta</option>
+                    <option value="Asia/Bangkok">(GMT+07:00) Bangkok, Hà Nội, Jakarta</option>
                     <option value="Asia/Singapore">(GMT+08:00) Singapore, Kuala Lumpur</option>
                   </select>
                 </label>
@@ -410,7 +556,7 @@ export function SettingsHome() {
                   Ngôn ngữ phân tích chính
                   <select className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="vi">
                     <option value="vi">Tiếng Việt</option>
-                    <option value="en">English</option>
+                    <option value="en">Tiếng Anh</option>
                   </select>
                 </label>
               </div>
@@ -422,8 +568,8 @@ export function SettingsHome() {
             <div className="space-y-3">
               {[
                 { title: 'Báo cáo tóm tắt hàng ngày', desc: 'Gửi cho quản lý lúc 08:00 mỗi ngày.', enabled: dailyReport, onChange: () => setDailyReport((value) => !value), icon: Bell },
-                { title: 'Cảnh báo lỗi tích hợp API', desc: 'Thông báo khi connector lỗi hoặc token hết hạn.', enabled: apiAlerts, onChange: () => setApiAlerts((value) => !value), icon: AlertTriangle },
-                { title: 'Xác thực hai lớp bắt buộc', desc: 'Yêu cầu 2FA cho Admin và Manager.', enabled: twoFactor, onChange: () => setTwoFactor((value) => !value), icon: LockKeyhole },
+                { title: 'Cảnh báo lỗi tích hợp API', desc: 'Thông báo khi kết nối lỗi hoặc mã truy cập hết hạn.', enabled: apiAlerts, onChange: () => setApiAlerts((value) => !value), icon: AlertTriangle },
+                { title: 'Xác thực hai lớp bắt buộc', desc: 'Yêu cầu 2FA cho Quản trị viên và Quản lý.', enabled: twoFactor, onChange: () => setTwoFactor((value) => !value), icon: LockKeyhole },
               ].map((item) => (
                 <div key={item.title} className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white p-4">
                   <div className="flex items-start gap-3">
@@ -450,11 +596,15 @@ export function SettingsHome() {
               <div>
                 <p className="font-semibold text-slate-950">Lê Quang Minh</p>
                 <p className="text-sm text-slate-500">minh.le@luxurydalat.resort</p>
-                <Badge className="mt-2 bg-slate-950 text-white">Administrator</Badge>
+                <Badge className="mt-2 bg-slate-950 text-white">Quản trị viên</Badge>
               </div>
             </div>
             <div className="mt-5 grid gap-2">
-              <button type="button" className="inline-flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              <button
+                type="button"
+                onClick={() => showFlashMessage('Mở form đổi mật khẩu — cần API backend reset password.')}
+                className="inline-flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
                 <span className="inline-flex items-center gap-2">
                   <KeyRound className="h-4 w-4" />
                   Đổi mật khẩu
@@ -472,18 +622,22 @@ export function SettingsHome() {
           </Card>
 
           <Card className="border-slate-900 bg-slate-950 text-white">
-            <SectionHeader title="Gói dịch vụ" description="Pro Plan · tự động gia hạn" />
+            <SectionHeader title="Gói dịch vụ" description="Gói Pro · tự động gia hạn" />
             <p className="text-3xl font-bold">$199</p>
             <p className="mt-1 text-sm text-slate-300">Gia hạn tiếp theo: 15/10/2026</p>
             <div className="mt-5 grid gap-2">
-              <button type="button" className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-400">Nâng cấp Enterprise</button>
-              <button type="button" className="rounded-lg bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15">Quản lý thanh toán</button>
+              <button type="button" onClick={() => showFlashMessage('Liên hệ sales@reviewai.tourism để nâng cấp gói Doanh nghiệp.')} className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-400">Nâng cấp gói Doanh nghiệp</button>
+              <button type="button" onClick={() => showFlashMessage('Mở cổng thanh toán — cần tích hợp billing API.')} className="rounded-lg bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15">Quản lý thanh toán</button>
             </div>
           </Card>
 
-          <Card className="border-rose-200 bg-rose-50/50">
+          <Card className="border-red-200 bg-red-50/50">
             <SectionHeader title="Vùng nguy hiểm" description="Các thao tác ảnh hưởng dữ liệu workspace." />
-            <button type="button" className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">
+            <button
+              type="button"
+              onClick={() => showFlashMessage('Vô hiệu hóa workspace cần xác nhận quản trị — API chưa triển khai.')}
+              className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
+            >
               <Trash2 className="h-4 w-4" />
               Vô hiệu hóa workspace
             </button>

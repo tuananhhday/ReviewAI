@@ -17,8 +17,12 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
   const [isStorageReady, setIsStorageReady] = useState(false);
 
   useEffect(() => {
-    setCollapsed(localStorage.getItem('sidebar-collapsed') === 'true');
-    setIsStorageReady(true);
+    const frameId = window.requestAnimationFrame(() => {
+      setCollapsed(localStorage.getItem('sidebar-collapsed') === 'true');
+      setIsStorageReady(true);
+    });
+
+    return () => window.cancelAnimationFrame(frameId);
   }, []);
 
   useEffect(() => {

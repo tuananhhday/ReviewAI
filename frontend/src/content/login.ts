@@ -30,7 +30,7 @@ export const html = `<main class="login-page min-h-screen flex flex-col md:flex-
 </div>
 <div class="login-mock-insight">
 <span class="material-symbols-outlined text-sm" data-icon="psychology">psychology</span>
-<span>AI sentiment +24%</span>
+<span>Cảm xúc tích cực +24%</span>
 </div>
 </div>
 </div>
@@ -47,7 +47,7 @@ ${BRAND_AUTH_HTML}
 <ul class="space-y-md">
 <li class="login-feature-chip flex items-center gap-md p-md glass-effect rounded-xl">
 <span class="material-symbols-outlined text-primary-fixed" data-icon="speed">speed</span>
-<span class="font-label-md text-label-md">Phân tích 1,000+ review/phút</span>
+<span class="font-label-md text-label-md">Phân tích 1,000+ đánh giá/phút</span>
 </li>
 <li class="login-feature-chip flex items-center gap-md p-md glass-effect rounded-xl">
 <span class="material-symbols-outlined text-primary-fixed" data-icon="translate">translate</span>
@@ -55,7 +55,7 @@ ${BRAND_AUTH_HTML}
 </li>
 <li class="login-feature-chip flex items-center gap-md p-md glass-effect rounded-xl">
 <span class="material-symbols-outlined text-primary-fixed" data-icon="monitoring">monitoring</span>
-<span class="font-label-md text-label-md">Dashboard báo cáo real-time</span>
+<span class="font-label-md text-label-md">Bảng điều khiển báo cáo thời gian thực</span>
 </li>
 </ul>
 </div>
@@ -74,7 +74,7 @@ ${BRAND_AUTH_HTML}
 </section>
 <!-- Right Section (60%) -->
 <section class="login-form-panel md:w-[60%] bg-surface-container-lowest flex items-center justify-center p-lg md:p-3xl relative">
-<div class="login-language-switch" aria-label="Language selector">
+<div class="login-language-switch" aria-label="Chọn ngôn ngữ">
 <button class="is-active" type="button">VI</button>
 <span></span>
 <button type="button">EN</button>
@@ -131,20 +131,20 @@ ${BRAND_AUTH_HTML}
 </div>
 <div class="login-corner-footer hidden md:flex">
 <span>Â© 2024 ReviewAI</span>
-<a href="#">Privacy</a>
-<a href="#">Terms</a>
-<a href="#">Support</a>
+<a href="#">Quyền riêng tư</a>
+<a href="#">Điều khoản</a>
+<a href="#">Hỗ trợ</a>
 </div>
 </section>
 </main>
 <!-- Footer Partial - Only visible on web but keeping consistent with JSON requirements -->
 <footer class="hidden">
 <div class="flex flex-col md:flex-row justify-between items-center max-w-7xl mx-auto px-lg">
-<p class="font-body-sm text-body-sm text-on-surface-variant">© 2024 ReviewAI Tourism Intelligence. All rights reserved.</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">© 2024 ReviewAI Trí tuệ du lịch. Đã đăng ký bản quyền.</p>
 <div class="flex gap-lg">
-<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Privacy Policy</a>
-<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Terms of Service</a>
-<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Contact Support</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Chính sách bảo mật</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Điều khoản dịch vụ</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Liên hệ hỗ trợ</a>
 </div>
 </div>
 </footer>`;

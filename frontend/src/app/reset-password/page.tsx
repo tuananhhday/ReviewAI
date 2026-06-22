@@ -1,11 +1,16 @@
 import type { Metadata } from 'next';
-import { HtmlPage } from '@/components/HtmlPage';
-import { html, title } from '@/content/reset-password';
+import { Suspense } from 'react';
+import { ResetPasswordForm } from '@/components/auth/ResetPasswordForm';
+import { title } from '@/content/reset-password';
 
 export const metadata: Metadata = {
   title,
 };
 
 export default function Page() {
-  return <HtmlPage html={html} />;
+  return (
+    <Suspense fallback={null}>
+      <ResetPasswordForm />
+    </Suspense>
+  );
 }

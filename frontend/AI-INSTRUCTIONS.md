@@ -41,7 +41,7 @@ Cấu trúc chính (đọc README.md):
 - src/app/ — routes (public | onboarding | (app) shell) + app/api/
 - src/content/ — HTML Stitch export (demo UI, đang chuyển dần sang React)
 - src/components/ — layout (AppSidebar, AppHeader), HtmlPage, AiChat*
-- src/config/ — app-nav.ts (menu), routes.ts (manifest 34 trang)
+- src/config/ — app-nav.ts (menu), routes.ts (manifest 35 trang)
 - src/types/ + src/services/ + src/lib/backend-api.ts + src/lib/mock-data*.ts — tầng dữ liệu backend-first (pattern Fronend)
 - src/types/schema.ts — normalized entity/enum (ReviewRecord, IssueCluster, Recommendation…) cho backend handoff
 - docs/ — API_CONTRACT.md, FRONTEND_PRD_ALIGNMENT.md, CLEANUP_BACKLOG.md (handoff backend)
@@ -113,19 +113,21 @@ Thêm route mới: [path, ví dụ: /insights]
 | Đổi breadcrumb header | `src/config/app-nav.ts` → `PAGE_TITLES` |
 | Sidebar thu gọn / ghim | `src/components/layout/AppSidebar.tsx`, `sidebar-context.tsx` |
 | Shell layout app | `src/app/(app)/layout.tsx`, `AppLayout.tsx` |
+| Loading khi chuyển trang / tải dữ liệu | `src/app/loading.tsx`, `src/app/(app)/loading.tsx`, `src/components/ui/KineticDotsLoader.tsx` |
 | HTML trang + navigation nội bộ | `src/components/HtmlPage.tsx`, `src/lib/navigation.ts` |
-| Hero/public marketing pages | `src/content/landing.ts`, `src/content/audiences.ts`, `src/content/public-integrations.ts`, `src/app/globals.css` |
+| Hero/public marketing pages | `src/content/landing.ts`, `src/content/audiences.ts`, `src/content/public-integrations.ts`, `src/content/demo.ts`, `src/app/globals.css` |
 | Ảnh hero trang giới thiệu | `public/hero.png`, `src/content/landing.ts` |
 | Danh sách route | `src/config/routes.ts` |
 | Mock dashboard | `src/lib/mock-data.ts` |
 | Mock reviews/alerts | `src/lib/mock-data-extra.ts` |
 | Gọi data server-side | `src/services/*.ts` |
 | Backend connector/JWT proxy | `src/lib/backend-api.ts` |
+| Route guard public/app | `src/proxy.ts`, `src/lib/auth-session.ts`, `src/lib/jwt-utils.ts` |
 | Data source debug header | `src/services/data-source.ts`, `src/app/api/*/route.ts` |
 | Backend adapters | `src/services/backend-adapters.ts` |
 | Service backend-first | `src/services/reviews.ts`, `dashboard.ts`, `issues.ts`, `recommendations.ts`, `trends.ts`, `analysis.ts`, `imports.ts`, `chat.ts` |
 | Entity/enum normalized | `src/types/schema.ts` |
-| Wizard import review | `src/components/import/ReviewImportWizard.tsx`, route `/reviews/import` |
+| Wizard import review | `src/components/import/ReviewImportWizard.tsx`, route `/reviews/import`, hiển thị pipeline summary khi `runPipeline=true` |
 | Contract API cho backend | `docs/API_CONTRACT.md` |
 | Trạng thái PRD / cleanup backlog | `docs/FRONTEND_PRD_ALIGNMENT.md`, `docs/CLEANUP_BACKLOG.md` |
 | API REST nội bộ | `src/app/api/*/route.ts` (`reviews`, `dashboard`, `dashboard/issues`, `dashboard/trends`, `recommendations`, `analysis`, `reviews/import`, `chat`) |
@@ -133,7 +135,7 @@ Thêm route mới: [path, ví dụ: /insights]
 | Style từ Stitch | `src/styles/stitch-components.css` — import trong `src/app/layout.tsx` |
 | Yêu cầu môi trường / cách chạy | `requirements.txt`, `package.json`, `README.md` |
 | Kiểm tra setup trước dev/build | `scripts/verify-setup.mjs` (chạy tự động qua `predev` / `prebuild`) |
-| Trợ lý AI chat | `src/components/ai/AiChatPanel.tsx`, `src/app/api/chat/route.ts`, `src/services/chat.ts`, fallback `src/lib/ai-assistant-mock.ts` |
+| Trợ lý AI chat | `src/components/ai/AiAssistantWorkspace.tsx` cho route `/ai-assistant`, `src/components/ai/AiChatPanel.tsx` cho floating widget, `src/app/api/chat/route.ts`, `src/services/chat.ts`, evidence pgvector từ `context.relevantReviews`, lịch sử localStorage phía frontend, fallback `src/lib/ai-assistant-mock.ts` |
 | Smoke test backend/frontend | `scripts/test-backend-connection.mjs`, `npm.cmd run smoke` |
 | Regenerate page.tsx | `scripts/generate-next-pages.mjs` |
 
@@ -153,7 +155,7 @@ Thêm route mới: [path, ví dụ: /insights]
 10. Dev server dùng `next dev --webpack` qua `npm run dev` để tránh Turbopack panic trên Windows; không đổi lại Turbopack nếu chưa kiểm tra kỹ.
 11. Trang giới thiệu `/` dùng ảnh local `/hero.png` từ `public/hero.png`; không đổi lại sang URL ảnh ngoài nếu không có yêu cầu rõ ràng.
 12. Nav public landing dùng: **Tính năng | Dành cho ai | Tích hợp | Demo**. Không thêm lại "Bảng giá" nếu không có yêu cầu rõ ràng.
-13. Ba trang public marketing (`/`, `/danh-cho-ai`, `/tich-hop`) đang dùng chung các class hero cao cấp trong `globals.css`: `hero-premium-bg`, `hero-title`, `hero-insight`, `hero-copy`, `hero-cta-primary`, `hero-cta-secondary`, `dashboard-preview-frame`, `integration-preview-frame`.
+13. Bốn trang public marketing (`/`, `/danh-cho-ai`, `/tich-hop`, `/demo`) đang dùng chung các class hero cao cấp trong `globals.css`: `hero-premium-bg`, `hero-title`, `hero-insight`, `hero-copy`, `hero-cta-primary`, `hero-cta-secondary`, reveal animation và các mockup product/dashboard-specific.
 14. **CSS Stitch:** luôn import `@/styles/stitch-components.css` trong `layout.tsx`. Không `@import` file này trong `globals.css`.
 15. Sau khi sửa code, route, UI, hành vi click/form, cấu trúc thư mục hoặc quy tắc vận hành, luôn rà soát và cập nhật đồng bộ 3 file tài liệu nếu bị ảnh hưởng: `AI-INSTRUCTIONS.md`, `README.md`, `USER_INTERACTIONS_SPEC.md`. Nếu đổi entity/enum, backend route, `x-data-source`, import/chat contract hoặc shape API normalized, cập nhật thêm `src/types/schema.ts`, `docs/API_CONTRACT.md`, `docs/FRONTEND_PRD_ALIGNMENT.md` và `docs/CLEANUP_BACKLOG.md` trong cùng PR.
 16. `requirements.txt` chỉ ghi yêu cầu môi trường cho người mới tải repo. Không thêm package Python vào file này nếu dự án vẫn là Next.js; dependency JavaScript phải nằm trong `package.json` / `package-lock.json`.

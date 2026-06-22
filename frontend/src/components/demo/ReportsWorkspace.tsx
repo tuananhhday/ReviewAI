@@ -24,11 +24,12 @@ import {
 import { importBatches, platformSummary, recommendationRecords, reports, sentimentSummary, trendData } from '@/lib/demo-data';
 import { BarChart, DonutChart, LineChart } from './DemoCharts';
 import { DemoPageHeader } from './DemoPageHeader';
+import { showFlashMessage } from '@/lib/ui-feedback';
 
 type Report = (typeof reports)[number];
 
-const reportTypes = ['Tổng quan', 'AI Intelligence', 'Đối thủ', 'Ưu tiên hành động'];
-const exportSections = ['KPI tổng quan', 'Rating theo thời gian', 'Sentiment & nền tảng', 'Review tiêu biểu', 'Hành động ưu tiên'];
+const reportTypes = ['Tổng quan', 'Phân tích AI', 'Đối thủ', 'Ưu tiên hành động'];
+const exportSections = ['KPI tổng quan', 'Điểm đánh giá theo thời gian', 'Cảm xúc và nền tảng', 'Đánh giá tiêu biểu', 'Hành động ưu tiên'];
 const importedReviewCount = importBatches.reduce((sum, batch) => sum + batch.importedRows, 0);
 const reportPriorities = recommendationRecords.map((item) => ({
   id: item.id,
@@ -64,15 +65,15 @@ function Badge({ children, className }: { children: React.ReactNode; className?:
 }
 
 function statusClass(status: string) {
-  if (status.includes('Sẵn')) return 'bg-emerald-50 text-emerald-700';
-  if (status.includes('gửi')) return 'bg-blue-50 text-blue-700';
-  return 'bg-amber-50 text-amber-700';
+  if (status.includes('Sẵn')) return 'bg-green-100 text-green-800';
+  if (status.includes('gửi')) return 'bg-blue-100 text-blue-700';
+  return 'bg-amber-100 text-amber-800';
 }
 
 function downloadReport(report: Report, format = 'pdf') {
   const blob = new Blob(
     [
-      `ReviewAI Report\n${report.name}\nRange: ${report.range}\nRating: ${report.score}\n\nHighlights:\n- Negative reviews are concentrated around room noise.\n- Breakfast variety is a repeated issue.\n- Check-in queue needs operational coverage.`,
+      `Báo cáo ReviewAI\n${report.name}\nKỳ báo cáo: ${report.range}\nĐiểm đánh giá: ${report.score}\n\nĐiểm nổi bật:\n- Đánh giá tiêu cực tập trung quanh vấn đề phòng ồn.\n- Độ đa dạng bữa sáng là vấn đề lặp lại.\n- Hàng đợi nhận phòng cần bổ sung nhân sự vận hành.`,
     ],
     { type: format === 'pdf' ? 'application/pdf' : 'text/plain' },
   );
@@ -98,10 +99,10 @@ function StatCard({
   tone?: 'emerald' | 'blue' | 'amber' | 'rose';
 }) {
   const toneClass = {
-    emerald: 'bg-emerald-50 text-emerald-700',
-    blue: 'bg-blue-50 text-blue-700',
-    amber: 'bg-amber-50 text-amber-700',
-    rose: 'bg-rose-50 text-rose-700',
+    emerald: 'bg-green-100 text-green-800',
+    blue: 'bg-blue-100 text-blue-700',
+    amber: 'bg-amber-100 text-amber-800',
+    rose: 'bg-red-100 text-red-800',
   }[tone];
 
   return (
@@ -122,19 +123,33 @@ function StatCard({
 
 function ReportRow({ report, selected, onSelect }: { report: Report; selected?: boolean; onSelect: (id: string) => void }) {
   return (
-    <article className={cx('rounded-lg border bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-sm', selected ? 'border-emerald-300 ring-4 ring-emerald-50' : 'border-slate-200')}>
+    <article
+      role="button"
+      tabIndex={0}
+      onClick={() => onSelect(report.id)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onSelect(report.id);
+        }
+      }}
+      className={cx(
+        'cursor-pointer rounded-lg border bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-sm',
+        selected ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200',
+      )}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <button type="button" onClick={() => onSelect(report.id)} className="min-w-0 text-left">
+        <div className="min-w-0 text-left">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{report.id}</p>
           <h2 className="mt-1 font-semibold text-slate-950">{report.name}</h2>
           <p className="mt-1 text-sm text-slate-500">{report.range}</p>
-        </button>
+        </div>
         <Badge className={statusClass(report.status)}>{report.status}</Badge>
       </div>
       <div className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
         <span className="rounded-lg bg-slate-50 p-3">
           <b className="block text-slate-950">{report.score}</b>
-          Rating trung bình
+          Điểm trung bình
         </span>
         <span className="rounded-lg bg-slate-50 p-3">
           <b className="block text-slate-950">4</b>
@@ -142,15 +157,26 @@ function ReportRow({ report, selected, onSelect }: { report: Report; selected?: 
         </span>
         <span className="rounded-lg bg-slate-50 p-3">
           <b className="block text-slate-950">3</b>
-          Insight chính
+          Nhận định chính
         </span>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
-        <Link href="/reports/detail" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+        <Link
+          href="/reports/detail"
+          onClick={(event) => event.stopPropagation()}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
           <Eye className="h-3.5 w-3.5" />
           Xem chi tiết
         </Link>
-        <button type="button" onClick={() => downloadReport(report)} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            downloadReport(report);
+          }}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+        >
           <Download className="h-3.5 w-3.5" />
           Tải PDF
         </button>
@@ -173,12 +199,16 @@ function ReportPreview({ report }: { report: Report }) {
         }
       />
       <div className="grid gap-4 md:grid-cols-3">
-        <StatCard icon={Star} label="Rating" value={String(report.score)} helper={report.range} />
-        <StatCard icon={FileText} label="Review" value={importedReviewCount.toLocaleString('vi-VN')} helper="Tổng hợp từ import batch" tone="blue" />
-        <StatCard icon={Lightbulb} label="Action" value={String(reportPriorities.length)} helper={`${highPriorityCount} ưu tiên cao`} tone="amber" />
+        <StatCard icon={Star} label="Điểm đánh giá" value={String(report.score)} helper={report.range} />
+        <StatCard icon={FileText} label="Đánh giá" value={importedReviewCount.toLocaleString('vi-VN')} helper="Tổng hợp từ lô nhập" tone="blue" />
+        <StatCard icon={Lightbulb} label="Hành động" value={String(reportPriorities.length)} helper={`${highPriorityCount} ưu tiên cao`} tone="amber" />
       </div>
       <div className="mt-6">
-        <LineChart points={trendData['7d'].map((item) => ({ label: item.label, value: item.rating }))} suffix=" sao" color="#059669" />
+        <LineChart
+          points={trendData['7d'].map((item) => ({ label: item.label, value: item.rating }))}
+          color="#059669"
+          valueFormatter={(value) => `${value.toFixed(1)} sao`}
+        />
       </div>
     </Card>
   );
@@ -186,6 +216,7 @@ function ReportPreview({ report }: { report: Report }) {
 
 export function ReportsHome() {
   const [selectedId, setSelectedId] = useState(reports[0].id);
+  const [showFilters, setShowFilters] = useState(false);
   const selected = reports.find((item) => item.id === selectedId) ?? reports[0];
 
   return (
@@ -220,14 +251,23 @@ export function ReportsHome() {
           <Card>
             <SectionHeader
               title="Danh sách báo cáo"
-              description="Chọn báo cáo để xem preview, tải về hoặc đi tới chi tiết."
+              description="Chọn báo cáo để xem trước, tải về hoặc đi tới chi tiết."
               action={
-                <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => setShowFilters((value) => !value)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
                   <Filter className="h-4 w-4" />
-                  Lọc
+                  {showFilters ? 'Ẩn lọc' : 'Lọc'}
                 </button>
               }
             />
+            {showFilters && (
+              <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+                Lọc theo loại báo cáo, trạng thái và khoảng thời gian — chọn báo cáo bên dưới để xem trước.
+              </div>
+            )}
             <div className="space-y-3">
               {reports.map((report) => (
                 <ReportRow key={report.id} report={report} selected={selected.id === report.id} onSelect={setSelectedId} />
@@ -280,16 +320,23 @@ export function ReportDetailHome() {
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard icon={CalendarDays} label="Kỳ báo cáo" value="7 ngày" helper={report.range} />
-        <StatCard icon={Star} label="Rating" value={String(report.score)} helper="+0.2 so với kỳ trước" />
-        <StatCard icon={FileText} label="Review phân tích" value={importedReviewCount.toLocaleString('vi-VN')} helper="Đã loại trùng dữ liệu" tone="blue" />
+        <StatCard icon={Star} label="Điểm đánh giá" value={String(report.score)} helper="+0.2 so với kỳ trước" />
+        <StatCard icon={FileText} label="Đánh giá đã phân tích" value={importedReviewCount.toLocaleString('vi-VN')} helper="Đã loại trùng dữ liệu" tone="blue" />
         <StatCard icon={Lightbulb} label="Ưu tiên cao" value={String(highPriorityCount)} helper="Cần xử lý trong 72h" tone="rose" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1.35fr_0.9fr]">
         <div className="space-y-6">
           <Card>
-            <SectionHeader title="Rating theo thời gian" description="Kèm mốc dữ liệu để quản lý hiểu biến động điểm số." />
-            <LineChart points={trendData['7d'].map((item) => ({ label: item.label, value: item.rating, secondary: 4.2 }))} suffix=" sao" color="#059669" secondaryColor="#94a3b8" />
+            <SectionHeader title="Điểm đánh giá theo thời gian" description="Kèm mốc dữ liệu để quản lý hiểu biến động điểm số." />
+            <LineChart
+              points={trendData['7d'].map((item) => ({ label: item.label, value: item.rating, secondary: 4.2 }))}
+              color="#059669"
+              secondaryColor="#94a3b8"
+              valueFormatter={(value) => `${value.toFixed(1)} sao`}
+              primaryLabel="Kỳ báo cáo"
+              secondaryLabel="Mục tiêu"
+            />
           </Card>
 
           <Card>
@@ -301,9 +348,9 @@ export function ReportDetailHome() {
                     <p className="text-xs font-semibold text-slate-500">{priority.id} · {priority.owner}</p>
                     <h2 className="mt-1 font-semibold text-slate-950">{priority.title}</h2>
                   </div>
-                  <Badge className="bg-emerald-50 text-emerald-700">{priority.expected}</Badge>
+                  <Badge className="bg-green-100 text-green-800">{priority.expected}</Badge>
                   <Link href="/priorities" className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                    Mở task
+                    Mở việc
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
@@ -314,7 +361,7 @@ export function ReportDetailHome() {
 
         <div className="space-y-6">
           <Card>
-            <SectionHeader title="Sentiment" description="Tỷ lệ cảm xúc trong kỳ." />
+            <SectionHeader title="Cảm xúc" description="Tỷ lệ cảm xúc trong kỳ." />
             <DonutChart data={sentimentSummary()} />
           </Card>
 
@@ -324,7 +371,7 @@ export function ReportDetailHome() {
           </Card>
 
           <Card>
-            <SectionHeader title="Insight nổi bật" description={topPriority.owner} />
+            <SectionHeader title="Nhận định nổi bật" description={topPriority.owner} />
             <p className="text-sm leading-6 text-slate-600">
               {topPriority.title}. Tác động dự kiến: <span className="font-semibold text-slate-950">{topPriority.expected}</span>.
             </p>
@@ -369,7 +416,7 @@ export function ReportExportHome() {
                       key={type}
                       type="button"
                       onClick={() => setSelectedType(type)}
-                      className={cx('rounded-lg border px-3 py-2 text-sm font-semibold transition', selectedType === type ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50')}
+                      className={cx('rounded-lg border px-3 py-2 text-sm font-semibold transition', selectedType === type ? 'border-emerald-300 bg-emerald-50/40 text-emerald-700' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50')}
                     >
                       {type}
                     </button>
@@ -418,15 +465,15 @@ export function ReportExportHome() {
         <div className="space-y-6">
           <Card>
             <SectionHeader
-              title="Preview báo cáo"
+              title="Xem trước báo cáo"
               description={`${selectedType} · ${report.range}`}
-              action={<Badge className="bg-emerald-50 text-emerald-700">{completion}% nội dung</Badge>}
+              action={<Badge className="bg-green-100 text-green-800">{completion}% nội dung</Badge>}
             />
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-5">
               <div className="rounded-lg bg-white p-5 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
                   <div>
-                    <ReviewAILogo variant="full-light" size="footer" label="ReviewAI Tourism Intelligence" />
+                    <ReviewAILogo variant="full-light" size="footer" label="ReviewAI Trí tuệ du lịch" />
                     <h2 className="mt-1 text-xl font-bold text-slate-950">{selectedType}</h2>
                     <p className="mt-1 text-sm text-slate-500">{report.range}</p>
                   </div>
@@ -435,19 +482,19 @@ export function ReportExportHome() {
                 <div className="mt-5 grid gap-3 sm:grid-cols-3">
                   <span className="rounded-lg bg-slate-50 p-3 text-sm">
                     <b className="block text-2xl text-slate-950">{report.score}</b>
-                    Rating
+                    Điểm
                   </span>
                   <span className="rounded-lg bg-slate-50 p-3 text-sm">
                     <b className="block text-2xl text-slate-950">{importedReviewCount.toLocaleString('vi-VN')}</b>
-                    Review mẫu
+                    Đánh giá mẫu
                   </span>
                   <span className="rounded-lg bg-slate-50 p-3 text-sm">
                     <b className="block text-2xl text-slate-950">{reportPriorities.length}</b>
-                    Action
+                    Hành động
                   </span>
                 </div>
                 <div className="mt-5 h-32 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
-                  Biểu đồ, insight AI và danh sách hành động sẽ được đóng gói vào file xuất.
+                  Biểu đồ, nhận định AI và danh sách hành động sẽ được đóng gói vào file xuất.
                 </div>
               </div>
             </div>
@@ -456,15 +503,15 @@ export function ReportExportHome() {
           <Card>
             <SectionHeader title="Hành động sau khi xuất" description="Chuẩn bị sẵn các bước tiếp theo cho đội vận hành." />
             <div className="grid gap-3 sm:grid-cols-3">
-              <button type="button" className="rounded-lg border border-slate-200 bg-white p-4 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              <button type="button" onClick={() => showFlashMessage('Báo cáo sẽ được gửi qua email quản lý — cần tích hợp email API.')} className="rounded-lg border border-slate-200 bg-white p-4 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50">
                 <Send className="mb-2 h-5 w-5 text-emerald-600" />
                 Gửi email
               </button>
-              <button type="button" className="rounded-lg border border-slate-200 bg-white p-4 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              <button type="button" onClick={() => showFlashMessage('Đã lên lịch gửi báo cáo hàng tuần lúc 08:00.')} className="rounded-lg border border-slate-200 bg-white p-4 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50">
                 <Settings2 className="mb-2 h-5 w-5 text-blue-600" />
                 Lên lịch
               </button>
-              <Link href="/reports/confirm-delete" className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-left text-sm font-semibold text-rose-700 hover:bg-rose-100">
+              <Link href="/reports/confirm-delete" className="rounded-lg border border-red-200 bg-red-50 p-4 text-left text-sm font-semibold text-red-700 hover:bg-red-100">
                 <Trash2 className="mb-2 h-5 w-5" />
                 Xóa bản nháp
               </Link>

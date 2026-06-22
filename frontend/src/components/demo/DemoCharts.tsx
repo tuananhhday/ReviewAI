@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type PointerEvent } from 'react';
 
 export interface ChartDatum {
   label: string;
@@ -14,7 +14,8 @@ export interface LinePoint {
   secondary?: number;
 }
 
-const defaultColors = ['#2563eb', '#16a34a', '#f59e0b', '#dc2626', '#7c3aed', '#0891b2'];
+const defaultColors = ['#059669', '#3B82F6', '#F59E0B', '#DC2626', '#7C3AED', '#0891B2'];
+const defaultFormatValue = (value: number) => String(value);
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(' ');
@@ -32,18 +33,26 @@ export function LineChart({
   points,
   height = 260,
   color = '#2563eb',
-  secondaryColor = '#16a34a',
+  secondaryColor = '#94A3B8',
   suffix = '',
+  valueFormatter,
+  primaryLabel = 'Giá trị',
+  secondaryLabel = 'Phụ',
 }: {
   points: LinePoint[];
   height?: number;
   color?: string;
   secondaryColor?: string;
   suffix?: string;
+  valueFormatter?: (value: number) => string;
+  primaryLabel?: string;
+  secondaryLabel?: string;
 }) {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const width = 720;
   const pad = 38;
+  const formatValue = valueFormatter ?? ((value: number) => `${defaultFormatValue(value)}${suffix}`);
+  const labelStep = points.length <= 10 ? 1 : points.length <= 35 ? 5 : 12;
   const allValues = points.flatMap((point) => [point.value, point.secondary ?? point.value]);
   const min = Math.min(...allValues, 0);
   const max = Math.max(...allValues, 1);
@@ -68,9 +77,30 @@ export function LineChart({
 
   if (!points.length) return <EmptyChart />;
 
+  const updateHoverFromPointer = (event: PointerEvent<SVGSVGElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const pointerX = ((event.clientX - bounds.left) / bounds.width) * width;
+    const boundedX = Math.min(width - pad, Math.max(pad, pointerX));
+    const nearestIndex = coords.reduce(
+      (nearest, point, index) => {
+        const distance = Math.abs(point.x - boundedX);
+        return distance < nearest.distance ? { index, distance } : nearest;
+      },
+      { index: 0, distance: Number.POSITIVE_INFINITY },
+    ).index;
+
+    setHoverIndex(nearestIndex);
+  };
+
   return (
     <div className="relative w-full overflow-hidden">
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-[260px] w-full">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="h-[260px] w-full cursor-crosshair"
+        onPointerMove={updateHoverFromPointer}
+        onPointerDown={updateHoverFromPointer}
+        onPointerLeave={() => setHoverIndex(null)}
+      >
         {[0, 1, 2, 3].map((tick) => {
           const y = pad + (tick * (height - pad * 2)) / 3;
           return <line key={tick} x1={pad} x2={width - pad} y1={y} y2={y} stroke="#e2e8f0" />;
@@ -79,32 +109,24 @@ export function LineChart({
         <path d={path} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
         {coords.map((point, index) => (
           <g key={point.label}>
-            <rect
-              x={point.x - 26}
-              y={0}
-              width={52}
-              height={height}
-              fill="transparent"
-              className="cursor-pointer"
-              onMouseEnter={() => setHoverIndex(index)}
-              onMouseLeave={() => setHoverIndex(null)}
-            />
             <circle cx={point.x} cy={point.y} r={hoverIndex === index ? 7 : 5} fill="#fff" stroke={color} strokeWidth="3" />
-            <text x={point.x} y={height - 10} textAnchor="middle" fontSize="12" fill="#64748b">
-              {point.label}
-            </text>
+            {(index % labelStep === 0 || index === coords.length - 1) && (
+              <text x={point.x} y={height - 10} textAnchor="middle" fontSize="12" fill="#64748b">
+                {point.label}
+              </text>
+            )}
           </g>
         ))}
       </svg>
       {hover && (
-        <div className="absolute right-3 top-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm">
+        <div className="pointer-events-none absolute right-3 top-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm">
           <div className="font-semibold text-slate-900">{hover.label}</div>
           <div className="text-slate-600">
-            Giá trị: <span className="font-semibold text-slate-900">{hover.value}{suffix}</span>
+            {primaryLabel}: <span className="font-semibold text-slate-900">{formatValue(hover.value)}</span>
           </div>
           {hover.secondary !== undefined && (
             <div className="text-slate-600">
-              Phụ: <span className="font-semibold text-slate-900">{hover.secondary}{suffix}</span>
+              {secondaryLabel}: <span className="font-semibold text-slate-900">{formatValue(hover.secondary)}</span>
             </div>
           )}
         </div>
@@ -217,16 +239,20 @@ export function BarChart({
             onClick={() => onSelect?.(item.label)}
             onMouseEnter={() => setHover(item.label)}
             onMouseLeave={() => setHover(null)}
-            className="grid w-full grid-cols-[120px_1fr_48px] items-center gap-3 text-left"
+            className="w-full rounded-lg p-1 text-left transition hover:bg-slate-50"
           >
-            <span className="truncate text-sm font-medium text-slate-700">{item.label}</span>
-            <span className="h-8 rounded-lg bg-slate-100">
+            <span className="mb-2 flex items-start justify-between gap-3">
+              <span className="min-w-0 text-sm font-medium leading-5 text-slate-700" title={item.label}>
+                {item.label}
+              </span>
+              <span className="shrink-0 text-sm font-semibold text-slate-950">{item.value}</span>
+            </span>
+            <span className="block h-8 rounded-lg bg-slate-100">
               <span
                 className={cx('block h-8 rounded-lg transition-all', active && 'shadow-md')}
                 style={{ width, background: item.color ?? defaultColors[index % defaultColors.length] }}
               />
             </span>
-            <span className="text-right text-sm font-semibold text-slate-950">{item.value}</span>
           </button>
         );
       })}
@@ -255,9 +281,9 @@ export function StackedBarChart({
               </span>
             </div>
             <div className="flex h-8 overflow-hidden rounded-lg bg-slate-100">
-              <div style={{ width: `${(item.positive / total) * 100}%` }} className="bg-emerald-500" />
+              <div style={{ width: `${(item.positive / total) * 100}%` }} className="bg-green-500" />
               <div style={{ width: `${(item.neutral / total) * 100}%` }} className="bg-amber-400" />
-              <div style={{ width: `${(item.negative / total) * 100}%` }} className="bg-rose-500" />
+              <div style={{ width: `${(item.negative / total) * 100}%` }} className="bg-red-600" />
             </div>
           </div>
         );

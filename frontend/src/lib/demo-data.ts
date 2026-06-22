@@ -55,10 +55,17 @@ export const sentimentLabels: Record<Sentiment, string> = {
 };
 
 export const platformColors: Record<Platform, string> = {
-  Google: '#2563eb',
-  Booking: '#0f766e',
-  Agoda: '#e11d48',
-  TripAdvisor: '#16a34a',
+  Google: '#4285F4',
+  Booking: '#003580',
+  Agoda: '#E11D48',
+  TripAdvisor: '#34A853',
+};
+
+export const platformBadgeStyles: Record<Platform, { backgroundColor: string; color: string }> = {
+  Google: { backgroundColor: '#EAF2FF', color: '#1D4ED8' },
+  Booking: { backgroundColor: '#E6EEF7', color: '#003580' },
+  Agoda: { backgroundColor: '#FDE7EE', color: '#BE123C' },
+  TripAdvisor: { backgroundColor: '#E7F8EF', color: '#166534' },
 };
 
 // TODO(contract-cleanup): compatibility view for older components. New API work
@@ -784,5 +791,5 @@ export const sentimentSummary = (source = reviews) =>
   (['positive', 'neutral', 'negative'] as Sentiment[]).map((sentiment) => ({
     label: sentimentLabels[sentiment],
     value: source.filter((review) => review.sentiment === sentiment).length,
-    color: sentiment === 'positive' ? '#16a34a' : sentiment === 'neutral' ? '#f59e0b' : '#dc2626',
+    color: sentiment === 'positive' ? '#22C55E' : sentiment === 'neutral' ? '#F59E0B' : '#DC2626',
   }));

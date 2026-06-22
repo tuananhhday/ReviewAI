@@ -1,5 +1,5 @@
 export const layout = "onboarding";
-export const title = "Onboarding - Kết nối";
+export const title = "Thiết lập - Kết nối";
 export const html = `<!-- Progress Header Section -->
 <header class="onboarding-step-header w-full px-lg">
 <div class="max-w-4xl mx-auto">
@@ -102,7 +102,7 @@ export const html = `<!-- Progress Header Section -->
 <!-- Footer Content -->
 <footer class="w-full py-lg px-lg">
 <div class="max-w-4xl mx-auto flex flex-col md:flex-row justify-between items-center gap-md">
-<span class="font-body-sm text-body-sm text-on-surface-variant">© 2024 ReviewAI Tourism Intelligence.</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">© 2024 ReviewAI Trí tuệ du lịch.</span>
 <div class="flex items-center gap-lg">
 <a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Hỗ trợ</a>
 <a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Bảo mật</a>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { X } from 'lucide-react';
 import { AiChatPanel } from './AiChatPanel';
@@ -9,8 +9,6 @@ import { ReviewAILogo } from '../brand/ReviewAILogo';
 export function AiChatWidget() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
 
   const isClosed = !open;
   const wrapClassName =
@@ -20,28 +18,6 @@ export function AiChatWidget() {
       ? 'ai-chat-fab--open bg-slate-950 text-white shadow-lg shadow-slate-900/20'
       : 'ai-chat-fab--closed bg-white shadow-lg shadow-emerald-500/15'
   }`;
-
-  useEffect(() => {
-    const wrap = wrapRef.current;
-    const button = buttonRef.current;
-    const pulse = wrap?.querySelector('.ai-chat-fab-pulse');
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    console.log('[FAB debug]', {
-      pathname,
-      open,
-      isClosed,
-      pulseRendered: Boolean(pulse),
-      wrapClassName: wrap?.className ?? wrapClassName,
-      buttonClassName: button?.className ?? buttonClassName,
-      pulseClassName: pulse?.className ?? null,
-      wrapAnimation: wrap ? getComputedStyle(wrap).animation : null,
-      pulseAnimation: pulse ? getComputedStyle(pulse).animation : null,
-      buttonTransition: button ? getComputedStyle(button).transition : null,
-      buttonTransform: button ? getComputedStyle(button).transform : null,
-      prefersReducedMotion: reducedMotion,
-    });
-  }, [open, pathname, wrapClassName, buttonClassName, isClosed]);
 
   if (pathname === '/ai-assistant') return null;
 
@@ -53,10 +29,9 @@ export function AiChatWidget() {
         </div>
       )}
 
-      <div ref={wrapRef} className={wrapClassName}>
+      <div className={wrapClassName}>
         {isClosed && <span className="ai-chat-fab-pulse" aria-hidden />}
         <button
-          ref={buttonRef}
           type="button"
           onClick={() => setOpen((v) => !v)}
           className={buttonClassName}
