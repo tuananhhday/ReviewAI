@@ -459,6 +459,12 @@ class DBService:
     @classmethod
     def hybrid_retrieval(cls, hotel_id: str, query_text: str, aspect: Optional[str] = None, platform: Optional[str] = None, rating_threshold: Optional[float] = None, limit: int = 5) -> List[Dict[str, Any]]:
         """Perform semantic hybrid RAG vector search combined with metadata filters."""
+        from src.services.retrieval import RetrievalService
+        return RetrievalService.hybrid_retrieval(hotel_id, query_text, aspect, platform, rating_threshold, limit)
+
+    @classmethod
+    def get_issue_clusters(cls, hotel_id: Optional[str]) -> List[Dict[str, Any]]:
+        """Fetch issue clusters for a hotel from Postgres or JSON fallback."""
         conn = cls.get_connection()
         is_postgres = False
         pg_hotel_id = None
@@ -472,159 +478,50 @@ class DBService:
 
         if is_postgres and conn:
             try:
-                from src.services.embedding import embed_texts
-                _, _, vectors = embed_texts([query_text])
-                query_vector = vectors[0]
-
                 cursor = conn.cursor(cursor_factory=RealDictCursor)
-                query = """
-                    SELECT DISTINCT r.id as review_id, r.review_text, r.normalized_rating as rating, p.name as platform, r.review_date,
-                           1 - (re.embedding <=> %s::vector) as similarity
-                    FROM reviews r
-                    JOIN review_embeddings re ON re.review_id = r.id
-                    JOIN platforms p ON p.id = r.platform_id
-                """
-                params = [query_vector]
-
-                if aspect:
-                    query += " JOIN review_aspects ra ON ra.review_id = r.id"
-                    query += " JOIN aspects a ON a.id = ra.aspect_id"
-
-                query += " WHERE r.hotel_id = %s"
-                params.append(pg_hotel_id)
-
-                if aspect:
-                    aspect_mapping = {
-                        "Room.Amenities": "room",
-                        "Food.Beverage": "food",
-                        "Service.Staff": "service",
-                        "CheckIn.CheckOut": "checkin",
-                        "Location.Transportation": "location",
-                        "Value": "value",
-                        "Cleanliness.Security": "room"
-                    }
-                    db_aspect = aspect_mapping.get(aspect, aspect.lower())
-                    query += " AND (a.name = %s OR a.name = %s)"
-                    params.extend([aspect, db_aspect])
-
-                if platform:
-                    query += " AND p.name ILIKE %s"
-                    params.append(f"%{platform}%")
-
-                if rating_threshold is not None:
-                    query += " AND r.normalized_rating <= %s"
-                    params.append(rating_threshold)
-
-                query += " ORDER BY re.embedding <=> %s::vector LIMIT %s"
-                params.extend([query_vector, limit])
-
-                cursor.execute(query, tuple(params))
+                cursor.execute(
+                    """
+                    SELECT id as cluster_id, issue_name as cluster_name, severity_level, status, review_count, 
+                           impact_score as priority_score, issue_summary as cluster_summary
+                    FROM issue_clusters
+                    WHERE hotel_id = %s
+                    ORDER BY impact_score DESC
+                    """,
+                    (str(pg_hotel_id),)
+                )
                 rows = cursor.fetchall()
                 cursor.close()
                 conn.close()
-
-                results = []
-                for row in rows:
-                    results.append({
-                        "review_id": str(row["review_id"]),
-                        "review_text": row["review_text"],
-                        "rating": float(row["rating"]) if row["rating"] is not None else 0.0,
-                        "platform": row["platform"],
-                        "review_date": str(row["review_date"]) if row["review_date"] else "",
-                        "similarity": float(row["similarity"]) if row["similarity"] is not None else 0.0
-                    })
-                return results
+                return [dict(row) for row in rows]
             except Exception as e:
-                logger.error(f"PostgreSQL hybrid retrieval failed: {e}. Falling back to JSON. Query: {query_text}")
+                logger.error(f"PostgreSQL fetch issue clusters failed: {e}")
                 if conn:
                     conn.close()
-                return cls._hybrid_retrieval_json(hotel_id, query_text, aspect, platform, rating_threshold, limit)
-        else:
-            return cls._hybrid_retrieval_json(hotel_id, query_text, aspect, platform, rating_threshold, limit)
-
-    @classmethod
-    def _hybrid_retrieval_json(cls, hotel_id: str, query_text: str, aspect: Optional[str] = None, platform: Optional[str] = None, rating_threshold: Optional[float] = None, limit: int = 5) -> List[Dict[str, Any]]:
+                # Fallback to JSON
+                
+        # JSON fallback
         db = cls.load_local_json()
         hotel_data = db.get(hotel_id or "", {})
-        reviews_list = []
-
+        errors = []
         for rid, rev in hotel_data.items():
-            aspects_mapped = []
             for asp in rev.get("aspects", []):
-                aspects_mapped.append({
-                    "aspect_name": asp.get("aspect"),
-                    "sentiment_label": asp.get("sentiment"),
-                    "sentiment_score": asp.get("score"),
-                    "reason": asp.get("evidence")
-                })
-            
-            reviews_list.append({
-                "review_id": rid,
-                "review_text": rev.get("original_text", ""),
-                "rating": rev.get("rating", 8.0),
-                "platform": rev.get("source", "Unknown"),
-                "review_date": rev.get("date", ""),
-                "aspects": aspects_mapped
-            })
-
-        filtered = []
-        for r in reviews_list:
-            if platform and platform.lower() not in r["platform"].lower():
-                continue
-            if rating_threshold is not None and (r["rating"] is None or r["rating"] > rating_threshold):
-                continue
-            if aspect:
-                aspect_mapping = {
-                    "Room.Amenities": "room",
-                    "Food.Beverage": "food",
-                    "Service.Staff": "service",
-                    "CheckIn.CheckOut": "checkin",
-                    "Location.Transportation": "location",
-                    "Value": "value",
-                    "Cleanliness.Security": "room"
-                }
-                db_aspect = aspect_mapping.get(aspect, aspect.lower())
-                has_aspect = False
-                for asp in r["aspects"]:
-                    name = asp.get("aspect_name", "")
-                    if name == aspect or name == db_aspect:
-                        has_aspect = True
-                        break
-                if not has_aspect:
-                    continue
-            filtered.append(r)
-
-        if not filtered:
+                if asp.get("sentiment") == "Negative":
+                    errors.append({
+                        "feedback_id": rid,
+                        "error_description": asp.get("evidence") or rev.get("original_text", ""),
+                        "impact_score": 3
+                    })
+        
+        if not errors:
             return []
-
-        # Vectorize on the fly for JSON fallback
-        from src.services.embedding import embed_texts
-        _, _, q_vecs = embed_texts([query_text])
-        q_vec = q_vecs[0]
-
-        rev_texts = [r["review_text"] for r in filtered]
-        _, _, r_vecs = embed_texts(rev_texts)
-
-        results = []
-        for idx, r in enumerate(filtered):
-            r_vec = r_vecs[idx]
-            # Compute cosine similarity
-            dot_prod = sum(a * b for a, b in zip(q_vec, r_vec))
-            mag1 = sum(a * a for a in q_vec) ** 0.5
-            mag2 = sum(b * b for b in r_vec) ** 0.5
-            sim = dot_prod / (mag1 * mag2) if (mag1 > 0 and mag2 > 0) else 0.0
-
-            results.append({
-                "review_id": r["review_id"],
-                "review_text": r["review_text"],
-                "rating": r["rating"],
-                "platform": r["platform"],
-                "review_date": r["review_date"],
-                "similarity": sim
-            })
-
-        results.sort(key=lambda x: x["similarity"], reverse=True)
-        return results[:limit]
+            
+        from src.services.error_clustering import ErrorClusteringService
+        try:
+            clusters = ErrorClusteringService.cluster_errors(errors)
+            return clusters
+        except Exception as e:
+            logger.warning(f"Failed to cluster errors in JSON fallback: {e}")
+            return []
 
     @classmethod
     def save_chat_history(cls, session_id: str, hotel_id: str, messages: list, summary: str = ""):

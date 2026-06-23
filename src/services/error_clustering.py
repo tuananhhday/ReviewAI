@@ -181,10 +181,8 @@ class ErrorClusteringService:
         embeddings = None
 
         try:
-            from sentence_transformers import SentenceTransformer
-            # 'paraphrase-multilingual-MiniLM-L12-v2' is excellent for multilingual sentence embeddings (vi, en, ko, ja)
-            model = SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')
-            embeddings = model.encode(descriptions).tolist()
+            from src.services.embedding import embed_texts
+            _, _, embeddings = embed_texts(descriptions)
         except Exception as ex:
             print(f"[Warning] Failed to generate SBERT embeddings: {ex}. Falling back to local TF-IDF vectorization.")
 

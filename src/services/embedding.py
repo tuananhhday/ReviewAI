@@ -19,9 +19,12 @@ _model = None
 _model_loaded = False
 
 
+import sys
+
 def _get_model():
     """Load the SentenceTransformer model once (singleton)."""
     global _model, _model_loaded
+    print(f"[Debug _get_model] _model_loaded: {_model_loaded}, _model is None: {_model is None}, module name: {__name__}")
     if _model_loaded:
         return _model
 
