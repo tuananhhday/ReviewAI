@@ -50,7 +50,7 @@ async def run_query(client: AsyncClient, query_item: Dict[str, Any], session_suf
     payload = {
       "message": query_text,
       "context": "Hotel Name: Resort Danang 999",
-      "hotel_id": "test_resort_danang_999",
+      "hotel_id": "1",
       "session_id": f"eval-session-{query_id}{session_suffix}"
     }
     

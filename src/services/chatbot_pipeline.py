@@ -116,7 +116,7 @@ class ChatbotPipelineService:
             "   - Phân tích câu hỏi từng bước, xác định các từ viết tắt chuyên ngành cần sửa đổi.\n"
             "   - Giải thích lý do lựa chọn (các) intent tương ứng và trích xuất các bộ lọc (filters).\n"
             "2. Chuẩn hóa câu hỏi (Normalized Query):\n"
-            "   - Sửa lỗi chính tả tiếng Việt, bỏ các ký tự thừa không có nghĩa.\n"
+            "   - Sửa lỗi chính tả tiếng Việt, bỏ hoặc thay thế các ký tự thừa không có nghĩa (ví dụ: các từ vô nghĩa gõ nhầm ở cuối câu như 'anfo', 'nhu anfo' hoặc 'asdf' phải được loại bỏ hoàn toàn hoặc thay thế bằng từ đúng nghĩa như 'như thế nào').\n"
             "   - Chuyển đổi từ viết tắt: 'ks' -> 'khách sạn', 'rv' -> 'đánh giá', 'nv' -> 'nhân viên', 'phg' -> 'phòng'.\n"
             "3. Phân loại Intent & Trích xuất bộ lọc (Filters):\n"
             "   - Nhận diện các intents phù hợp (trả về danh sách intents trong 'intents' và intent chính trong 'intent').\n"
@@ -456,8 +456,8 @@ class ChatbotPipelineService:
             db_string = json.dumps(db_data, ensure_ascii=False, default=str) if db_data else ""
             
             for num in answer_numbers:
-                # If number is in database data or was explicitly in user's query, skip check
-                if num in db_string or num in query_numbers:
+                # If number is in database data (with word boundaries) or was explicitly in user's query, skip check
+                if (re.search(r'\b' + re.escape(num) + r'\b', db_string) if db_string else False) or num in query_numbers:
                     continue
                 
                 # Allow a small list of exception years/dates or constant configurations/scales
