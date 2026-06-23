@@ -29,6 +29,7 @@ RUN npm ci --omit=dev --no-audit --no-fund --cache /tmp/npm-cache && npm cache c
 
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
+COPY --from=builder /app/scripts/start-railway.mjs ./scripts/start-railway.mjs
 COPY --from=builder /app/next.config.mjs ./next.config.mjs
 
 EXPOSE 3000
