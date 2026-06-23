@@ -16,17 +16,22 @@ export class ReviewTranslationsService {
 
   detectLanguage(text: string): string {
     const normalized = text.toLowerCase();
-    const vietnameseMarks = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+    const vietnameseMarks =
+      /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
     if (vietnameseMarks.test(text)) return 'vi';
-    if (/\b(the|and|room|staff|hotel|breakfast|check-in)\b/.test(normalized)) return 'en';
+    if (/\b(the|and|room|staff|hotel|breakfast|check-in)\b/.test(normalized))
+      return 'en';
     return 'vi';
   }
 
   async translateReview(reviewId: string, targetLanguage = 'vi') {
-    const review = await this.reviewRepository.findOne({ where: { id: reviewId } });
+    const review = await this.reviewRepository.findOne({
+      where: { id: reviewId },
+    });
     if (!review) throw new NotFoundException('Review not found');
 
-    const sourceLanguage = review.language ?? this.detectLanguage(review.reviewText);
+    const sourceLanguage =
+      review.language ?? this.detectLanguage(review.reviewText);
     review.language = sourceLanguage;
 
     let translatedText = review.reviewText;
@@ -34,7 +39,9 @@ export class ReviewTranslationsService {
 
     if (sourceLanguage !== targetLanguage) {
       translatedText = `[${sourceLanguage}->${targetLanguage}] ${review.reviewText}`;
-      translatedTitle = review.reviewTitle ? `[${sourceLanguage}->${targetLanguage}] ${review.reviewTitle}` : null;
+      translatedTitle = review.reviewTitle
+        ? `[${sourceLanguage}->${targetLanguage}] ${review.reviewTitle}`
+        : null;
     }
 
     await this.reviewRepository.save(review);
@@ -51,21 +58,26 @@ export class ReviewTranslationsService {
         translatedTitle,
         translatedText,
         modelName: 'rule-based-mvp',
-        confidenceScore: sourceLanguage === targetLanguage ? '1.0000' : '0.7000',
+        confidenceScore:
+          sourceLanguage === targetLanguage ? '1.0000' : '0.7000',
       });
     } else {
       translation.sourceLanguage = sourceLanguage;
       translation.translatedTitle = translatedTitle;
       translation.translatedText = translatedText;
       translation.modelName = 'rule-based-mvp';
-      translation.confidenceScore = sourceLanguage === targetLanguage ? '1.0000' : '0.7000';
+      translation.confidenceScore =
+        sourceLanguage === targetLanguage ? '1.0000' : '0.7000';
     }
 
     return this.translationRepository.save(translation);
   }
 
   async processHotel(hotelId: string, targetLanguage = 'vi') {
-    const reviews = await this.reviewRepository.find({ where: { hotelId }, order: { id: 'ASC' } });
+    const reviews = await this.reviewRepository.find({
+      where: { hotelId },
+      order: { id: 'ASC' },
+    });
     const translations: ReviewTranslation[] = [];
 
     for (const review of reviews) {

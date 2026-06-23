@@ -5,7 +5,7 @@ import { Repository } from 'typeorm';
 import { ImportBatch } from '../../database/entities/import-batch.entity';
 import { Review } from '../../database/entities/review.entity';
 
-interface ImportReviewItem {
+export interface ImportReviewItem {
   hotelId: string;
   platformId: string;
   externalReviewId?: string;
@@ -23,7 +23,7 @@ interface ImportReviewItem {
   stayDate?: string;
   reviewDate?: string;
   sourceUrl?: string;
-  rawPayload?: Record<string, any>;
+  rawPayload?: Record<string, unknown>;
   processingStatus?: string;
   isDuplicate?: boolean;
 }

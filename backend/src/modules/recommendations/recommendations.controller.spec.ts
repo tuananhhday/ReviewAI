@@ -5,4 +5,3 @@ describe('RecommendationsController', () => {
     expect(RecommendationsController).toBeDefined();
   });
 });
-

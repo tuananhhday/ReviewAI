@@ -5,4 +5,3 @@ describe('RecommendationsService', () => {
     expect(RecommendationsService).toBeDefined();
   });
 });
-

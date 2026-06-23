@@ -1,4 +1,11 @@
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 import { fromSql, toSql } from 'pgvector';
 import { Review } from './review.entity';
 
@@ -22,7 +29,8 @@ export class ReviewEmbedding {
     type: 'varchar',
     transformer: {
       to: (value?: number[] | null) => (value == null ? value : toSql(value)),
-      from: (value?: string | null) => (value == null ? value : (fromSql(value) as number[])),
+      from: (value?: string | null) =>
+        value == null ? value : (fromSql(value) as number[]),
     },
   })
   embedding: number[];

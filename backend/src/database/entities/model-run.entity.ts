@@ -1,4 +1,11 @@
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 import { AnalysisJob } from './analysis-job.entity';
 import { PromptVersion } from './prompt-version.entity';
 
@@ -33,7 +40,13 @@ export class ModelRun {
   @Column({ name: 'output_tokens', type: 'int', default: 0 })
   outputTokens: number;
 
-  @Column({ name: 'cost_usd', type: 'numeric', precision: 10, scale: 6, default: 0 })
+  @Column({
+    name: 'cost_usd',
+    type: 'numeric',
+    precision: 10,
+    scale: 6,
+    default: 0,
+  })
   costUsd: string;
 
   @Column({ name: 'latency_ms', type: 'int', nullable: true })

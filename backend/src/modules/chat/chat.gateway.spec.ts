@@ -5,4 +5,3 @@ describe('ChatGateway', () => {
     expect(ChatGateway).toBeDefined();
   });
 });
-

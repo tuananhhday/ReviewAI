@@ -17,9 +17,13 @@ export class CompetitorComparisonsService {
   ) {}
 
   async generateForHotel(hotelId: string) {
-    const competitors = await this.competitorRepository.find({ where: { hotelId } });
+    const competitors = await this.competitorRepository.find({
+      where: { hotelId },
+    });
     const hotelAvg = await this.getHotelAverageRating(hotelId);
-    const hotelCount = await this.reviewRepository.count({ where: { hotelId } });
+    const hotelCount = await this.reviewRepository.count({
+      where: { hotelId },
+    });
     const today = new Date().toISOString().slice(0, 10);
     const comparisons: CompetitorComparison[] = [];
 
@@ -47,7 +51,9 @@ export class CompetitorComparisonsService {
         comparisonDate: today,
       };
 
-      comparison = comparison ? Object.assign(comparison, payload) : this.comparisonRepository.create(payload);
+      comparison = comparison
+        ? Object.assign(comparison, payload)
+        : this.comparisonRepository.create(payload);
       comparisons.push(await this.comparisonRepository.save(comparison));
     }
 

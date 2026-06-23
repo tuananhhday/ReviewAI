@@ -5,4 +5,3 @@ describe('OrganizationsController', () => {
     expect(OrganizationsController).toBeDefined();
   });
 });
-

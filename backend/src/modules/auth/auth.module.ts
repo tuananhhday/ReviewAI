@@ -2,17 +2,14 @@
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { SignOptions } from 'jsonwebtoken';
 import { PasswordResetToken } from '../../database/entities/password-reset-token.entity';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { getJwtExpiresIn, getJwtSecret } from './jwt-config';
 import { JwtStrategy } from './jwt.strategy';
 import { MailService } from './mail.service';
 import { PasswordResetService } from './password-reset.service';
-
-export const DEFAULT_JWT_SECRET = 'ai20k_193_secret_key';
-export const DEFAULT_JWT_EXPIRES_IN = '7d';
 
 @Module({
   imports: [
@@ -22,10 +19,9 @@ export const DEFAULT_JWT_EXPIRES_IN = '7d';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
-        secret: configService.get<string>('JWT_SECRET') || DEFAULT_JWT_SECRET,
+        secret: getJwtSecret(configService),
         signOptions: {
-          expiresIn: (configService.get<string>('JWT_EXPIRES_IN') ||
-            DEFAULT_JWT_EXPIRES_IN) as SignOptions['expiresIn'],
+          expiresIn: getJwtExpiresIn(configService),
         },
       }),
     }),

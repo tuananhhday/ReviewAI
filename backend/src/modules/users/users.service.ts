@@ -39,7 +39,8 @@ export class UsersService {
 
     const saved = await this.userRepository.save(user);
 
-    const { passwordHash: _, ...safeUser } = saved;
+    const safeUser = { ...saved };
+    delete (safeUser as Partial<User>).passwordHash;
     return safeUser;
   }
 
@@ -54,7 +55,8 @@ export class UsersService {
     });
 
     return users.map((user) => {
-      const { passwordHash: _, ...safeUser } = user;
+      const safeUser = { ...user };
+      delete (safeUser as Partial<User>).passwordHash;
       return safeUser;
     });
   }
@@ -71,7 +73,8 @@ export class UsersService {
       throw new NotFoundException('User not found');
     }
 
-    const { passwordHash: _, ...safeUser } = user;
+    const safeUser = { ...user };
+    delete (safeUser as Partial<User>).passwordHash;
     return safeUser;
   }
 
@@ -125,7 +128,8 @@ export class UsersService {
 
     try {
       const saved = await this.userRepository.save(user);
-      const { passwordHash: _, ...safeUser } = saved;
+      const safeUser = { ...saved };
+      delete (safeUser as Partial<User>).passwordHash;
       return safeUser;
     } catch (error) {
       const dbError = error as { code?: string };

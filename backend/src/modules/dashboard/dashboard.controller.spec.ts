@@ -5,4 +5,3 @@ describe('DashboardController', () => {
     expect(DashboardController).toBeDefined();
   });
 });
-

@@ -15,7 +15,10 @@ export class DashboardReportsController {
 
   @Post('hotels/:hotelId/generate')
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  generate(@Param('hotelId') hotelId: string, @Body('reportType') reportType?: string) {
+  generate(
+    @Param('hotelId') hotelId: string,
+    @Body('reportType') reportType?: string,
+  ) {
     return this.service.generateForHotel(hotelId, reportType ?? 'weekly');
   }
 

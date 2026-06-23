@@ -5,4 +5,3 @@ describe('PlatformsController', () => {
     expect(PlatformsController).toBeDefined();
   });
 });
-

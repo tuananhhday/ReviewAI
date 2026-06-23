@@ -52,8 +52,8 @@ class DBService:
 
         # Clean the connection string if it contains placeholders
         if "user:password@localhost:5432/dbname" in db_url:
-            # Fallback to local default container db details from project memex
-            db_url = "postgresql://postgres:123456@localhost:5432/ai20k_193_review_intelligence"
+            logger.warning("DATABASE_URL contains placeholder credentials; PostgreSQL queries are disabled.")
+            return None
 
         try:
             conn = psycopg2.connect(db_url, connect_timeout=3)

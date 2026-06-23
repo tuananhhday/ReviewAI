@@ -29,10 +29,20 @@ export class HotelPlatformAccount {
   @JoinColumn({ name: 'platform_id' })
   platform: Platform;
 
-  @Column({ name: 'external_hotel_id', type: 'varchar', length: 255, nullable: true })
+  @Column({
+    name: 'external_hotel_id',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
   externalHotelId: string | null;
 
-  @Column({ name: 'profile_url', type: 'varchar', length: 1000, nullable: true })
+  @Column({
+    name: 'profile_url',
+    type: 'varchar',
+    length: 1000,
+    nullable: true,
+  })
   profileUrl: string | null;
 
   @Column({ name: 'crawl_enabled', type: 'boolean', default: false })

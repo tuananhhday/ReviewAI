@@ -5,4 +5,3 @@ describe('AnalysisService', () => {
     expect(AnalysisService).toBeDefined();
   });
 });
-

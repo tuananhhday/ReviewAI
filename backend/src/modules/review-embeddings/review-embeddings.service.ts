@@ -24,7 +24,9 @@ export class ReviewEmbeddingsService {
   ) {}
 
   async generateForReview(reviewId: string) {
-    const review = await this.reviewRepository.findOne({ where: { id: reviewId } });
+    const review = await this.reviewRepository.findOne({
+      where: { id: reviewId },
+    });
     if (!review) throw new NotFoundException('Review not found');
 
     const text = review.reviewText ?? '';
@@ -54,10 +56,19 @@ export class ReviewEmbeddingsService {
       generated += 1;
     }
 
-    return { hotelId, totalReviews: reviews.length, embeddingModel: model, generated };
+    return {
+      hotelId,
+      totalReviews: reviews.length,
+      embeddingModel: model,
+      generated,
+    };
   }
 
-  async search(hotelId: string, query: string, limit = 10): Promise<EmbeddingSearchHit[]> {
+  async search(
+    hotelId: string,
+    query: string,
+    limit = 10,
+  ): Promise<EmbeddingSearchHit[]> {
     if (!query || query.trim().length === 0) return [];
 
     const { vectors } = await this.embed([query]);
@@ -82,7 +93,9 @@ export class ReviewEmbeddingsService {
     const reviews = await this.reviewRepository.find({
       where: { id: In(reviewIds) },
     });
-    const reviewMap = new Map(reviews.map((review) => [String(review.id), review]));
+    const reviewMap = new Map(
+      reviews.map((review) => [String(review.id), review]),
+    );
 
     return rows.map((row) => ({
       reviewId: row.review_id,
@@ -94,7 +107,11 @@ export class ReviewEmbeddingsService {
   private async embed(texts: string[]) {
     const response = await this.aiClientService.embedTexts(texts);
     const model = this.normalizeModelName(response.model);
-    return { model, dimension: response.dimension, vectors: response.embeddings };
+    return {
+      model,
+      dimension: response.dimension,
+      vectors: response.embeddings,
+    };
   }
 
   private normalizeModelName(model: string) {

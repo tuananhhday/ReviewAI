@@ -9,6 +9,7 @@
     "build": "next build",
     "prebuild": "node scripts/verify-setup.mjs",
     "start": "next start",
+    "start:railway": "next start -p ${PORT:-3000}",
     "lint": "eslint .",
     "smoke": "node scripts/test-backend-connection.mjs",
     "extract-styles": "node scripts/extract-styles.mjs",
@@ -18,11 +19,15 @@
   },
   "dependencies": {
     "clsx": "^2.1.1",
+    "dompurify": "^3.4.11",
     "lucide-react": "^1.17.0",
-    "next": "16.2.6",
+    "next": "^16.2.9",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "tailwind-merge": "^3.6.0"
+  },
+  "overrides": {
+    "postcss": "8.5.15"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

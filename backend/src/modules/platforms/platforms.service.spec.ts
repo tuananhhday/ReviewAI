@@ -5,4 +5,3 @@ describe('PlatformsService', () => {
     expect(PlatformsService).toBeDefined();
   });
 });
-

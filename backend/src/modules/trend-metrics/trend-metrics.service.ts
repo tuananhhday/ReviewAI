@@ -23,22 +23,48 @@ export class TrendMetricsService {
       .andWhere('review.review_date IS NOT NULL')
       .groupBy("TO_CHAR(review.review_date, 'YYYY-MM-DD')")
       .orderBy("TO_CHAR(review.review_date, 'YYYY-MM-DD')", 'ASC')
-      .getRawMany<{ date: string; reviewCount: string; avgRating: string | null }>();
+      .getRawMany<{
+        date: string;
+        reviewCount: string;
+        avgRating: string | null;
+      }>();
 
     const metrics: TrendMetric[] = [];
     for (const row of rows) {
       metrics.push(
-        await this.upsertMetric(hotelId, 'review_count', String(row.reviewCount), row.date),
-        await this.upsertMetric(hotelId, 'avg_rating', row.avgRating ?? '0', row.date),
+        await this.upsertMetric(
+          hotelId,
+          'review_count',
+          String(row.reviewCount),
+          row.date,
+        ),
+        await this.upsertMetric(
+          hotelId,
+          'avg_rating',
+          row.avgRating ?? '0',
+          row.date,
+        ),
       );
     }
 
     return { hotelId, sourceDays: rows.length, metrics };
   }
 
-  private async upsertMetric(hotelId: string, metricName: string, metricValue: string, date: string) {
+  private async upsertMetric(
+    hotelId: string,
+    metricName: string,
+    metricValue: string,
+    date: string,
+  ) {
     let metric = await this.trendRepository.findOne({
-      where: { hotelId, aspectId: IsNull(), metricName, periodType: 'daily', periodStart: date, periodEnd: date },
+      where: {
+        hotelId,
+        aspectId: IsNull(),
+        metricName,
+        periodType: 'daily',
+        periodStart: date,
+        periodEnd: date,
+      },
     });
 
     if (!metric) {
@@ -59,6 +85,9 @@ export class TrendMetricsService {
   }
 
   findByHotel(hotelId: string) {
-    return this.trendRepository.find({ where: { hotelId }, order: { periodStart: 'ASC', metricName: 'ASC' } });
+    return this.trendRepository.find({
+      where: { hotelId },
+      order: { periodStart: 'ASC', metricName: 'ASC' },
+    });
   }
 }

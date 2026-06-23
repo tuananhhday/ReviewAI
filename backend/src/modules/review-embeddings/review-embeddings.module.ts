@@ -7,7 +7,10 @@ import { ReviewEmbeddingsController } from './review-embeddings.controller';
 import { ReviewEmbeddingsService } from './review-embeddings.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Review, ReviewEmbedding]), AiClientModule],
+  imports: [
+    TypeOrmModule.forFeature([Review, ReviewEmbedding]),
+    AiClientModule,
+  ],
   controllers: [ReviewEmbeddingsController],
   providers: [ReviewEmbeddingsService],
   exports: [ReviewEmbeddingsService],

@@ -5,4 +5,3 @@ describe('AnalysisController', () => {
     expect(AnalysisController).toBeDefined();
   });
 });
-

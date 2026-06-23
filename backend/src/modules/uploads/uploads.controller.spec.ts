@@ -5,4 +5,3 @@ describe('UploadsController', () => {
     expect(UploadsController).toBeDefined();
   });
 });
-

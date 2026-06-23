@@ -28,7 +28,12 @@ export class CompetitorHotel {
   @Column({ name: 'star_rating', type: 'smallint', nullable: true })
   starRating: number | null;
 
-  @Column({ name: 'profile_url', type: 'varchar', length: 1000, nullable: true })
+  @Column({
+    name: 'profile_url',
+    type: 'varchar',
+    length: 1000,
+    nullable: true,
+  })
   profileUrl: string | null;
 
   @Column({ type: 'text', nullable: true })

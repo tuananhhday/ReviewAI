@@ -5,4 +5,3 @@ describe('AuthController', () => {
     expect(AuthController).toBeDefined();
   });
 });
-

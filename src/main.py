@@ -21,6 +21,19 @@ from google.genai import types
 # Tải biến môi trường từ tệp .env
 load_dotenv()
 
+
+def get_cors_origins() -> list[str]:
+    configured = [
+        origin.strip()
+        for origin in os.getenv("CORS_ORIGINS", "").split(",")
+        if origin.strip()
+    ]
+    if configured:
+        return configured
+    if os.getenv("APP_ENV", "development").lower() == "production":
+        raise RuntimeError("CORS_ORIGINS must be configured when APP_ENV=production")
+    return ["http://localhost:3000", "http://localhost:3005"]
+
 # Thiết lập hệ thống ghi log
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("ReviewMind-AI-Server")
@@ -735,7 +748,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=get_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -852,7 +865,7 @@ async def import_reviews_file(file: UploadFile = File(..., description="Tải l�
         hotel_name = str(row["hotel_name"]).strip()
         hotel_id = hotel_name.lower().replace(" ", "_")
         
-        review_hash = hashlib.md5(f"{review_text}_{row['author']}_{idx}".encode("utf-8")).hexdigest()
+        review_hash = hashlib.sha256(f"{review_text}_{row['author']}_{idx}".encode("utf-8")).hexdigest()
         review_id = f"imp_{review_hash[:12]}"
         
         try:

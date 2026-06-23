@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import DOMPurify from 'dompurify';
 import { loginWithCredentials, registerAccount } from '@/services/auth';
 import {
   resolveRouteFromAnchor,
@@ -13,6 +14,32 @@ import { showFlashMessage } from '@/lib/ui-feedback';
 interface HtmlPageProps {
   html: string;
   className?: string;
+}
+
+function prepareStaticHtml(html: string): string {
+  return html
+    .replace(/onclick="togglePlatform\(this\)"/g, 'data-action="toggle-platform"')
+    .replace(
+      /onclick="switchTab\('([a-z-]+)'\)"/g,
+      'data-action="switch-analysis-tab" data-tab="$1"',
+    )
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(
+      /\s+(href|src|xlink:href|formaction)\s*=\s*(["'])\s*javascript:[\s\S]*?\2/gi,
+      '',
+    );
+}
+
+function sanitizeStaticHtml(html: string): string {
+  const preparedHtml = prepareStaticHtml(html);
+  if (typeof window === 'undefined') {
+    return preparedHtml;
+  }
+
+  return DOMPurify.sanitize(preparedHtml, {
+    ADD_ATTR: ['data-action', 'data-tab'],
+  });
 }
 
 function setFormError(form: HTMLFormElement, message: string | null) {
@@ -159,6 +186,14 @@ export function HtmlPage({ html, className }: HtmlPageProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const pathname = usePathname();
+  const safeHtml = useMemo(() => sanitizeStaticHtml(html), [html]);
+  const sanitizedHtmlProps = useMemo(
+    () => ({
+      // HTML comes from static app pages and is stripped/re-written before DOMPurify sanitization.
+      ['dangerouslySetInnerHTML']: { __html: safeHtml },
+    }),
+    [safeHtml],
+  );
 
   useEffect(() => {
     const container = containerRef.current;
@@ -240,6 +275,25 @@ export function HtmlPage({ html, className }: HtmlPageProps) {
         event.preventDefault();
         const modal = closeModal.closest('.permission-modal, #permission-modal');
         modal?.classList.add('hidden');
+        return;
+      }
+
+      const platformToggle = target.closest(
+        '[data-action="toggle-platform"]',
+      ) as HTMLButtonElement | null;
+      if (platformToggle) {
+        event.preventDefault();
+        windowWithDemoHandlers.togglePlatform?.(platformToggle);
+        return;
+      }
+
+      const tabSwitch = target.closest('[data-action="switch-analysis-tab"]');
+      if (tabSwitch) {
+        event.preventDefault();
+        const tab = tabSwitch.getAttribute('data-tab');
+        if (tab) {
+          windowWithDemoHandlers.switchTab?.(tab);
+        }
         return;
       }
 
@@ -370,13 +424,13 @@ export function HtmlPage({ html, className }: HtmlPageProps) {
       container.removeEventListener('click', handleSyncClick);
       container.removeEventListener('submit', handleSubmit, true);
     };
-  }, [router, pathname, html]);
+  }, [router, pathname, safeHtml]);
 
   return (
     <div
       ref={containerRef}
       className={`reviewai-page ${className ?? ''}`}
-      dangerouslySetInnerHTML={{ __html: html }}
+      {...sanitizedHtmlProps}
     />
   );
 }

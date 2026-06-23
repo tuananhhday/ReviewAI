@@ -9,7 +9,15 @@ import { DashboardReportsController } from './dashboard-reports.controller';
 import { DashboardReportsService } from './dashboard-reports.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([DashboardReport, Hotel, Review, IssueCluster, Recommendation])],
+  imports: [
+    TypeOrmModule.forFeature([
+      DashboardReport,
+      Hotel,
+      Review,
+      IssueCluster,
+      Recommendation,
+    ]),
+  ],
   controllers: [DashboardReportsController],
   providers: [DashboardReportsService],
   exports: [DashboardReportsService],

@@ -5,4 +5,3 @@ describe('HotelsController', () => {
     expect(HotelsController).toBeDefined();
   });
 });
-

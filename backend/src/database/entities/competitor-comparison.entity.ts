@@ -1,4 +1,11 @@
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 import { Aspect } from './aspect.entity';
 import { CompetitorHotel } from './competitor-hotel.entity';
 import { Hotel } from './hotel.entity';
@@ -29,16 +36,39 @@ export class CompetitorComparison {
   @JoinColumn({ name: 'aspect_id' })
   aspect: Aspect | null;
 
-  @Column({ name: 'metric_name', type: 'varchar', length: 100, default: 'sentiment_score' })
+  @Column({
+    name: 'metric_name',
+    type: 'varchar',
+    length: 100,
+    default: 'sentiment_score',
+  })
   metricName: string;
 
-  @Column({ name: 'hotel_score', type: 'numeric', precision: 10, scale: 4, nullable: true })
+  @Column({
+    name: 'hotel_score',
+    type: 'numeric',
+    precision: 10,
+    scale: 4,
+    nullable: true,
+  })
   hotelScore: string | null;
 
-  @Column({ name: 'competitor_score', type: 'numeric', precision: 10, scale: 4, nullable: true })
+  @Column({
+    name: 'competitor_score',
+    type: 'numeric',
+    precision: 10,
+    scale: 4,
+    nullable: true,
+  })
   competitorScore: string | null;
 
-  @Column({ name: 'score_gap', type: 'numeric', precision: 10, scale: 4, nullable: true })
+  @Column({
+    name: 'score_gap',
+    type: 'numeric',
+    precision: 10,
+    scale: 4,
+    nullable: true,
+  })
   scoreGap: string | null;
 
   @Column({ name: 'sample_size_hotel', type: 'int', default: 0 })

@@ -1,4 +1,11 @@
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 import { Hotel } from './hotel.entity';
 import { IssueCluster } from './issue-cluster.entity';
 
@@ -27,13 +34,30 @@ export class Insight {
   @Column({ name: 'insight_summary', type: 'text' })
   insightSummary: string;
 
-  @Column({ name: 'insight_type', type: 'varchar', length: 100, default: 'issue' })
+  @Column({
+    name: 'insight_type',
+    type: 'varchar',
+    length: 100,
+    default: 'issue',
+  })
   insightType: string;
 
-  @Column({ name: 'severity_level', type: 'varchar', length: 50, nullable: true, default: 'medium' })
+  @Column({
+    name: 'severity_level',
+    type: 'varchar',
+    length: 50,
+    nullable: true,
+    default: 'medium',
+  })
   severityLevel: string | null;
 
-  @Column({ name: 'impact_score', type: 'numeric', precision: 6, scale: 4, default: 0 })
+  @Column({
+    name: 'impact_score',
+    type: 'numeric',
+    precision: 6,
+    scale: 4,
+    default: 0,
+  })
   impactScore: string;
 
   @Column({ name: 'evidence_count', type: 'int', default: 0 })

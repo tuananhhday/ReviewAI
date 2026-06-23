@@ -45,7 +45,10 @@ export class AiOpsService {
   }
 
   findJobsByHotel(hotelId: string) {
-    return this.jobRepository.find({ where: { hotelId }, order: { id: 'DESC' } });
+    return this.jobRepository.find({
+      where: { hotelId },
+      order: { id: 'DESC' },
+    });
   }
 
   createModelRun(dto: Partial<ModelRun>) {
@@ -83,6 +86,9 @@ export class AiOpsService {
   }
 
   findModelRunsByJob(analysisJobId: string) {
-    return this.modelRunRepository.find({ where: { analysisJobId }, order: { id: 'DESC' } });
+    return this.modelRunRepository.find({
+      where: { analysisJobId },
+      order: { id: 'DESC' },
+    });
   }
 }

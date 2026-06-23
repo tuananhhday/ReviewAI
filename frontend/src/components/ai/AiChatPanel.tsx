@@ -199,6 +199,14 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
                 }`}
               >
                 {renderMarkdownLite(msg.text)}
+                {msg.role === 'assistant' && confidenceTone && (
+                  <div className="mt-sm flex items-center gap-xs text-[11px] text-on-surface-variant">
+                    <span className={`h-1.5 w-10 rounded-full ${confidenceTone.bar}`} />
+                    <span className={confidenceTone.text}>
+                      Äá»™ tin cáº­y: {confidenceTone.label}
+                    </span>
+                  </div>
+                )}
                 {msg.role === 'assistant' &&
                   msg.isUserReply &&
                   msg.evidence && msg.evidence.length > 0 && (

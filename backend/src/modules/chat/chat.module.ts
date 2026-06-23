@@ -6,10 +6,7 @@ import { ChatController } from './chat.controller';
 import { ChatService } from './chat.service';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Hotel]),
-    AiClientModule,
-  ],
+  imports: [TypeOrmModule.forFeature([Hotel]), AiClientModule],
   controllers: [ChatController],
   providers: [ChatService],
 })

@@ -2,7 +2,7 @@
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { DEFAULT_JWT_SECRET } from './auth.module';
+import { getJwtSecret } from './jwt-config';
 
 export interface JwtPayload {
   sub: string;
@@ -17,8 +17,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey:
-        configService.get<string>('JWT_SECRET') || DEFAULT_JWT_SECRET,
+      secretOrKey: getJwtSecret(configService),
     });
   }
 

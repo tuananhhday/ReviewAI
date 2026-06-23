@@ -7,7 +7,9 @@ import { CompetitorComparisonsController } from './competitor-comparisons.contro
 import { CompetitorComparisonsService } from './competitor-comparisons.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([CompetitorComparison, CompetitorHotel, Review])],
+  imports: [
+    TypeOrmModule.forFeature([CompetitorComparison, CompetitorHotel, Review]),
+  ],
   controllers: [CompetitorComparisonsController],
   providers: [CompetitorComparisonsService],
   exports: [CompetitorComparisonsService],

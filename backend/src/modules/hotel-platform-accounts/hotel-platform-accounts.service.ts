@@ -45,7 +45,8 @@ export class HotelPlatformAccountsService {
       relations: { hotel: true, platform: true },
     });
 
-    if (!account) throw new NotFoundException('Hotel platform account not found');
+    if (!account)
+      throw new NotFoundException('Hotel platform account not found');
     return account;
   }
 

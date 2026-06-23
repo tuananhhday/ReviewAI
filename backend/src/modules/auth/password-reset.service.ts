@@ -111,7 +111,9 @@ export class PasswordResetService {
       throw new BadRequestException('Password must be at least 8 characters');
     }
     if (!/[0-9]/.test(password)) {
-      throw new BadRequestException('Password must contain at least one number');
+      throw new BadRequestException(
+        'Password must contain at least one number',
+      );
     }
     if (!/[A-Z]/.test(password)) {
       throw new BadRequestException(

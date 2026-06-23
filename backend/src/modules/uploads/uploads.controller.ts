@@ -18,7 +18,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { UserRole } from '../../database/entities/user.entity';
-import { UploadsService } from './uploads.service';
+import { ImportReviewItem, UploadsService } from './uploads.service';
 
 @ApiTags('uploads')
 @ApiBearerAuth()
@@ -60,7 +60,7 @@ export class UploadsController {
   @Post('reviews/json-body')
   @Roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.OPERATOR)
   @ApiOperation({ summary: 'Import review từ JSON body' })
-  importReviewsFromJsonBody(@Body() body: any[]) {
+  importReviewsFromJsonBody(@Body() body: ImportReviewItem[]) {
     return this.uploadsService.importReviewsFromJsonBody(body);
   }
 }

@@ -14,7 +14,10 @@ export class InsightsService {
   ) {}
 
   async generateForHotel(hotelId: string) {
-    const issues = await this.issueRepository.find({ where: { hotelId }, order: { priorityScore: 'DESC' } });
+    const issues = await this.issueRepository.find({
+      where: { hotelId },
+      order: { priorityScore: 'DESC' },
+    });
     const insights: Insight[] = [];
 
     for (const issue of issues) {
@@ -26,7 +29,8 @@ export class InsightsService {
         hotelId,
         issueClusterId: issue.id,
         title: `Insight: ${issue.clusterName}`,
-        insightSummary: issue.clusterSummary ?? `Khách đang phản ánh ${issue.clusterName}.`,
+        insightSummary:
+          issue.clusterSummary ?? `Khách đang phản ánh ${issue.clusterName}.`,
         insightType: 'issue',
         severityLevel: issue.severityLevel,
         impactScore: issue.priorityScore,
@@ -34,15 +38,25 @@ export class InsightsService {
         status: issue.status === 'resolved' ? 'inactive' : 'active',
       };
 
-      insight = insight ? Object.assign(insight, payload) : this.insightRepository.create(payload);
+      insight = insight
+        ? Object.assign(insight, payload)
+        : this.insightRepository.create(payload);
       insights.push(await this.insightRepository.save(insight));
     }
 
-    return { hotelId, totalIssues: issues.length, totalInsights: insights.length, insights };
+    return {
+      hotelId,
+      totalIssues: issues.length,
+      totalInsights: insights.length,
+      insights,
+    };
   }
 
   findByHotel(hotelId: string) {
-    return this.insightRepository.find({ where: { hotelId }, order: { impactScore: 'DESC', id: 'DESC' } });
+    return this.insightRepository.find({
+      where: { hotelId },
+      order: { impactScore: 'DESC', id: 'DESC' },
+    });
   }
 
   async findOne(id: string) {

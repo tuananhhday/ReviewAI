@@ -23,7 +23,9 @@ export class DashboardReportsService {
   ) {}
 
   async generateForHotel(hotelId: string, reportType = 'weekly') {
-    const hotel = await this.hotelRepository.findOne({ where: { id: hotelId } });
+    const hotel = await this.hotelRepository.findOne({
+      where: { id: hotelId },
+    });
     if (!hotel) throw new NotFoundException('Hotel not found');
 
     const today = new Date();
@@ -32,8 +34,12 @@ export class DashboardReportsService {
     periodStartDate.setDate(periodStartDate.getDate() - 6);
     const periodStart = periodStartDate.toISOString().slice(0, 10);
 
-    const totalReviews = await this.reviewRepository.count({ where: { hotelId } });
-    const openIssues = await this.issueRepository.count({ where: { hotelId, status: 'open' } });
+    const totalReviews = await this.reviewRepository.count({
+      where: { hotelId },
+    });
+    const openIssues = await this.issueRepository.count({
+      where: { hotelId, status: 'open' },
+    });
     const recommendations = await this.recommendationRepository.find({
       where: { hotelId },
       order: { impactScore: 'DESC' },
@@ -57,6 +63,9 @@ export class DashboardReportsService {
   }
 
   findByHotel(hotelId: string) {
-    return this.reportRepository.find({ where: { hotelId }, order: { id: 'DESC' } });
+    return this.reportRepository.find({
+      where: { hotelId },
+      order: { id: 'DESC' },
+    });
   }
 }

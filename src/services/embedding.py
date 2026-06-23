@@ -47,7 +47,7 @@ def _fallback_embedding(text: str) -> list[float]:
         return vec
 
     for token in tokens:
-        digest = hashlib.md5(token.encode("utf-8")).digest()
+        digest = hashlib.blake2b(token.encode("utf-8"), digest_size=8).digest()
         bucket = int.from_bytes(digest[:4], "little") % EMBEDDING_DIM
         sign = 1.0 if digest[4] % 2 == 0 else -1.0
         vec[bucket] += sign

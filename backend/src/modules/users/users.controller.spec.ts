@@ -5,4 +5,3 @@ describe('UsersController', () => {
     expect(UsersController).toBeDefined();
   });
 });
-

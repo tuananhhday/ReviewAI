@@ -4,6 +4,7 @@ import { UserRole } from '../../database/entities/user.entity';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { PromptVersion } from '../../database/entities/prompt-version.entity';
 import { AiOpsService } from './ai-ops.service';
 
 @ApiTags('ai-ops')
@@ -27,7 +28,7 @@ export class AiOpsController {
 
   @Post('prompt-versions')
   @Roles(UserRole.ADMIN)
-  createPrompt(@Body() dto: any) {
+  createPrompt(@Body() dto: Partial<PromptVersion>) {
     return this.service.createPromptVersion(dto);
   }
 

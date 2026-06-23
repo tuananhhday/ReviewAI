@@ -15,13 +15,19 @@ export class ReviewTranslationsController {
 
   @Post('reviews/:reviewId/translate')
   @Roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.OPERATOR)
-  translateReview(@Param('reviewId') reviewId: string, @Body('targetLanguage') targetLanguage?: string) {
+  translateReview(
+    @Param('reviewId') reviewId: string,
+    @Body('targetLanguage') targetLanguage?: string,
+  ) {
     return this.service.translateReview(reviewId, targetLanguage ?? 'vi');
   }
 
   @Post('hotels/:hotelId/process')
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  processHotel(@Param('hotelId') hotelId: string, @Body('targetLanguage') targetLanguage?: string) {
+  processHotel(
+    @Param('hotelId') hotelId: string,
+    @Body('targetLanguage') targetLanguage?: string,
+  ) {
     return this.service.processHotel(hotelId, targetLanguage ?? 'vi');
   }
 

@@ -123,7 +123,10 @@ export class PipelineService {
       });
 
       analyzeResult = await this.runRuleBasedAnalysis(hotelId, job.id);
-      issueClusterResult = await this.runRuleBasedIssueClustering(hotelId, job.id);
+      issueClusterResult = await this.runRuleBasedIssueClustering(
+        hotelId,
+        job.id,
+      );
       recommendationResult =
         await this.recommendationsService.generateForHotel(hotelId);
     }
@@ -133,7 +136,8 @@ export class PipelineService {
       await this.trendMetricsService.generateForHotel(hotelId);
     let embeddingResult: Record<string, unknown>;
     try {
-      embeddingResult = await this.reviewEmbeddingsService.generateForHotel(hotelId);
+      embeddingResult =
+        await this.reviewEmbeddingsService.generateForHotel(hotelId);
     } catch (error) {
       const err = error as { message?: string };
       embeddingResult = {
@@ -187,7 +191,8 @@ export class PipelineService {
   }
 
   private async runRuleBasedAnalysis(hotelId: string, analysisJobId: string) {
-    const analyzeResult = await this.analysisService.analyzeReviewsByHotel(hotelId);
+    const analyzeResult =
+      await this.analysisService.analyzeReviewsByHotel(hotelId);
 
     await this.aiOpsService.createModelRun({
       analysisJobId,
@@ -298,8 +303,12 @@ export class PipelineService {
     response: AnalyzeReviewBatchResponse,
   ) {
     const aspects = await this.analysisService.seedDefaultAspects();
-    const aspectByName = new Map(aspects.map((aspect) => [aspect.name, aspect]));
-    const reviewById = new Map(reviews.map((review) => [String(review.id), review]));
+    const aspectByName = new Map(
+      aspects.map((aspect) => [aspect.name, aspect]),
+    );
+    const reviewById = new Map(
+      reviews.map((review) => [String(review.id), review]),
+    );
 
     let analyzedReviews = 0;
     for (const result of response.reviews ?? []) {
@@ -352,7 +361,9 @@ export class PipelineService {
 
     await this.reviewRepository.save(review);
 
-    for (const [aiAspectName, sentiment] of Object.entries(result.aspects ?? {})) {
+    for (const [aiAspectName, sentiment] of Object.entries(
+      result.aspects ?? {},
+    )) {
       if (this.isNotMentioned(sentiment.sentiment)) continue;
 
       const backendAspectName = AI_ASPECT_TO_BACKEND_ASPECT[aiAspectName];
@@ -373,7 +384,8 @@ export class PipelineService {
           reviewId: review.id,
           aspectId: aspect.id,
           modelRunId: null,
-          extractedText: sentiment.evidence ?? result.sanitized_text ?? review.reviewText,
+          extractedText:
+            sentiment.evidence ?? result.sanitized_text ?? review.reviewText,
           confidenceScore: '0.8500',
         });
       } else {
@@ -405,7 +417,8 @@ export class PipelineService {
         sentimentResult.sentimentLabel = mappedSentiment.label;
         sentimentResult.sentimentScore = mappedSentiment.score;
         sentimentResult.confidenceScore = '0.8500';
-        sentimentResult.reason = sentiment.evidence ?? 'AI service aspect sentiment';
+        sentimentResult.reason =
+          sentiment.evidence ?? 'AI service aspect sentiment';
       }
 
       await this.sentimentResultRepository.save(sentimentResult);
@@ -436,7 +449,9 @@ export class PipelineService {
       const backendAspectName = firstAspectName
         ? AI_ASPECT_TO_BACKEND_ASPECT[firstAspectName]
         : null;
-      const aspect = backendAspectName ? aspectByName.get(backendAspectName) : null;
+      const aspect = backendAspectName
+        ? aspectByName.get(backendAspectName)
+        : null;
 
       let cluster = await this.issueClusterRepository.findOne({
         where: {
@@ -449,8 +464,7 @@ export class PipelineService {
         hotelId,
         aspectId: aspect?.id ?? null,
         clusterName: name,
-        clusterSummary:
-          `AI detected ${items.length || sourceCluster.frequency || 0} related review(s).`,
+        clusterSummary: `AI detected ${items.length || sourceCluster.frequency || 0} related review(s).`,
         severityLevel,
         reviewCount: items.length || sourceCluster.frequency || 0,
         firstSeenAt: new Date(),

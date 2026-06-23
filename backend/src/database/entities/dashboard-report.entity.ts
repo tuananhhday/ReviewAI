@@ -1,4 +1,11 @@
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 import { Hotel } from './hotel.entity';
 
 @Entity('dashboard_reports')
@@ -16,7 +23,12 @@ export class DashboardReport {
   @Column({ name: 'report_name', type: 'varchar', length: 255 })
   reportName: string;
 
-  @Column({ name: 'report_type', type: 'varchar', length: 100, default: 'weekly' })
+  @Column({
+    name: 'report_type',
+    type: 'varchar',
+    length: 100,
+    default: 'weekly',
+  })
   reportType: string;
 
   @Column({ name: 'period_start', type: 'date' })

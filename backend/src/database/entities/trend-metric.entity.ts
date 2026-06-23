@@ -1,4 +1,11 @@
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 import { Aspect } from './aspect.entity';
 import { Hotel } from './hotel.entity';
 
@@ -27,7 +34,12 @@ export class TrendMetric {
   @Column({ name: 'metric_value', type: 'numeric', precision: 10, scale: 4 })
   metricValue: string;
 
-  @Column({ name: 'period_type', type: 'varchar', length: 50, default: 'daily' })
+  @Column({
+    name: 'period_type',
+    type: 'varchar',
+    length: 50,
+    default: 'daily',
+  })
   periodType: string;
 
   @Column({ name: 'period_start', type: 'date' })

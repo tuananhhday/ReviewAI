@@ -4,6 +4,14 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 
+interface LoginResponseBody {
+  accessToken: string;
+}
+
+interface CurrentUserResponseBody {
+  email: string;
+}
+
 describe('Auth flow (e2e)', () => {
   let app: INestApplication<App>;
 
@@ -23,14 +31,16 @@ describe('Auth flow (e2e)', () => {
       .send({ email: 'admin@ai20k.com', password: '123456' })
       .expect(201);
 
-    expect(loginResponse.body.accessToken).toBeDefined();
+    const loginBody = loginResponse.body as LoginResponseBody;
+    expect(loginBody.accessToken).toBeDefined();
 
     await request(app.getHttpServer())
       .get('/api/auth/me')
-      .set('Authorization', `Bearer ${loginResponse.body.accessToken}`)
+      .set('Authorization', `Bearer ${loginBody.accessToken}`)
       .expect(200)
       .expect((response) => {
-        expect(response.body.email).toBe('admin@ai20k.com');
+        const currentUser = response.body as CurrentUserResponseBody;
+        expect(currentUser.email).toBe('admin@ai20k.com');
       });
   });
 
