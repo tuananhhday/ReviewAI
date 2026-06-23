@@ -13,7 +13,7 @@
     "build": "next build",
     "prebuild": "node scripts/verify-setup.mjs",
     "start": "next start",
-    "start:railway": "next start -p ${PORT:-3000}",
+    "start:railway": "next start -H 0.0.0.0 -p ${PORT:-3000}",
     "lint": "eslint .",
     "smoke": "node scripts/test-backend-connection.mjs",
     "extract-styles": "node scripts/extract-styles.mjs",
