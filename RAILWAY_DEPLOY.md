@@ -54,8 +54,10 @@ Notes:
 Settings:
 
 - Root Directory: `/frontend`
-- Build Command: `npm ci && npm run build`
-- Start Command: `npm run start:railway`
+- Builder: Dockerfile; Railway should auto-detect `/frontend/Dockerfile`
+- Dockerfile Path: leave blank
+- Build Command: leave blank
+- Start Command: leave blank; the Dockerfile runs `npm run start:railway`
 - Healthcheck Path: `/`
 
 Required variables:
