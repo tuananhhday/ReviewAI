@@ -87,7 +87,7 @@ ${BRAND_AUTH_HTML}
 <div class="space-y-lg">
 <!-- Google SSO Button -->
 <button class="login-google-button w-full flex items-center justify-center gap-md py-md px-lg border rounded-lg font-label-md text-label-md text-on-surface transition-all active:scale-95" data-route="/login/google">
-<img alt="Google Logo" class="w-5 h-5" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCbPNswrakvXDDbYLW_yZXUDsVFPA3XzxLq0ouRVsK0IE1nb4Ps5iKB9oM5NVdGDNGQNBcXHWZb-tNtsSdKiR3Jxj06FOWqPEhVLlGfnizx6HZ9dbjJ5js-D-Z-pO0T4_RIQ_n1zr0tBt6RHgqViid6MB7xVe72-NIGQOY4ybYK_R7HZ1f6GEtuLCgoVvGAb1cen-uxllLxccmo46yEAvTVYeTK5YYOLBPSs0Vn0C9Avlc4lP3kSknCb_nCrLX-QJRgl-OV4yE2npM"/>
+<img alt="Google Logo" class="h-8 w-8 object-contain" src="/brand-icons/google-login.png"/>
                         Tiếp tục với Google
                     </button>
 <div class="relative flex items-center">

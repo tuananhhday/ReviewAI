@@ -12,7 +12,6 @@ import {
   FileText,
   Flag,
   MessageSquareText,
-  MoreHorizontal,
   Pencil,
   Pin,
   Plus,
@@ -97,15 +96,6 @@ function formatRelativeDay(value: string) {
   if (diffDays === 1) return 'Hôm qua';
   if (diffDays <= 7) return '7 ngày gần đây';
   return 'Cũ hơn';
-}
-
-function getConfidenceTone(confidence?: number) {
-  if (typeof confidence !== 'number') {
-    return { label: 'Chưa đánh giá', bar: 'bg-slate-300', text: 'text-slate-500' };
-  }
-  if (confidence >= 80) return { label: 'Cao', bar: 'bg-emerald-500', text: 'text-emerald-700' };
-  if (confidence >= 55) return { label: 'Cần kiểm tra', bar: 'bg-amber-500', text: 'text-amber-700' };
-  return { label: 'Thấp', bar: 'bg-rose-500', text: 'text-rose-700' };
 }
 
 function getSourceMeta(source?: ChatSource) {
@@ -260,7 +250,6 @@ function MessageBubble({
   retryDisabled: boolean;
 }) {
   const isUser = message.role === 'user';
-  const confidenceTone = getConfidenceTone(message.confidence);
   const sourceMeta = getSourceMeta(message.source);
 
   return (
@@ -294,9 +283,9 @@ function MessageBubble({
 
             {message.isUserReply && (
               <div className="mt-4 space-y-3 border-t border-slate-200 pt-3">
-                {(message.topics?.length || typeof message.confidence === 'number') && (
+                {message.topics?.length ? (
                   <div className="flex flex-wrap items-center gap-2">
-                    {message.topics?.map((topic) => (
+                    {message.topics.map((topic) => (
                       <span
                         key={topic}
                         className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-600"
@@ -304,22 +293,8 @@ function MessageBubble({
                         {topic}
                       </span>
                     ))}
-                    {typeof message.confidence === 'number' && (
-                      <span className={`rounded-full bg-white px-2.5 py-1 text-xs ${confidenceTone.text}`}>
-                        Độ tin cậy {confidenceTone.label} · {message.confidence}%
-                      </span>
-                    )}
                   </div>
-                )}
-
-                {typeof message.confidence === 'number' && (
-                  <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className={`h-full rounded-full ${confidenceTone.bar}`}
-                      style={{ width: `${Math.max(0, Math.min(100, message.confidence))}%` }}
-                    />
-                  </div>
-                )}
+                ) : null}
 
                 {message.evidence && message.evidence.length > 0 && (
                   <details className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
@@ -436,7 +411,6 @@ export function AiAssistantWorkspace() {
   const latestAssistant = getLatestAssistant(activeConversation.messages);
   const latestUser = getLatestUser(activeConversation.messages);
   const sourceMeta = getSourceMeta(latestAssistant?.source);
-  const confidenceTone = getConfidenceTone(latestAssistant?.confidence);
   const isTyping = typingConversationId === activeConversation.id;
 
   useEffect(() => {
@@ -878,24 +852,6 @@ export function AiAssistantWorkspace() {
           </div>
 
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-            <section className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase text-slate-500">Độ tin cậy</p>
-                  <p className={`mt-1 text-lg font-semibold ${confidenceTone.text}`}>
-                    {latestAssistant?.confidence ?? '--'}{typeof latestAssistant?.confidence === 'number' ? '%' : ''}
-                  </p>
-                </div>
-                <MoreHorizontal className="h-5 w-5 text-slate-400" aria-hidden />
-              </div>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-white">
-                <div
-                  className={`h-full rounded-full ${confidenceTone.bar}`}
-                  style={{ width: `${Math.max(0, Math.min(100, latestAssistant?.confidence ?? 0))}%` }}
-                />
-              </div>
-            </section>
-
             <section>
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-sm font-semibold text-slate-900">Chủ đề</p>

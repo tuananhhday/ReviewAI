@@ -31,12 +31,6 @@ function renderMarkdownLite(text: string) {
   });
 }
 
-function getConfidenceTone(confidence: number) {
-  if (confidence >= 70) return { bar: 'bg-emerald-500', text: 'text-emerald-700', label: 'Cao' };
-  if (confidence >= 40) return { bar: 'bg-amber-500', text: 'text-amber-700', label: 'Cần kiểm tra' };
-  return { bar: 'bg-rose-500', text: 'text-rose-700', label: 'Thấp' };
-}
-
 interface AiChatPanelProps {
   compact?: boolean;
   onClose?: () => void;
@@ -180,11 +174,7 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
       )}
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-md space-y-md min-h-0">
-        {messages.map((msg) => {
-          const confidenceTone =
-            typeof msg.confidence === 'number' ? getConfidenceTone(msg.confidence) : null;
-
-          return (
+        {messages.map((msg) => (
             <div
               key={msg.id}
               className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
@@ -199,14 +189,6 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
                 }`}
               >
                 {renderMarkdownLite(msg.text)}
-                {msg.role === 'assistant' && confidenceTone && (
-                  <div className="mt-sm flex items-center gap-xs text-[11px] text-on-surface-variant">
-                    <span className={`h-1.5 w-10 rounded-full ${confidenceTone.bar}`} />
-                    <span className={confidenceTone.text}>
-                      Äá»™ tin cáº­y: {confidenceTone.label}
-                    </span>
-                  </div>
-                )}
                 {msg.role === 'assistant' &&
                   msg.isUserReply &&
                   msg.evidence && msg.evidence.length > 0 && (
@@ -304,8 +286,7 @@ export function AiChatPanel({ compact = false, onClose, showHeader = true }: AiC
                 )}
               </div>
             </div>
-          );
-        })}
+        ))}
         {typing && (
           <div className="flex justify-start">
             <div className="bg-surface-container-low border border-outline-variant rounded-2xl rounded-bl-sm px-md py-sm">
