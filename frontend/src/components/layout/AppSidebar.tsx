@@ -139,12 +139,10 @@ function SidebarHeader({
   isExpanded,
   collapsed,
   onToggle,
-  onNavigate,
 }: {
   isExpanded: boolean;
   collapsed: boolean;
   onToggle: () => void;
-  onNavigate: () => void;
 }) {
   const [logoHovered, setLogoHovered] = useState(false);
 
@@ -194,17 +192,13 @@ function SidebarHeader({
       )}
     >
       <div className="flex items-center justify-between gap-2 min-h-12">
-        <Link
-          href="/"
-          className="min-w-0 flex-1 flex items-center py-0.5"
-          onClick={onNavigate}
-        >
+        <div className="min-w-0 flex-1 flex items-center py-0.5">
           <ReviewAILogo
             variant="full-light"
             size="sidebar"
-            label="ReviewAI — Trang chủ"
+            label="ReviewAI"
           />
-        </Link>
+        </div>
 
         <button
           type="button"
@@ -234,7 +228,7 @@ export function AppSidebar() {
   const handleLogout = () => {
     clearAuthSession();
     setMobileOpen(false);
-    router.push('/login');
+    router.push('/');
   };
 
   const handleToggleCollapse = () => {
@@ -299,7 +293,6 @@ export function AppSidebar() {
             isExpanded={isExpanded}
             collapsed={collapsed}
             onToggle={handleToggleCollapse}
-            onNavigate={() => setMobileOpen(false)}
           />
 
           {/* Navigation */}

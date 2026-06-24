@@ -262,7 +262,7 @@ frontend/  ──HTTP──►  frontend/src/app/api/*  ──HTTP──►  bac
 - Các màn chính `/reviews`, `/recurring-issues`, `/priorities`, `/trends`, `/dashboard` đã đọc qua Next API proxy thay vì import mock trực tiếp.
 - Import review đã đi qua `/api/reviews/import`, gọi backend upload JSON/CSV và pipeline hotel sau import.
 - AI Assistant đã đi qua `/api/chat`, proxy tới backend chat service và fallback mock khi backend tắt.
-- Workspace demo (`DashboardHome`, `ReviewWorkspace`, `OperationsWorkspace`, …) đã gắn handler cho nút/link trước đó không hoạt động; `AppHeader` sync, `AppSidebar` logout xóa session.
+- Workspace demo (`DashboardHome`, `ReviewWorkspace`, `OperationsWorkspace`, …) đã gắn handler cho nút/link trước đó không hoạt động; `AppHeader` sync, logo trong app chỉ hiển thị thương hiệu và không điều hướng về trang giới thiệu, `AppSidebar` logout xóa session rồi về `/`.
 - Smoke test tự động nằm ở `frontend/scripts/test-backend-connection.mjs`, chạy bằng `npm.cmd run smoke`.
 
 ---
@@ -507,8 +507,8 @@ C2-App-143/
 | `src/services/password-reset.ts` | Client forgot/verify/reset password |
 | `src/components/auth/*` | UI quên mật khẩu, reset, banner login |
 | `src/components/HtmlPage.tsx` | Submit login/register; **không** navigate sớm khi click nút submit auth |
-| `src/components/layout/AppSidebar.tsx` | Logout: `clearAuthSession()` + redirect `/login` |
-| `src/components/layout/AppHeader.tsx` | Nút đồng bộ + flash feedback |
+| `src/components/layout/AppSidebar.tsx` | Logo sidebar không điều hướng; logout: `clearAuthSession()` + redirect `/` |
+| `src/components/layout/AppHeader.tsx` | Logo breadcrumb không điều hướng; nút đồng bộ + flash feedback |
 
 ### Frontend route/service/backend mapping
 
@@ -669,7 +669,7 @@ Lần đầu gọi `/ai/embeddings` sẽ tải model MiniLM (~470MB) nếu chưa
 | `frontend/src/components/auth/LoginAuthBanner.tsx` | Banner `?expired=true`, `?reset=true` |
 | `frontend/src/components/auth/AuthPublicShell.tsx` | Layout chung trang auth |
 | `frontend/src/components/HtmlPage.tsx` | Submit login/register; fix click submit không navigate sớm |
-| `frontend/src/components/layout/AppSidebar.tsx` | Logout xóa session |
+| `frontend/src/components/layout/AppSidebar.tsx` | Logo trong app không điều hướng; logout xóa session rồi về trang giới thiệu `/` |
 | `frontend/src/app/forgot-password/page.tsx`, `reset-password/page.tsx` | Trang quên/đặt lại mật khẩu |
 | `backend/src/modules/auth/password-reset.service.ts` | OTP, reset token, đổi password |
 | `backend/src/modules/auth/mail.service.ts` | Email OTP (nodemailer) |

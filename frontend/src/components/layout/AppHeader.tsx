@@ -36,9 +36,9 @@ export function AppHeader({ pageId, showSync = true }: AppHeaderProps) {
   return (
     <header className="app-header">
       <nav aria-label="Breadcrumb" className="flex items-center text-on-surface-variant font-label-md min-w-0">
-        <Link href="/" className="inline-flex items-center hover:opacity-90 transition-opacity shrink-0" aria-label="ReviewAI — Trang chủ">
+        <span className="inline-flex items-center shrink-0" aria-label="ReviewAI">
           <ReviewAILogo variant="icon" size="xs" label="ReviewAI" />
-        </Link>
+        </span>
         <span className="mx-2 shrink-0">/</span>
         <span className="text-primary font-bold truncate">{title}</span>
       </nav>
