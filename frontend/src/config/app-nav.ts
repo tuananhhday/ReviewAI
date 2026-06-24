@@ -25,28 +25,6 @@ export const APP_NAV_MAIN: NavItem[] = [
   { id: 'trends', label: 'Xu hướng', icon: 'trending_up', route: '/trends' },
   { id: 'competitor', label: 'So sánh đối thủ', icon: 'compare_arrows', route: '/competitor' },
   { id: 'priorities', label: 'Ưu tiên hành động', icon: 'priority_high', route: '/priorities' },
-  {
-    id: 'alerts',
-    label: 'Cảnh báo',
-    icon: 'notifications_active',
-    route: '/alerts',
-    match: (p) => p.startsWith('/alerts'),
-  },
-  { id: 'integrations', label: 'Tích hợp', icon: 'hub', route: '/integrations' },
-  {
-    id: 'users',
-    label: 'Người dùng',
-    icon: 'group',
-    route: '/users',
-    match: (p) => p.startsWith('/users'),
-  },
-  {
-    id: 'reports',
-    label: 'Báo cáo',
-    icon: 'description',
-    route: '/reports',
-    match: (p) => p.startsWith('/reports'),
-  },
 ];
 
 export const APP_NAV_FOOTER: NavItem[] = [

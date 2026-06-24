@@ -11,10 +11,27 @@ import {
 import { backendResult, mockResult, type ServiceResult } from './data-source';
 import type { AnalysisJob, ModelRun, PipelineRunResult, PromptVersion } from '@/types/schema';
 
+export interface AspectSentimentMetric {
+  name: string;
+  positive: number;
+  neutral: number;
+  negative: number;
+  score: number;
+}
+
+export interface AspectEvidence {
+  aspect: string;
+  confidence: number;
+  reason: string;
+  reviews: string[];
+}
+
 export interface AnalysisOverviewData {
   jobs: AnalysisJob[];
   modelRuns: ModelRun[];
   promptVersions: PromptVersion[];
+  aspects: AspectSentimentMetric[];
+  evidence: AspectEvidence[];
 }
 
 export interface AnalysisRunData {
@@ -32,6 +49,8 @@ export async function getAnalysisOverviewData() {
     jobs: analysisJobs,
     modelRuns,
     promptVersions,
+    aspects: [],
+    evidence: [],
   });
 }
 
@@ -137,25 +156,22 @@ async function getBackendAnalysisOverview(): Promise<AnalysisOverviewData | null
   if (!isBackendConfigured() || !hotelId) return null;
 
   try {
-    const rawJobs = await fetchBackend<unknown[]>(`/api/ai-ops/hotels/${hotelId}/jobs`, {
+    const data = await fetchBackend<any>(`/api/ai-ops/hotels/${hotelId}/analysis-summary`, {
       auth: true,
     });
-    const jobs = toArray(rawJobs).map(mapBackendAnalysisJob);
-    const runGroups = await Promise.all(
-      jobs.map((job) =>
-        fetchBackend<unknown[]>(`/api/ai-ops/jobs/${job.id}/model-runs`, {
-          auth: true,
-        }).catch(() => []),
-      ),
-    );
-    const rawPrompts = await fetchBackend<unknown[]>('/api/ai-ops/prompt-versions', {
-      auth: true,
-    }).catch(() => []);
+
+    const jobs = toArray(data.jobs).map(mapBackendAnalysisJob);
+    const modelRuns = toArray(data.modelRuns).map(mapBackendModelRun);
+    const promptVersions = toArray(data.promptVersions).map(mapBackendPromptVersion);
+    const aspects = toArray(data.aspects);
+    const evidence = toArray(data.evidence);
 
     return {
       jobs,
-      modelRuns: runGroups.flatMap((group) => toArray(group).map(mapBackendModelRun)),
-      promptVersions: toArray(rawPrompts).map(mapBackendPromptVersion),
+      modelRuns,
+      promptVersions,
+      aspects,
+      evidence,
     };
   } catch {
     return null;
