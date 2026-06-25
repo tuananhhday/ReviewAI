@@ -60,7 +60,56 @@ def build_graph() -> StateGraph:
     graph.add_edge("summarize", "save_memory")
     graph.add_edge("save_memory", END)
 
-    return graph.compile()
+    from langgraph.checkpoint.memory import MemorySaver
+    memory = MemorySaver()
+    return graph.compile(checkpointer=memory)
 
 
-agent = build_graph()
+class DefaultThreadConfiguredCompiledGraph:
+    """Wrapper around CompiledStateGraph to automatically inject a default thread_id
+    if none is specified in config, avoiding checkpointer errors.
+    """
+    def __init__(self, compiled_graph):
+        self.compiled_graph = compiled_graph
+
+    async def ainvoke(self, input, config=None, **kwargs):
+        if config is None:
+            config = {}
+        if "configurable" not in config or "thread_id" not in config["configurable"]:
+            config = config.copy()
+            config["configurable"] = config.get("configurable", {}).copy()
+            config["configurable"]["thread_id"] = "default-thread"
+        return await self.compiled_graph.ainvoke(input, config=config, **kwargs)
+
+    def invoke(self, input, config=None, **kwargs):
+        if config is None:
+            config = {}
+        if "configurable" not in config or "thread_id" not in config["configurable"]:
+            config = config.copy()
+            config["configurable"] = config.get("configurable", {}).copy()
+            config["configurable"]["thread_id"] = "default-thread"
+        return self.compiled_graph.invoke(input, config=config, **kwargs)
+
+    async def astream(self, input, config=None, **kwargs):
+        if config is None:
+            config = {}
+        if "configurable" not in config or "thread_id" not in config["configurable"]:
+            config = config.copy()
+            config["configurable"] = config.get("configurable", {}).copy()
+            config["configurable"]["thread_id"] = "default-thread"
+        return self.compiled_graph.astream(input, config=config, **kwargs)
+
+    def stream(self, input, config=None, **kwargs):
+        if config is None:
+            config = {}
+        if "configurable" not in config or "thread_id" not in config["configurable"]:
+            config = config.copy()
+            config["configurable"] = config.get("configurable", {}).copy()
+            config["configurable"]["thread_id"] = "default-thread"
+        return self.compiled_graph.stream(input, config=config, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self.compiled_graph, name)
+
+
+agent = DefaultThreadConfiguredCompiledGraph(build_graph())

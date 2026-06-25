@@ -365,8 +365,8 @@ class DBService:
             return []
 
     @classmethod
-    def save_chat_history(cls, session_id: str, hotel_id: str, messages: list, summary: str = ""):
-        """Save serialized chat history and summary in Postgres."""
+    def save_chat_history(cls, session_id: str, hotel_id: str, messages: list, summary: str = "", previous_context: str = ""):
+        """Save serialized chat history, summary and previous_context in Postgres."""
         from langchain_core.messages import message_to_dict
         serialized_messages = [message_to_dict(msg) for msg in messages]
 
@@ -389,17 +389,21 @@ class DBService:
                 )
                 """
             )
+            try:
+                cursor.execute("ALTER TABLE chatbot_memory ADD COLUMN IF NOT EXISTS previous_context TEXT")
+            except Exception as alt_err:
+                logger.warning(f"Could not check/add previous_context column: {alt_err}")
             conn.commit()
 
             # Upsert chat memory
             cursor.execute(
                 """
-                INSERT INTO chatbot_memory (session_id, hotel_id, messages, summary, updated_at)
-                VALUES (%s, %s, %s, %s, NOW())
+                INSERT INTO chatbot_memory (session_id, hotel_id, messages, summary, previous_context, updated_at)
+                VALUES (%s, %s, %s, %s, %s, NOW())
                 ON CONFLICT (session_id)
-                DO UPDATE SET hotel_id = EXCLUDED.hotel_id, messages = EXCLUDED.messages, summary = EXCLUDED.summary, updated_at = NOW()
+                DO UPDATE SET hotel_id = EXCLUDED.hotel_id, messages = EXCLUDED.messages, summary = EXCLUDED.summary, previous_context = EXCLUDED.previous_context, updated_at = NOW()
                 """,
-                (session_id, hotel_id, json.dumps(serialized_messages), summary)
+                (session_id, hotel_id, json.dumps(serialized_messages), summary, previous_context)
             )
             conn.commit()
         except Exception as e:
@@ -410,19 +414,37 @@ class DBService:
             conn.close()
 
     @classmethod
-    def get_chat_history(cls, session_id: str) -> tuple[list, str]:
-        """Retrieve message history and summary for a session."""
+    def get_chat_history(cls, session_id: str) -> tuple[list, str, str]:
+        """Retrieve message history, summary and previous_context for a session."""
         from langchain_core.messages import messages_from_dict
 
         conn = cls.get_connection()
         if not conn:
             logger.error("PostgreSQL connection is not available for get_chat_history.")
-            return [], ""
+            return [], "", ""
 
         cursor = conn.cursor(cursor_factory=RealDictCursor)
         try:
+            # Ensure chatbot_memory table exists
             cursor.execute(
-                "SELECT messages, summary FROM chatbot_memory WHERE session_id = %s",
+                """
+                CREATE TABLE IF NOT EXISTS chatbot_memory (
+                    session_id VARCHAR(255) PRIMARY KEY,
+                    hotel_id VARCHAR(255),
+                    messages JSONB NOT NULL,
+                    summary TEXT,
+                    updated_at TIMESTAMPTZ DEFAULT NOW()
+                )
+                """
+            )
+            try:
+                cursor.execute("ALTER TABLE chatbot_memory ADD COLUMN IF NOT EXISTS previous_context TEXT")
+            except Exception as alt_err:
+                logger.warning(f"Could not check/add previous_context column: {alt_err}")
+            conn.commit()
+
+            cursor.execute(
+                "SELECT messages, summary, previous_context FROM chatbot_memory WHERE session_id = %s",
                 (session_id,)
             )
             row = cursor.fetchone()
@@ -432,11 +454,13 @@ class DBService:
                     msgs_dict = json.loads(msgs_dict)
                 messages = messages_from_dict(msgs_dict)
                 summary = row["summary"] or ""
-                return messages, summary
+                previous_context = row.get("previous_context") or ""
+                return messages, summary, previous_context
         except Exception as e:
             logger.error(f"Error getting chat history from Postgres: {e}")
+            conn.rollback()
         finally:
             cursor.close()
             conn.close()
-        return [], ""
+        return [], "", ""
 

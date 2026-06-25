@@ -126,6 +126,10 @@ async def agent_node(state: AgentState) -> dict:
     if grounded_context:
         persona_prompt += f"\n\nBỐI CẢNH DỮ LIỆU THỰC TẾ TRONG HỆ THỐNG:\n{grounded_context}\n"
 
+    previous_context = state.get("previous_context", "")
+    if previous_context:
+        persona_prompt += f"\n\nBỐI CẢNH DỮ LIỆU TỪ LƯỢT HỘI THOẠI TRƯỚC (PREVIOUS CONTEXT):\n{previous_context}\n"
+
     llm = get_llm(model_name="gpt-4o", temperature=0.2)
     tools = [search_knowledge, get_hotel_stats, generate_smart_reply, calculate_priority, calculate]
     llm_with_tools = llm.bind_tools(tools)
@@ -142,7 +146,8 @@ async def agent_node(state: AgentState) -> dict:
     response = await llm_with_tools.ainvoke(full_messages)
     
     return {
-        "messages": [response]
+        "messages": [response],
+        "context": grounded_context
     }
 
 
@@ -194,7 +199,7 @@ async def summarize_conversation_node(state: AgentState) -> dict:
 
     return {
         "summary": new_summary,
-        "messages": kept_messages
+        "messages": [None] + kept_messages
     }
 
 
@@ -233,12 +238,17 @@ async def save_memory_node(state: AgentState) -> dict:
         logger.info("Anti-hallucination validation passed.")
         analysis = f"Intent: {intent}\nFilters: {json.dumps(filters, ensure_ascii=False)}"
 
+    # Get previous context from the state
+    previous_context = state.get("context", "")
+
     # Save to PostgreSQL / local JSON
     if session_id:
-        DBService.save_chat_history(session_id, hotel_id, messages, summary)
+        DBService.save_chat_history(session_id, hotel_id, messages, summary, previous_context)
 
     return {
         "response": final_answer,
         "analysis": analysis,
-        "messages": messages
+        "messages": messages,
+        "conversation_history": messages,
+        "previous_context": previous_context
     }
