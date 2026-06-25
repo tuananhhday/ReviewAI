@@ -6,13 +6,38 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { PromptVersion } from '../../database/entities/prompt-version.entity';
 import { AiOpsService } from './ai-ops.service';
+import { AnalysisService } from '../analysis/analysis.service';
 
 @ApiTags('ai-ops')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('ai-ops')
 export class AiOpsController {
-  constructor(private readonly service: AiOpsService) {}
+  constructor(
+    private readonly service: AiOpsService,
+    private readonly analysisService: AnalysisService,
+  ) {}
+
+  @Get('hotels/:hotelId/analysis-summary')
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  async getAnalysisSummary(@Param('hotelId') hotelId: string) {
+    const jobs = await this.service.findJobsByHotel(hotelId);
+    const runGroups = await Promise.all(
+      jobs.map((job) => this.service.findModelRunsByJob(job.id).catch(() => [])),
+    );
+    const modelRuns = runGroups.flat();
+    const promptVersions = await this.service.findPrompts();
+    const aspects = await this.analysisService.getHotelAspectSentiment(hotelId);
+    const evidence = await this.analysisService.getHotelAspectEvidence(hotelId);
+
+    return {
+      jobs,
+      modelRuns,
+      promptVersions,
+      aspects,
+      evidence,
+    };
+  }
 
   @Get('hotels/:hotelId/jobs')
   @Roles(UserRole.ADMIN, UserRole.MANAGER)

@@ -76,6 +76,8 @@ interface AnalysisOverviewResponse {
   jobs: AnalysisJob[];
   modelRuns: ModelRun[];
   promptVersions: PromptVersion[];
+  aspects?: any[];
+  evidence?: any[];
 }
 
 interface AnalysisRunResponse {
@@ -310,6 +312,8 @@ export function AiAnalysisHome() {
     jobs: seedAnalysisJobs,
     modelRuns: seedModelRuns,
     promptVersions: seedPromptVersions,
+    aspects: [],
+    evidence: [],
   });
   const [analysisSource, setAnalysisSource] = useState<'backend' | 'mock'>('mock');
   const [analysisLoading, setAnalysisLoading] = useState(true);
@@ -317,10 +321,39 @@ export function AiAnalysisHome() {
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [pipeline, setPipeline] = useState<PipelineRunResult | null>(null);
 
-  const weakest = [...aspects].sort((a, b) => a.score - b.score)[0];
-  const strongest = [...aspects].sort((a, b) => b.score - a.score)[0];
-  const negativeHotspots = aspects.filter((item) => item.negative >= 23);
-  const averageScore = (aspects.reduce((sum, item) => sum + item.score, 0) / aspects.length).toFixed(1);
+  const activeAspects = useMemo(() => {
+    if (analysisSource === 'backend' && overview.aspects && overview.aspects.length > 0) {
+      return overview.aspects;
+    }
+    return aspects;
+  }, [analysisSource, overview.aspects]);
+
+  const activeEvidence = useMemo(() => {
+    if (analysisSource === 'backend' && overview.evidence && overview.evidence.length > 0) {
+      return overview.evidence;
+    }
+    return aiEvidence;
+  }, [analysisSource, overview.evidence]);
+
+  const weakest = useMemo(() => {
+    if (activeAspects.length === 0) return { name: '—', score: 0, negative: 0, positive: 0 };
+    return [...activeAspects].sort((a, b) => a.score - b.score)[0];
+  }, [activeAspects]);
+
+  const strongest = useMemo(() => {
+    if (activeAspects.length === 0) return { name: '—', score: 0, negative: 0, positive: 0 };
+    return [...activeAspects].sort((a, b) => b.score - a.score)[0];
+  }, [activeAspects]);
+
+  const negativeHotspots = useMemo(() => {
+    return activeAspects.filter((item) => item.negative >= 23);
+  }, [activeAspects]);
+
+  const averageScore = useMemo(() => {
+    if (activeAspects.length === 0) return '0.0';
+    return (activeAspects.reduce((sum, item) => sum + item.score, 0) / activeAspects.length).toFixed(1);
+  }, [activeAspects]);
+
   const latestJob = overview.jobs[0] ?? seedAnalysisJobs[0];
   const modelRunCount = overview.modelRuns.length;
   const activePromptCount = overview.promptVersions.filter((item) => item.status === 'active').length;
@@ -339,6 +372,8 @@ export function AiAnalysisHome() {
           jobs: data.jobs.length > 0 ? data.jobs : seedAnalysisJobs,
           modelRuns: data.modelRuns,
           promptVersions: data.promptVersions.length > 0 ? data.promptVersions : seedPromptVersions,
+          aspects: data.aspects,
+          evidence: data.evidence,
         });
         setAnalysisSource(source);
         setAnalysisError(null);
@@ -349,6 +384,8 @@ export function AiAnalysisHome() {
           jobs: seedAnalysisJobs,
           modelRuns: seedModelRuns,
           promptVersions: seedPromptVersions,
+          aspects: [],
+          evidence: [],
         });
         setAnalysisSource('mock');
         setAnalysisError('Không tải được dấu vết AI trực tiếp, đang hiển thị dữ liệu mẫu.');
@@ -383,7 +420,22 @@ export function AiAnalysisHome() {
           ...current.modelRuns.filter((run) => run.analysisJobId !== data.job.id),
         ],
         promptVersions: current.promptVersions,
+        aspects: current.aspects,
+        evidence: current.evidence,
       }));
+
+      // Refresh overview data (including new aspects and evidence)
+      if (source === 'backend') {
+        const refreshResponse = await fetch('/api/analysis');
+        if (refreshResponse.ok) {
+          const refreshData = (await refreshResponse.json()) as AnalysisOverviewResponse;
+          setOverview((current) => ({
+            ...current,
+            aspects: refreshData.aspects,
+            evidence: refreshData.evidence,
+          }));
+        }
+      }
     } catch {
       setAnalysisError('Không chạy được pipeline AI. Kiểm tra backend/FastAPI rồi thử lại.');
     } finally {
@@ -488,7 +540,7 @@ export function AiAnalysisHome() {
         <div className="space-y-6">
           <Card>
             <SectionHeader title="Cảm xúc theo khía cạnh" description="Tỷ lệ tích cực, trung tính và tiêu cực trên từng chủ đề dịch vụ." />
-            <StackedBarChart data={aspects.map((item) => ({ label: item.name, positive: item.positive, neutral: item.neutral, negative: item.negative }))} />
+            <StackedBarChart data={activeAspects.map((item) => ({ label: item.name, positive: item.positive, neutral: item.neutral, negative: item.negative }))} />
             <div className="mt-4 flex flex-wrap gap-3 text-xs font-semibold text-slate-500">
               <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-green-500" />Tích cực</span>
               <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-amber-400" />Trung tính</span>
@@ -498,7 +550,7 @@ export function AiAnalysisHome() {
 
           <Card>
             <SectionHeader title="Điểm dịch vụ theo radar" description="Tổng hợp chất lượng theo các khía cạnh cốt lõi." />
-            <RadarChart labels={aspects.map((item) => item.name)} series={[{ name: 'ReviewAI Resort', color: '#059669', values: aspects.map((item) => item.score) }]} />
+            <RadarChart labels={activeAspects.map((item) => item.name)} series={[{ name: 'ReviewAI Resort', color: '#059669', values: activeAspects.map((item) => item.score) }]} />
           </Card>
         </div>
 
@@ -535,7 +587,7 @@ export function AiAnalysisHome() {
           <Card>
             <SectionHeader title="Bằng chứng cho nhận định AI" description="Đánh giá gốc và lý do phân loại giúp kiểm chứng kết luận AI." />
             <div className="space-y-3">
-              {aiEvidence.map((item) => (
+              {activeEvidence.map((item) => (
                 <details key={item.aspect} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <summary className="cursor-pointer list-none">
                     <div className="flex flex-wrap items-center justify-between gap-3">

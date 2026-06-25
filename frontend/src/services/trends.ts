@@ -12,6 +12,7 @@ export async function getTrendMetricsData(): Promise<ServiceResult<TrendMetric[]
   const hotelId = getBackendHotelId();
 
   if (isBackendConfigured() && hotelId) {
+    let firstError: unknown = null;
     try {
       const metrics = await fetchBackend<unknown[]>(`/api/trend-metrics/hotels/${hotelId}`, {
         auth: true,
@@ -19,8 +20,8 @@ export async function getTrendMetricsData(): Promise<ServiceResult<TrendMetric[]
       const mappedMetrics = mapBackendTrendMetrics(toArray(metrics), hotelId);
 
       if (mappedMetrics.length > 0) return backendResult(mappedMetrics);
-    } catch {
-      // Try the dashboard trend endpoint before falling back to mock data.
+    } catch (error) {
+      firstError = error;
     }
 
     try {
@@ -33,9 +34,11 @@ export async function getTrendMetricsData(): Promise<ServiceResult<TrendMetric[]
       const mappedTrends = mapBackendDashboardTrends(dashboardTrends, hotelId);
 
       if (mappedTrends.length > 0) return backendResult(mappedTrends);
-    } catch {
-      // Fall through to deterministic mock data when backend is unavailable.
+    } catch (error) {
+      throw firstError || error;
     }
+
+    throw firstError || new Error('No trend data returned from backend');
   }
 
   return mockResult(trendMetrics);

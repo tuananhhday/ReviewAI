@@ -35,17 +35,16 @@ export async function askAssistant(question: string): Promise<ServiceResult<Chat
       const data = await fetchBackend<BackendChatResponse>(`/api/chat/hotels/${hotelId}/ask`, {
         method: 'POST',
         auth: true,
-        timeoutMs: 15000,
+        timeoutMs: 45000,
         body: JSON.stringify({ question }),
       });
       return backendResult(mapBackendChat(data));
-    } catch {
-      // Fall through to deterministic mock reply when backend is unavailable.
+    } catch (error) {
+      throw error;
     }
   }
 
-  const reply = generateAssistantReply(question);
-  return mockResult(reply);
+  throw new Error('Backend chưa được cấu hình hoặc thiếu mã khách sạn active.');
 }
 
 function mapBackendChat(data: BackendChatResponse): ChatReply {

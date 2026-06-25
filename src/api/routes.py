@@ -45,16 +45,28 @@ async def chat(request: ChatRequest) -> ChatResponse:
     from src.services.db_service import DBService
     try:
         session_id = request.session_id or f"transient-{uuid.uuid4()}"
-        messages, summary = DBService.get_chat_history(session_id)
+        config = {"configurable": {"thread_id": session_id}}
+
+        # Check if state is in checkpointer. If not, seed from PostgreSQL DB.
+        state_snapshot = await agent.aget_state(config)
+        if not state_snapshot.values:
+            messages, summary, previous_context = DBService.get_chat_history(session_id)
+            await agent.aupdate_state(
+                config,
+                {
+                    "messages": messages,
+                    "summary": summary,
+                    "previous_context": previous_context,
+                    "conversation_history": messages,
+                    "hotel_id": str(request.hotel_id) if request.hotel_id is not None else None,
+                    "session_id": session_id
+                }
+            )
 
         result = await agent.ainvoke({
             "query": request.message,
             "context": request.context,
-            "hotel_id": str(request.hotel_id) if request.hotel_id is not None else None,
-            "session_id": session_id,
-            "messages": messages,
-            "summary": summary
-        })
+        }, config=config)
         if result.get("error") and not result.get("response"):
             raise HTTPException(status_code=500, detail=result.get("error"))
         return ChatResponse(

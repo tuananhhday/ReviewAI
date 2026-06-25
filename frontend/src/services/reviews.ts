@@ -21,8 +21,8 @@ export async function getReviewsData(): Promise<ServiceResult<ReviewsData>> {
         total: items.length,
         items,
       });
-    } catch {
-      // Fall through to mock data when backend is unavailable.
+    } catch (error) {
+      throw error;
     }
   }
 

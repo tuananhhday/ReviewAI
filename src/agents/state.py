@@ -27,3 +27,5 @@ class AgentState(TypedDict, total=False):
     messages: Annotated[list, reduce_messages]
     summary: str
     session_id: str
+    conversation_history: list
+    previous_context: str

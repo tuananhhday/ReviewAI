@@ -9,7 +9,6 @@ import {
   Clock3,
   Database,
   ExternalLink,
-  FileText,
   Flag,
   MessageSquareText,
   Pencil,
@@ -96,6 +95,15 @@ function formatRelativeDay(value: string) {
   if (diffDays === 1) return 'Hôm qua';
   if (diffDays <= 7) return '7 ngày gần đây';
   return 'Cũ hơn';
+}
+
+function getConfidenceTone(confidence?: number) {
+  if (typeof confidence !== 'number') {
+    return { label: 'Chưa đánh giá', bar: 'bg-slate-300', text: 'text-slate-500' };
+  }
+  if (confidence >= 80) return { label: 'Cao', bar: 'bg-emerald-500', text: 'text-emerald-700' };
+  if (confidence >= 55) return { label: 'Cần kiểm tra', bar: 'bg-amber-500', text: 'text-amber-700' };
+  return { label: 'Thấp', bar: 'bg-rose-500', text: 'text-rose-700' };
 }
 
 function getSourceMeta(source?: ChatSource) {
@@ -283,7 +291,7 @@ function MessageBubble({
 
             {message.isUserReply && (
               <div className="mt-4 space-y-3 border-t border-slate-200 pt-3">
-                {message.topics?.length ? (
+                {message.topics && message.topics.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2">
                     {message.topics.map((topic) => (
                       <span
@@ -294,7 +302,7 @@ function MessageBubble({
                       </span>
                     ))}
                   </div>
-                ) : null}
+                )}
 
                 {message.evidence && message.evidence.length > 0 && (
                   <details className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
@@ -580,13 +588,11 @@ export function AiAssistantWorkspace() {
     if (lastPrompt) sendMessage(lastPrompt);
   };
 
-  const evidenceReviews = latestAssistant?.evidenceReviews ?? [];
-  const evidenceLines = latestAssistant?.evidence ?? [];
-  const links = latestAssistant?.links ?? [];
+  // Right sidebar helper variables removed
 
   return (
     <div className="h-[calc(100vh-5.75rem)] min-h-[640px] w-full p-4 lg:p-6">
-      <div className="grid h-full grid-cols-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_18px_60px_rgba(15,23,42,0.08)] lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_320px]">
+      <div className="grid h-full grid-cols-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_18px_60px_rgba(15,23,42,0.08)] lg:grid-cols-[280px_minmax(0,1fr)]">
         <aside className="hidden min-h-0 flex-col border-r border-slate-200 bg-slate-50/80 lg:flex">
           <div className="border-b border-slate-200 p-4">
             <button
@@ -845,107 +851,7 @@ export function AiAssistantWorkspace() {
           </footer>
         </main>
 
-        <aside className="hidden min-h-0 flex-col border-l border-slate-200 bg-white xl:flex">
-          <div className="border-b border-slate-200 p-4">
-            <p className="text-sm font-semibold text-slate-950">Ngữ cảnh trả lời</p>
-            <p className="mt-1 text-xs leading-5 text-slate-500">{sourceMeta.detail}</p>
-          </div>
-
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-            <section>
-              <div className="mb-2 flex items-center justify-between">
-                <p className="text-sm font-semibold text-slate-900">Chủ đề</p>
-                <span className="text-xs text-slate-400">{latestAssistant?.topics?.length ?? 0}</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {(latestAssistant?.topics ?? ['Chưa có câu trả lời']).map((topic) => (
-                  <span
-                    key={topic}
-                    className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-600"
-                  >
-                    {topic}
-                  </span>
-                ))}
-              </div>
-            </section>
-
-            <section>
-              <p className="mb-2 text-sm font-semibold text-slate-900">Hành động nhanh</p>
-              <div className="space-y-2">
-                {(links.length > 0
-                  ? links
-                  : [
-                      { label: 'Xem đánh giá', route: '/reviews' },
-                      { label: 'Vấn đề lặp lại', route: '/recurring-issues' },
-                      { label: 'Ưu tiên hành động', route: '/priorities' },
-                    ]
-                ).map((link) => (
-                  <Link
-                    key={link.route}
-                    href={link.route}
-                    className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800"
-                  >
-                    <span>{link.label}</span>
-                    <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                  </Link>
-                ))}
-              </div>
-            </section>
-
-            <section>
-              <div className="mb-2 flex items-center justify-between">
-                <p className="text-sm font-semibold text-slate-900">Review liên quan</p>
-                <span className="text-xs text-slate-400">{evidenceReviews.length}</span>
-              </div>
-              <div className="space-y-2">
-                {evidenceReviews.length > 0 ? (
-                  evidenceReviews.slice(0, 4).map((review) => (
-                    <EvidenceReviewCard key={review.id} review={review} />
-                  ))
-                ) : (
-                  <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
-                    Khi backend trả semantic review, bằng chứng sẽ xuất hiện ở đây.
-                  </div>
-                )}
-              </div>
-            </section>
-
-            <section>
-              <div className="mb-2 flex items-center justify-between">
-                <p className="text-sm font-semibold text-slate-900">Bằng chứng tóm tắt</p>
-                <span className="text-xs text-slate-400">{evidenceLines.length}</span>
-              </div>
-              <div className="space-y-2">
-                {evidenceLines.length > 0 ? (
-                  evidenceLines.slice(0, 5).map((item) => (
-                    <div
-                      key={item}
-                      className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-600"
-                    >
-                      {item}
-                    </div>
-                  ))
-                ) : (
-                  <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
-                    Chưa có bằng chứng cho cuộc trò chuyện này.
-                  </div>
-                )}
-              </div>
-            </section>
-
-            <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
-              <div className="flex items-start gap-3">
-                <FileText className="mt-0.5 h-4 w-4 text-emerald-700" aria-hidden />
-                <div>
-                  <p className="text-sm font-semibold text-emerald-950">Câu hỏi gần nhất</p>
-                  <p className="mt-1 text-xs leading-5 text-emerald-800">
-                    {latestUser?.text ?? 'Chọn prompt hoặc nhập câu hỏi để bắt đầu phân tích.'}
-                  </p>
-                </div>
-              </div>
-            </section>
-          </div>
-        </aside>
+        {/* Right sidebar has been removed */}
       </div>
     </div>
   );
