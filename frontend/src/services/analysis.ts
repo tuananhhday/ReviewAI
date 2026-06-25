@@ -44,6 +44,10 @@ export async function getAnalysisOverviewData() {
   const backendData = await getBackendAnalysisOverview();
   if (backendData) return backendResult(backendData);
 
+  if (isBackendConfigured()) {
+    throw new Error('Backend failed to return analysis overview data');
+  }
+
   await simulateLatency();
   return mockResult({
     jobs: analysisJobs,
@@ -85,8 +89,8 @@ export async function runAnalysisJob(): Promise<ServiceResult<AnalysisRunData>> 
         modelRuns: [],
         pipeline,
       });
-    } catch {
-      // Fall through to deterministic mock data when backend is unavailable.
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -110,8 +114,8 @@ export async function generateReviewEmbeddings() {
       });
 
       return backendResult(result);
-    } catch {
-      // Fall through to deterministic mock data when backend is unavailable.
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -139,6 +143,9 @@ export async function getAnalysisStatus(jobId: string) {
         modelRuns: backendData.modelRuns.filter((run) => run.analysisJobId === job.id),
       });
     }
+    if (isBackendConfigured()) {
+      throw new Error(`Job ${jobId} not found in backend`);
+    }
   }
 
   await simulateLatency();
@@ -163,8 +170,8 @@ async function getBackendAnalysisOverview(): Promise<AnalysisOverviewData | null
     const jobs = toArray(data.jobs).map(mapBackendAnalysisJob);
     const modelRuns = toArray(data.modelRuns).map(mapBackendModelRun);
     const promptVersions = toArray(data.promptVersions).map(mapBackendPromptVersion);
-    const aspects = toArray(data.aspects);
-    const evidence = toArray(data.evidence);
+    const aspects = toArray(data.aspects) as AspectSentimentMetric[];
+    const evidence = toArray(data.evidence) as AspectEvidence[];
 
     return {
       jobs,
@@ -173,7 +180,7 @@ async function getBackendAnalysisOverview(): Promise<AnalysisOverviewData | null
       aspects,
       evidence,
     };
-  } catch {
-    return null;
+  } catch (error) {
+    throw error;
   }
 }

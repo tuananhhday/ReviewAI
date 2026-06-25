@@ -21,8 +21,8 @@ export async function getDashboardData(): Promise<ServiceResult<DashboardData>> 
       });
 
       return backendResult(mapBackendDashboard(data));
-    } catch {
-      // Fall through to mock data when backend is unavailable.
+    } catch (error) {
+      throw error;
     }
   }
 

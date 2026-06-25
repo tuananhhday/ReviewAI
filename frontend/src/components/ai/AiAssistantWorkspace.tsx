@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock3,
   Database,
+  ExternalLink,
   Flag,
   MessageSquareText,
   Pencil,

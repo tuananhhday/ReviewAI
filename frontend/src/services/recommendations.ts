@@ -24,8 +24,8 @@ export async function getRecommendationsData(): Promise<
           insight: undefined,
         })),
       );
-    } catch {
-      // Fall through to mock data when backend is unavailable.
+    } catch (error) {
+      throw error;
     }
   }
 
