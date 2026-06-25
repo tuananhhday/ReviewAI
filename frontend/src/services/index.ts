@@ -23,6 +23,7 @@ export {
 } from './imports';
 export { getTrendMetricsData } from './trends';
 export { getCompetitorsData } from './competitors';
+export { getWorkspaceSettings } from './settings';
 export {
   DATA_SOURCE_HEADER,
   jsonWithSource,

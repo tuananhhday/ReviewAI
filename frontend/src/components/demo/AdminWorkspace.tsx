@@ -28,6 +28,7 @@ import {
 import { DemoPageHeader } from './DemoPageHeader';
 import { showFlashMessage } from '@/lib/ui-feedback';
 import { useRouter } from 'next/navigation';
+import { getAuthSession } from '@/lib/auth-session';
 
 type UserStatus = 'Active' | 'Pending' | 'Locked';
 type UserRole = 'Admin' | 'Manager' | 'Editor' | 'Viewer';
@@ -483,6 +484,67 @@ export function SettingsHome() {
   const [twoFactor, setTwoFactor] = useState(true);
   const [apiAlerts, setApiAlerts] = useState(true);
   const [saving, setSaving] = useState(false);
+  
+  // Live settings state
+  const [settings, setSettings] = useState<any>({
+    hotelName: 'Dalat Palace Heritage Hotel',
+    hotelAddress: '2 Tran Phu, Dalat',
+    organizationName: 'Dalat Palace',
+    plan: 'PRO',
+    timezone: 'Asia/Bangkok',
+    currency: 'VND',
+    language: 'vi',
+  });
+  const [userProfile, setUserProfile] = useState<any>({
+    fullName: 'Lê Quang Minh',
+    email: 'minh.le@luxurydalat.resort',
+    role: 'Quản trị viên',
+  });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+
+    // Load current user profile from local storage session
+    try {
+      const session = getAuthSession();
+      if (session) {
+        let roleLabel = 'Quản trị viên';
+        if (session.role === 'manager') roleLabel = 'Quản lý';
+        else if (session.role === 'user') roleLabel = 'Nhân viên';
+
+        setUserProfile({
+          fullName: session.fullName || 'Người dùng',
+          email: session.email || '',
+          role: roleLabel,
+        });
+      }
+    } catch (e) {
+      console.warn('Failed to load auth session:', e);
+    }
+
+    // Load hotel & workspace details from backend
+    fetch('/api/settings')
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
+        return await res.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        if (data && !data.error) {
+          setSettings(data);
+        }
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Failed to load settings:', err);
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const saveSettings = () => {
     if (saving) return;
@@ -513,10 +575,10 @@ export function SettingsHome() {
       />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard icon={Building2} label="Không gian làm việc" value="Dalat Palace" helper="Asia/Bangkok · VND" />
+        <StatCard icon={Building2} label="Không gian làm việc" value={settings.organizationName} helper={`${settings.timezone} · ${settings.currency}`} />
         <StatCard icon={ShieldCheck} label="Bảo mật" value="Tốt" helper="2FA đang bật" />
         <StatCard icon={Globe2} label="Ngôn ngữ" value="10+" helper="VI là ngôn ngữ chính" tone="blue" />
-        <StatCard icon={CreditCard} label="Gói dịch vụ" value="Pro" helper="Gia hạn 15/10/2026" tone="amber" />
+        <StatCard icon={CreditCard} label="Gói dịch vụ" value={settings.plan} helper={settings.plan === 'PRO' ? 'Gia hạn 15/10/2026' : 'Gia hạn 15/10/2026'} tone="amber" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1.25fr_0.95fr]">
@@ -535,7 +597,7 @@ export function SettingsHome() {
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="text-sm font-semibold text-slate-700">
                   Tên khách sạn/khu nghỉ dưỡng
-                  <input className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue="Dalat Palace Heritage Hotel" />
+                  <input key={settings.hotelName} className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100" defaultValue={settings.hotelName} />
                 </label>
                 <label className="text-sm font-semibold text-slate-700">
                   Múi giờ
@@ -592,11 +654,13 @@ export function SettingsHome() {
           <Card>
             <SectionHeader title="Hồ sơ tài khoản" description="Tài khoản quản trị hiện tại." />
             <div className="flex items-center gap-4">
-              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-xl font-bold text-emerald-700">M</span>
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-xl font-bold text-emerald-700">
+                {userProfile.fullName ? userProfile.fullName.charAt(0).toUpperCase() : 'U'}
+              </span>
               <div>
-                <p className="font-semibold text-slate-950">Lê Quang Minh</p>
-                <p className="text-sm text-slate-500">minh.le@luxurydalat.resort</p>
-                <Badge className="mt-2 bg-slate-950 text-white">Quản trị viên</Badge>
+                <p className="font-semibold text-slate-950">{userProfile.fullName}</p>
+                <p className="text-sm text-slate-500">{userProfile.email}</p>
+                <Badge className="mt-2 bg-slate-950 text-white">{userProfile.role}</Badge>
               </div>
             </div>
             <div className="mt-5 grid gap-2">
@@ -622,8 +686,8 @@ export function SettingsHome() {
           </Card>
 
           <Card className="border-slate-900 bg-slate-950 text-white">
-            <SectionHeader title="Gói dịch vụ" description="Gói Pro · tự động gia hạn" />
-            <p className="text-3xl font-bold">$199</p>
+            <SectionHeader title="Gói dịch vụ" description={`Gói ${settings.plan} · tự động gia hạn`} />
+            <p className="text-3xl font-bold">{settings.plan === 'PRO' ? '$199' : 'Miễn phí'}</p>
             <p className="mt-1 text-sm text-slate-300">Gia hạn tiếp theo: 15/10/2026</p>
             <div className="mt-5 grid gap-2">
               <button type="button" onClick={() => showFlashMessage('Liên hệ sales@reviewai.tourism để nâng cấp gói Doanh nghiệp.')} className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-400">Nâng cấp gói Doanh nghiệp</button>
