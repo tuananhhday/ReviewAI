@@ -21,8 +21,8 @@ export async function getImportBatchesData(): Promise<ServiceResult<ImportBatch[
         auth: true,
       });
       return backendResult(toArray(data).map(mapBackendImportBatch));
-    } catch {
-      // Fall through to mock data when backend is unavailable.
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -77,8 +77,7 @@ export async function createReviewImport(
         pipeline: pipeline ? mapBackendPipelineRun(pipeline) : null,
       });
     } catch (error) {
-      if (isBackendValidationError(error)) throw error;
-      // Fall through to deterministic mock data when backend is unavailable.
+      throw error;
     }
   }
 

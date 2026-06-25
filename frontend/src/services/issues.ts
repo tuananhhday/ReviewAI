@@ -51,8 +51,8 @@ export async function getIssuesData(): Promise<ServiceResult<IssueView[]>> {
           evidence: toArray(evidenceGroups[index]).map(mapBackendIssueEvidence),
         })),
       );
-    } catch {
-      // Fall through to mock data when backend is unavailable.
+    } catch (error) {
+      throw error;
     }
   }
 
