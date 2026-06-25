@@ -22,6 +22,7 @@ export {
   type ReviewImportPayload,
 } from './imports';
 export { getTrendMetricsData } from './trends';
+export { getCompetitorsData } from './competitors';
 export {
   DATA_SOURCE_HEADER,
   jsonWithSource,

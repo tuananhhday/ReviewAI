@@ -275,18 +275,49 @@ export function TrendsHome() {
 }
 
 export function CompetitorHome() {
-  const [visible, setVisible] = useState<Record<string, boolean>>(Object.fromEntries(competitors.map((item) => [item.name, true])));
+  const [competitorsList, setCompetitorsList] = useState<any[]>(competitors);
+  const [loading, setLoading] = useState(true);
+  const [visible, setVisible] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/competitors')
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
+        return await res.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        if (Array.isArray(data) && data.length > 0) {
+          setCompetitorsList(data);
+          setVisible(Object.fromEntries(data.map((item) => [item.name, true])));
+        } else {
+          setVisible(Object.fromEntries(competitors.map((item) => [item.name, true])));
+        }
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Failed to load competitors from API:', err);
+        if (!active) return;
+        setVisible(Object.fromEntries(competitors.map((item) => [item.name, true])));
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const labels = ['Phòng', 'Dịch vụ', 'Bữa sáng', 'Vị trí', 'Giá trị'];
-  const reviewAi = competitors.find((item) => item.name === 'ReviewAI Resort') ?? competitors[0];
-  const topCompetitor = [...competitors].filter((item) => item.name !== reviewAi.name).sort((a, b) => b.rating - a.rating)[0];
+  const reviewAi = competitorsList[0] || competitors[0];
+  const topCompetitor = [...competitorsList].slice(1).sort((a, b) => b.rating - a.rating)[0] || competitorsList[0];
   const ratingGap = (reviewAi.rating - topCompetitor.rating).toFixed(1);
-  const series = competitors.map((item, index) => ({
+  const series = competitorsList.map((item, index) => ({
     name: item.name,
-    color: ['#059669', '#2563EB', '#DC2626', '#7C3AED'][index],
+    color: ['#059669', '#2563EB', '#DC2626', '#7C3AED', '#7C3AED', '#7C3AED'][index] || '#64748B',
     values: [item.room, item.service, item.food, item.location, item.value],
-    visible: visible[item.name],
+    visible: visible[item.name] ?? true,
   }));
-  const comparisonRows = competitors.map((item) => ({
+  const comparisonRows = competitorsList.map((item) => ({
     ...item,
     average: ((item.room + item.service + item.food + item.location + item.value) / 5).toFixed(1),
   }));
@@ -314,7 +345,7 @@ export function CompetitorHome() {
 
       <Card>
         <div className="flex flex-wrap gap-2">
-          {competitors.map((item) => (
+          {competitorsList.map((item) => (
             <button
               key={item.name}
               type="button"
@@ -373,7 +404,7 @@ export function CompetitorHome() {
         <div className="space-y-6">
           <Card>
             <SectionHeader title="Điểm đối thủ" description="Xếp hạng tổng thể theo nguồn đánh giá." />
-            <BarChart data={[...competitors].sort((a, b) => b.rating - a.rating).map((item) => ({ label: item.name, value: item.rating, color: item.name === 'ReviewAI Resort' ? '#059669' : '#64748B' }))} maxValue={5} />
+            <BarChart data={[...competitorsList].sort((a, b) => b.rating - a.rating).map((item) => ({ label: item.name, value: item.rating, color: item.name === reviewAi.name ? '#059669' : '#64748B' }))} maxValue={5} />
           </Card>
 
           <Card className="border-emerald-200 bg-emerald-50/50">
