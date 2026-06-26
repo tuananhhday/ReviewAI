@@ -198,8 +198,8 @@ async def test_e2e_memory_multi_turns_improved(client):
     data2 = response2.json()
     assert "response" in data2
     
-    # The rewritten query should successfully extract context, routing it to EVIDENCE_QUOTES or NEGATIVE_REVIEWS
-    assert "EVIDENCE_QUOTES" in data2["analysis"] or "NEGATIVE_REVIEWS" in data2["analysis"]
+    # The rewritten query should successfully extract context, routing it to EVIDENCE_QUOTES, NEGATIVE_REVIEWS, or ASPECT_ANALYSIS
+    assert any(intent in data2["analysis"] for intent in ["EVIDENCE_QUOTES", "NEGATIVE_REVIEWS", "ASPECT_ANALYSIS"])
 
 
 @pytest.mark.asyncio

@@ -225,6 +225,17 @@ async def save_memory_node(state: AgentState) -> dict:
     # Validate output if structured data exists
     # Perform database lookup using exact filters to check stats/quotes
     db_data = DBService.query_data(hotel_id, intent, filters)
+    
+    # Extract any tool message contents to allow numbers from tool outputs
+    tool_outputs = []
+    for msg in messages:
+        if isinstance(msg, ToolMessage) or getattr(msg, "type", None) == "tool":
+            tool_outputs.append(str(msg.content))
+    if tool_outputs:
+        if not db_data:
+            db_data = {}
+        db_data["tool_outputs"] = "\n".join(tool_outputs)
+        
     query = state.get("query")
     validation_passed, validation_error = ChatbotPipelineService.validate_output(final_answer, db_data, intent, query)
 

@@ -478,8 +478,33 @@ class ChatbotPipelineService:
             # Flatten all values in db_data to strings to search for numbers
             db_string = json.dumps(db_data, ensure_ascii=False, default=str) if db_data else ""
             
+            # Extract numeric values from database and query for precise float comparison
+            db_floats = set()
+            if db_string:
+                for num_str in re.findall(r'\d+\.\d+|\d+', db_string):
+                    try:
+                        db_floats.add(float(num_str))
+                    except ValueError:
+                        pass
+                        
+            query_floats = set()
+            for num_str in query_numbers:
+                try:
+                    query_floats.add(float(num_str))
+                except ValueError:
+                    pass
+            
             for num in answer_numbers:
-                # If number is in database data (with word boundaries) or was explicitly in user's query, skip check
+                try:
+                    num_val = float(num)
+                except ValueError:
+                    num_val = None
+                
+                # Check float matching
+                if num_val is not None and (num_val in db_floats or num_val in query_floats):
+                    continue
+                
+                # Fallback to string-based word boundary match
                 if (re.search(r'\b' + re.escape(num) + r'\b', db_string) if db_string else False) or num in query_numbers:
                     continue
                 
