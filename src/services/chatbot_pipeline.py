@@ -25,6 +25,7 @@ class IntentFilterOutput(BaseModel):
     rating_threshold: Optional[float] = Field(6.5, description="Ngưỡng đánh giá rating (mặc định 6.5 nếu là NEGATIVE_REVIEWS)")
     reply_review_text: Optional[str] = Field(None, description="Nội dung review cần trả lời nếu intent là REVIEW_REPLY")
     reply_tone: Optional[str] = Field("empathetic", description="Giọng điệu trả lời (empathetic, professional, polite)")
+    competitor_hotel_id: Optional[str] = Field(None, description="ID hoặc tên đối thủ muốn so sánh hoặc chéo khách sạn")
 
 
 class ChatbotAnalysisOutput(BaseModel):
@@ -61,7 +62,9 @@ class ChatbotPipelineService:
             if match:
                 extracted_hotel_id = match.group(1).strip()
 
-        db_data = DBService.query_data(extracted_hotel_id, intent_filters.intent, intent_filters.model_dump())
+        filters_dict = intent_filters.model_dump()
+        filters_dict["user_hotel_id"] = extracted_hotel_id
+        db_data = DBService.query_data(extracted_hotel_id, intent_filters.intent, filters_dict)
         logger.info(f"Step 5: Database query returned data keys: {list(db_data.keys())}")
 
         # Check if competitor comparison data is completely missing or null
@@ -74,6 +77,14 @@ class ChatbotPipelineService:
                     "analysis": "Intent: COMPETITOR_COMPARISON\nNo valid competitor scores found in database.",
                     "evidence": []
                 }
+
+        # Context Compression
+        if intent_filters.intent in ["NEGATIVE_REVIEWS", "ASPECT_ANALYSIS", "POSITIVE_ASPECTS", "EVIDENCE_QUOTES"]:
+            reviews_list = db_data.get("reviews", []) or db_data.get("aspect_analysis", []) or db_data.get("positive_aspects", [])
+            if reviews_list:
+                from src.services.retrieval import RetrievalService
+                compressed_text = await RetrievalService.compress_context(normalized_query, reviews_list[:8])
+                db_data["compressed_context"] = compressed_text
 
         # Step 6: Build grounded context
         grounded_context = cls.build_grounded_context(db_data, intent_filters, legacy_context)
@@ -135,6 +146,7 @@ class ChatbotPipelineService:
             "     - rating_threshold: Ngưỡng rating (mặc định 6.5 nếu là NEGATIVE_REVIEWS).\n"
             "     - reply_review_text: Nội dung/yêu cầu/ID review cần phản hồi (chỉ dùng cho REVIEW_REPLY).\n"
             "     - reply_tone: Giọng điệu phản hồi (empathetic, professional, polite).\n"
+            "     - competitor_hotel_id: ID hoặc tên đối thủ muốn so sánh nếu người dùng yêu cầu so sánh với đối thủ hoặc khách sạn cụ thể (Ví dụ: 'so sánh với khách sạn 2' -> competitor_hotel_id='2').\n"
             "   - Tính toán độ tin cậy confidence (0.0 đến 1.0).\n\n"
             "HÃY THAM KHẢO CÁC VÍ DỤ MINH HỌA DƯỚI ĐÂY ĐỂ ĐẢM BẢO ĐỘ CHÍNH XÁC CAO:\n\n"
             "Ví dụ 1:\n"
@@ -258,12 +270,18 @@ class ChatbotPipelineService:
                 intent = "ASPECT_ANALYSIS"
                 aspect = "CheckIn.CheckOut"
 
+            competitor_hotel_id = None
+            if intent == "COMPETITOR_COMPARISON":
+                match = re.search(r"khách sạn\s*(\d+)", query_lower)
+                if match:
+                    competitor_hotel_id = match.group(1)
+
             return ChatbotAnalysisOutput(
                 reasoning="Rule-based fallback parsing due to exception",
                 normalized_query=normalized,
                 intent=intent,
                 intents=[intent],
-                filters=IntentFilterOutput(intent=intent, aspect=aspect),
+                filters=IntentFilterOutput(intent=intent, aspect=aspect, competitor_hotel_id=competitor_hotel_id),
                 confidence=0.5
             )
 
@@ -297,6 +315,11 @@ class ChatbotPipelineService:
 
         context_parts.append("### DỮ LIỆU CẤU TRÚC TRUY VẤN TỪ HỆ THỐNG:")
         
+        if "compressed_context" in db_data and intent in ["NEGATIVE_REVIEWS", "POSITIVE_ASPECTS", "ASPECT_ANALYSIS", "EVIDENCE_QUOTES"]:
+            context_parts.append("- Tóm tắt các ý chính và trích dẫn nổi cộm từ dữ liệu đánh giá:")
+            context_parts.append(db_data["compressed_context"])
+            return "\n".join(context_parts)
+
         if intent == "REVIEW_COUNT":
             context_parts.append(f"- Tổng số review: {db_data.get('totalReviews', 'chưa có dữ liệu')}")
             context_parts.append(f"- Số review đã phân tích: {db_data.get('analyzedReviews', 'chưa có dữ liệu')}")

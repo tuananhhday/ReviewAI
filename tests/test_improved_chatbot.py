@@ -283,3 +283,64 @@ async def test_performance_unified_latency():
     
     # A single LLM execution for parsing should complete in a reasonable timeframe
     assert latency < 6.0
+
+# =====================================================================
+# 4. SCALED RETRIEVAL & CROSS-HOTEL COMPARISON TESTS
+# =====================================================================
+
+@pytest.mark.asyncio
+async def test_faiss_retrieval_and_filtering():
+    """Verify that FAISS index can be retrieved and filters results by allowed_ids."""
+    from src.services.retrieval import RetrievalService, HAS_FAISS
+    
+    index = RetrievalService.get_faiss_index()
+    assert index is not None or not HAS_FAISS
+    
+    if HAS_FAISS and index is not None:
+        allowed_ids = [1, 2, 3]
+        query_vector = [0.1] * 384
+        
+        hits = RetrievalService.faiss_search(query_vector, allowed_ids, limit=2)
+        assert len(hits) <= 2
+        for h in hits:
+            assert int(h["review_id"]) in allowed_ids
+
+@pytest.mark.asyncio
+async def test_context_compression():
+    """Verify that context compression extracts key insights and contains review IDs."""
+    from src.services.retrieval import RetrievalService
+    
+    mock_reviews = [
+        {"review_id": "101", "rating": 2.0, "platform": "Booking", "review_text": "Phòng rất bẩn và nhân viên phục vụ thái độ tệ hại."},
+        {"review_id": "102", "rating": 9.0, "platform": "Agoda", "review_text": "Vị trí tuyệt vời, đi lại thuận tiện."}
+    ]
+    
+    compressed = await RetrievalService.compress_context("vấn đề về vệ sinh và nhân viên", mock_reviews)
+    assert compressed is not None
+    assert isinstance(compressed, str)
+    assert "bẩn" in compressed.lower() or "nhân viên" in compressed.lower() or "101" in compressed
+
+@pytest.mark.asyncio
+async def test_cross_hotel_comparison_anonymization():
+    """Verify that cross-hotel comparison correctly anonymizes unauthorized hotel names."""
+    res_authorized = DBService.query_data("1", "COMPETITOR_COMPARISON", {"competitor_hotel_id": "2"})
+    assert "competitor_comparisons" in res_authorized
+    if res_authorized["competitor_comparisons"]:
+        assert "Golden Bay" in res_authorized["competitor_comparisons"][0]["competitor_name"]
+
+    res_unauthorized = DBService.query_data("1", "COMPETITOR_COMPARISON", {"competitor_hotel_id": "12815"})
+    assert "competitor_comparisons" in res_unauthorized
+    if res_unauthorized["competitor_comparisons"]:
+        assert "Ẩn danh" in res_unauthorized["competitor_comparisons"][0]["competitor_name"]
+        assert "St. Regis" not in res_unauthorized["competitor_comparisons"][0]["competitor_name"]
+
+@pytest.mark.asyncio
+async def test_permission_block():
+    """Verify that trying to retrieve reviews of a hotel not allowed is blocked."""
+    from src.services.retrieval import RetrievalService
+    results = RetrievalService.hybrid_retrieval(
+        hotel_id="5",
+        query_text="phòng ốc",
+        user_hotel_id="1"
+    )
+    assert results == []

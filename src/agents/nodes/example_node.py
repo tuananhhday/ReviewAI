@@ -74,7 +74,8 @@ async def agent_node(state: AgentState) -> dict:
                 aspect=aspect,
                 platform=platform,
                 rating_threshold=rating_threshold,
-                limit=5
+                limit=5,
+                user_hotel_id=hotel_id
             )
         except Exception as e:
             logger.warning(f"Failed to fetch relevant reviews for agent context: {e}")
