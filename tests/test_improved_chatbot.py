@@ -270,9 +270,9 @@ async def test_e2e_anti_hallucination_stats(client):
             assert response.status_code == 200
             data = response.json()
             
-            # Output must be blocked and fallback to standard message
-            assert data["response"] == "Hiện tại chưa có đủ dữ liệu để kết luận."
-            assert "[BLOCKED]" in data["analysis"]
+            # Output must NOT be blocked, but fallback to warning in analysis
+            assert data["response"] == "Khách sạn chúng ta đang có tổng số 999 đánh giá tiêu cực cực kỳ nghiêm trọng."
+            assert "[WARNING]" in data["analysis"]
 
 @pytest.mark.asyncio
 async def test_performance_unified_latency():

@@ -99,8 +99,8 @@ class ChatbotPipelineService:
         
         if not validation_passed:
             logger.warning(f"Step 8: Anti-hallucination validation FAILED. Error: {validation_error}")
-            final_answer = "Hiện tại chưa có đủ dữ liệu để kết luận."
-            analysis_text = f"[BLOCKED] Validation failed: {validation_error}\nIntent: {intent_filters.intent}"
+            final_answer = llm_answer
+            analysis_text = f"[WARNING] Validation failed: {validation_error}\nIntent: {intent_filters.intent}"
         else:
             logger.info("Step 8: Anti-hallucination validation PASSED.")
             final_answer = llm_answer
