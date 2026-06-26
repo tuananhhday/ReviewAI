@@ -79,3 +79,7 @@ backend/demo-data/last-seed-result.json
 # Next.js stale cache moved aside on Windows
 frontend/_next_stale_*
 
+# SQL backups
+backup.sql
+backup_full (1).sql
+*.sql
