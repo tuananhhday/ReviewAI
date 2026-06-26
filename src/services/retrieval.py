@@ -1,5 +1,6 @@
-import re
 import os
+os.environ["OMP_NUM_THREADS"] = "1"
+import re
 import math
 import logging
 from collections import Counter
