@@ -80,6 +80,4 @@ backend/demo-data/last-seed-result.json
 frontend/_next_stale_*
 
 # SQL backups
-backup.sql
-backup_full (1).sql
 *.sql
