@@ -69,7 +69,7 @@ export class CompetitorComparisonsService {
     // Get the set of linked_hotel_ids already registered
     const existingLinked = await this.competitorRepository.find({
       where: { hotelId, linkedHotelId: Not(IsNull()) },
-      select: ['linkedHotelId'],
+      select: { linkedHotelId: true },
     });
     const existingLinkedIds = new Set(
       existingLinked.map((c) => String(c.linkedHotelId)),
