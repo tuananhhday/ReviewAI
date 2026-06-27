@@ -73,8 +73,12 @@ class ChatbotPipelineService:
             valid_comparisons = [c for c in comparisons if c.get("competitor_score") is not None]
             if not valid_comparisons:
                 return {
-                    "response": "Hiện tại chưa có đủ dữ liệu đối thủ cạnh tranh để so sánh.",
-                    "analysis": "Intent: COMPETITOR_COMPARISON\nNo valid competitor scores found in database.",
+                    "response": (
+                        "Hiện chưa có dữ liệu so sánh đối thủ được tính toán sẵn trong hệ thống. "
+                        "Anh/chị có thể chỉ định ID cụ thể của khách sạn muốn so sánh "
+                        "(ví dụ: 'so sánh với khách sạn ID 2') để tôi lấy dữ liệu trực tiếp."
+                    ),
+                    "analysis": "Intent: COMPETITOR_COMPARISON\nNo pre-computed competitor scores found. User should specify competitor hotel ID.",
                     "evidence": []
                 }
 

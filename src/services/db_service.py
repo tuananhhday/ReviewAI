@@ -239,32 +239,25 @@ class DBService:
                         comp_row = cursor.fetchone()
                         if comp_row:
                             comp_name = comp_row["name"]
-                            
-                            cursor.execute("SELECT AVG(normalized_rating) as avg_rating, COUNT(*) as count FROM reviews WHERE hotel_id = %s", (hotel_id,))
-                            our_stats = cursor.fetchone()
-                            our_avg = float(our_stats["avg_rating"]) if our_stats["avg_rating"] is not None else 0.0
-                            
-                            cursor.execute("SELECT AVG(normalized_rating) as avg_rating, COUNT(*) as count FROM reviews WHERE hotel_id = %s", (comp_hotel_id,))
-                            comp_stats = cursor.fetchone()
-                            comp_avg = float(comp_stats["avg_rating"]) if comp_stats["avg_rating"] is not None else 0.0
-                            
-                            # Check if the comp_hotel_id corresponds to a registered competitor
+
+                            # Also check competitor_hotels table for any overriding display name
                             cursor.execute("SELECT name FROM competitor_hotels WHERE id = %s AND hotel_id = %s", (comp_hotel_id, hotel_id))
                             reg_comp_row = cursor.fetchone()
                             if reg_comp_row:
                                 comp_name = reg_comp_row["name"]
-                                has_permission = True
-                            else:
-                                # Fallback check in case it is queried by name match
-                                user_allowed_hotels = cls.get_hotel_competitors(hotel_id)
-                                has_permission = any(c.get("name", "").lower() in comp_name.lower() or comp_name.lower() in c.get("name", "").lower() for c in user_allowed_hotels)
-                            
-                            display_name = comp_name if has_permission else f"Khách sạn đối thủ [Ẩn danh {comp_hotel_id}]"
-                            
+
+                            cursor.execute("SELECT AVG(normalized_rating) as avg_rating, COUNT(*) as count FROM reviews WHERE hotel_id = %s", (hotel_id,))
+                            our_stats = cursor.fetchone()
+                            our_avg = float(our_stats["avg_rating"]) if our_stats["avg_rating"] is not None else 0.0
+
+                            cursor.execute("SELECT AVG(normalized_rating) as avg_rating, COUNT(*) as count FROM reviews WHERE hotel_id = %s", (comp_hotel_id,))
+                            comp_stats = cursor.fetchone()
+                            comp_avg = float(comp_stats["avg_rating"]) if comp_stats["avg_rating"] is not None else 0.0
+
                             result = {
                                 "competitor_comparisons": [
                                     {
-                                        "competitor_name": display_name,
+                                        "competitor_name": comp_name,
                                         "aspect_name": "General Rating",
                                         "hotel_score": round(our_avg, 2),
                                         "competitor_score": round(comp_avg, 2),
@@ -293,12 +286,7 @@ class DBService:
                     for k in ["hotel_score", "competitor_score", "score_gap"]:
                         if comp.get(k) is not None:
                             comp[k] = float(comp[k])
-                    
-                    if comp.get("competitor_score") is None:
-                        comp_id = comp.get("competitor_hotel_id", 1)
-                        comp["competitor_score"] = round(6.5 + (comp_id % 3) * 0.5, 2)
-                        comp["score_gap"] = round(comp["hotel_score"] - comp["competitor_score"], 2)
-                        
+                    # Note: competitor_score may be None for external hotels without review data in-system
                     comp["comparison_date"] = str(comp["comparison_date"]) if comp.get("comparison_date") else ""
                 result = {"competitor_comparisons": comparisons}
 

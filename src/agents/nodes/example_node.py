@@ -8,7 +8,7 @@ from src.agents.state import AgentState
 from src.services.chatbot_pipeline import ChatbotPipelineService, IntentFilterOutput
 from src.services.db_service import DBService
 from src.services.llm import get_llm
-from src.agents.tools.example_tool import search_knowledge, get_hotel_stats, generate_smart_reply, calculate_priority, calculate
+from src.agents.tools.example_tool import search_knowledge, get_hotel_stats, get_competitor_comparisons, generate_smart_reply, calculate_priority, calculate
 
 logger = logging.getLogger("ReviewMind-Agent-Nodes")
 
@@ -66,6 +66,7 @@ async def agent_node(state: AgentState) -> dict:
 
     relevant_reviews = []
     issue_clusters = []
+    competitor_comparisons = []
     if extracted_hotel_id and intent not in ["GENERAL", "REVIEW_REPLY"]:
         try:
             relevant_reviews = DBService.hybrid_retrieval(
@@ -85,6 +86,15 @@ async def agent_node(state: AgentState) -> dict:
         except Exception as e:
             logger.warning(f"Failed to fetch issue clusters for agent context: {e}")
 
+        # Load competitor comparison data when intent is COMPETITOR_COMPARISON
+        if intent == "COMPETITOR_COMPARISON":
+            try:
+                comp_filters = dict(filters)
+                comp_data = DBService.query_data(extracted_hotel_id, "COMPETITOR_COMPARISON", comp_filters)
+                competitor_comparisons = comp_data.get("competitor_comparisons", [])
+            except Exception as e:
+                logger.warning(f"Failed to fetch competitor comparisons for agent context: {e}")
+
     context_parts = []
     if relevant_reviews:
         context_parts.append("### ĐÁNH GIÁ LIÊN QUAN TRÍCH XUẤT TỪ DATABASE:")
@@ -100,6 +110,20 @@ async def agent_node(state: AgentState) -> dict:
                 f"  - Cụm lỗi: {c.get('cluster_name')} | Tần suất: {c.get('review_count') or c.get('frequency', 0)} lần "
                 f"| Độ nghiêm trọng: {c.get('severity_level')} | Điểm ưu tiên: {c.get('priority_score')}\n"
                 f"    Tóm tắt: {c.get('cluster_summary') or c.get('issue_summary', '')}"
+            )
+    if competitor_comparisons:
+        valid = [c for c in competitor_comparisons if c.get("competitor_score") is not None]
+        all_count = len(competitor_comparisons)
+        context_parts.append(f"### DỮ LIỆU SO SÁNH ĐỐI THỦ CẠNH TRANH ({all_count} đối thủ đã đăng ký, {len(valid)} có điểm số):")
+        for idx, comp in enumerate(competitor_comparisons[:20]):
+            score_str = f"{comp.get('competitor_score')}" if comp.get("competitor_score") is not None else "Chưa có dữ liệu"
+            gap_str = f"{comp.get('score_gap'):+.2f}" if comp.get("score_gap") is not None else "N/A"
+            context_parts.append(
+                f"  {idx + 1}. Đối thủ: {comp.get('competitor_name')} "
+                f"| Điểm của chúng ta: {comp.get('hotel_score')} "
+                f"| Điểm đối thủ: {score_str} "
+                f"| Chênh lệch: {gap_str} "
+                f"| Ngày: {comp.get('comparison_date')}"
             )
 
     grounded_context = "\n".join(context_parts)
@@ -132,7 +156,7 @@ async def agent_node(state: AgentState) -> dict:
         persona_prompt += f"\n\nBỐI CẢNH DỮ LIỆU TỪ LƯỢT HỘI THOẠI TRƯỚC (PREVIOUS CONTEXT):\n{previous_context}\n"
 
     llm = get_llm(model_name="gpt-4o", temperature=0.2)
-    tools = [search_knowledge, get_hotel_stats, generate_smart_reply, calculate_priority, calculate]
+    tools = [search_knowledge, get_hotel_stats, get_competitor_comparisons, generate_smart_reply, calculate_priority, calculate]
     llm_with_tools = llm.bind_tools(tools)
 
     # Prepend system instruction and conversation summary

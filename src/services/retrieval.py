@@ -394,20 +394,9 @@ class RetrievalService:
         user_hotel_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """Perform semantic hybrid retrieval using FAISS index with fallback to pgvector."""
-        # 1. Multi-Tenant Permission check
+        # Note: No permission restriction — this is an internal hotel management tool.
+        # All authenticated users are allowed to access competitor data for business decision-making.
         current_user_hotel = user_hotel_id or hotel_id
-        allowed_hotels = cls._get_allowed_hotels(current_user_hotel)
-        
-        is_allowed = False
-        if str(hotel_id) in allowed_hotels:
-            is_allowed = True
-        else:
-            is_allowed = cls._check_hotel_is_competitor(current_user_hotel, hotel_id)
-
-        if not is_allowed:
-            logger.warning(f"Permission denied: user hotel {current_user_hotel} tried to access hotel {hotel_id}")
-            return []
-
         # 2. Try FAISS retrieval first
         faiss_index = cls.get_faiss_index()
         

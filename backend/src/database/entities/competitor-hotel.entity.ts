@@ -39,6 +39,14 @@ export class CompetitorHotel {
   @Column({ type: 'text', nullable: true })
   note: string | null;
 
+  /**
+   * Optional FK to hotels.id — set when this competitor is also tracked
+   * as a hotel in this system. Enables automatic competitor_score computation
+   * from its reviews during pipeline execution.
+   */
+  @Column({ name: 'linked_hotel_id', type: 'bigint', nullable: true })
+  linkedHotelId: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 }

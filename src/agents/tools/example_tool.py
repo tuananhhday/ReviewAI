@@ -178,3 +178,62 @@ def calculate_priority(frequency: int, impact: float) -> str:
         f"- Điểm tác động tiêu cực trung bình: {impact}/5.0\n"
         f"- Điểm số ưu tiên khắc phục (Priority Score): {priority:.2f}"
     )
+
+
+@tool
+def get_competitor_comparisons(hotel_id: str, competitor_hotel_id: Optional[str] = None) -> str:
+    """Lấy dữ liệu so sánh hiệu suất giữa khách sạn và các đối thủ cạnh tranh.
+
+    Dùng tool này khi người dùng hỏi về đối thủ, so sánh rating, bảng xếp hạng,
+    hoặc bất kỳ câu hỏi nào liên quan đến khách sạn khác.
+
+    Args:
+        hotel_id: ID của khách sạn cần so sánh (bắt buộc).
+        competitor_hotel_id: ID cụ thể của khách sạn đối thủ muốn so sánh (tùy chọn).
+                             Nếu không cung cấp, trả về tất cả đối thủ đã đăng ký.
+
+    Returns:
+        Dữ liệu so sánh rating và chênh lệch điểm số với các đối thủ.
+    """
+    if not hotel_id:
+        return "Lỗi: Thiếu hotel_id để lấy dữ liệu so sánh đối thủ."
+
+    filters: dict = {}
+    if competitor_hotel_id:
+        filters["competitor_hotel_id"] = competitor_hotel_id
+
+    data = DBService.query_data(hotel_id, "COMPETITOR_COMPARISON", filters)
+    comparisons = data.get("competitor_comparisons", []) if data else []
+
+    if not comparisons:
+        return (
+            "Hiện chưa có dữ liệu so sánh đối thủ được tính toán sẵn. "
+            "Hãy kích hoạt pipeline phân tích để tự động đồng bộ và tính điểm so sánh."
+        )
+
+    valid = [c for c in comparisons if c.get("competitor_score") is not None]
+    lines = [
+        f"So sánh đối thủ cạnh tranh của khách sạn (ID: {hotel_id}):",
+        f"Tổng số đối thủ đã đăng ký: {len(comparisons)} | Có điểm so sánh: {len(valid)}",
+        "",
+    ]
+
+    for idx, comp in enumerate(comparisons[:20]):
+        score_str = (
+            f"{float(comp.get('competitor_score')):.2f}"
+            if comp.get("competitor_score") is not None
+            else "Chưa có dữ liệu"
+        )
+        hotel_score = comp.get("hotel_score")
+        gap = comp.get("score_gap")
+        gap_str = f"{float(gap):+.2f}" if gap is not None else "N/A"
+        advantage = "✅ Chúng ta tốt hơn" if gap is not None and float(gap) > 0 else ("⚠️ Đối thủ tốt hơn" if gap is not None and float(gap) < 0 else "")
+
+        lines.append(
+            f"{idx + 1}. {comp.get('competitor_name')}\n"
+            f"   Điểm ta: {hotel_score} | Điểm họ: {score_str} | Chênh lệch: {gap_str} {advantage}\n"
+            f"   Số mẫu ta: {comp.get('sample_size_hotel', '?')} | Số mẫu họ: {comp.get('sample_size_competitor', '?')}\n"
+            f"   Cập nhật: {comp.get('comparison_date')}"
+        )
+
+    return "\n".join(lines)
