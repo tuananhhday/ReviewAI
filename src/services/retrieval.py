@@ -318,7 +318,7 @@ class RetrievalService:
         try:
             cursor = conn.cursor()
             pg_user_hotel_id = None
-            if str(user_hotel_id) == "test_resort_danang_999":
+            if str(user_hotel_id) in ["test_resort_danang_999", "9086"]:
                 pg_user_hotel_id = 1
             else:
                 try:
@@ -348,12 +348,14 @@ class RetrievalService:
         try:
             cursor = conn.cursor()
             pg_user_hotel_id = None
-            if str(user_hotel_id) == "test_resort_danang_999":
+            if str(user_hotel_id) in ["test_resort_danang_999", "9086"]:
                 pg_user_hotel_id = 1
             else:
                 try:
                     pg_user_hotel_id = int(user_hotel_id)
                 except ValueError:
+                    cursor.close()
+                    conn.close()
                     return False
             
             cursor.execute("SELECT name FROM competitor_hotels WHERE hotel_id = %s", (pg_user_hotel_id,))
@@ -363,17 +365,18 @@ class RetrievalService:
             try:
                 pg_target_hotel_id = int(target_hotel_id)
             except ValueError:
-                pass
+                cursor.close()
+                conn.close()
+                return False
             
-            if pg_target_hotel_id is not None:
-                cursor.execute("SELECT name FROM hotels WHERE id = %s", (pg_target_hotel_id,))
-                target_row = cursor.fetchone()
-                if target_row:
-                    target_name = target_row[0]
-                    if any(c.lower() in target_name.lower() or target_name.lower() in c.lower() for c in competitor_names):
-                        cursor.close()
-                        conn.close()
-                        return True
+            cursor.execute("SELECT name FROM hotels WHERE id = %s", (pg_target_hotel_id,))
+            target_row = cursor.fetchone()
+            if target_row:
+                target_name = target_row[0]
+                if any(c.lower() in target_name.lower() or target_name.lower() in c.lower() for c in competitor_names):
+                    cursor.close()
+                    conn.close()
+                    return True
             cursor.close()
             conn.close()
         except Exception as e:
@@ -391,7 +394,8 @@ class RetrievalService:
         platform: Optional[str] = None,
         rating_threshold: Optional[float] = None,
         limit: int = 5,
-        user_hotel_id: Optional[str] = None
+        user_hotel_id: Optional[str] = None,
+        time_filter: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """Perform semantic hybrid retrieval using FAISS index with fallback to pgvector."""
         # Note: No permission restriction — this is an internal hotel management tool.
@@ -402,13 +406,16 @@ class RetrievalService:
         
         pg_hotel_id = None
         if hotel_id:
-            if str(hotel_id) == "test_resort_danang_999":
+            if str(hotel_id) in ["test_resort_danang_999", "9086"]:
                 pg_hotel_id = 1
             else:
                 try:
                     pg_hotel_id = int(hotel_id)
                 except ValueError:
                     pg_hotel_id = 999999
+        
+        # Parse time range
+        startDate, endDate = DBService.parse_time_range(time_filter)
 
         if HAS_FAISS and faiss_index is not None:
             try:
@@ -422,7 +429,12 @@ class RetrievalService:
                     raise Exception("No Postgres connection available for FAISS id fetching.")
                 
                 cursor = conn.cursor()
-                cursor.execute("SELECT id FROM reviews WHERE hotel_id = %s", (pg_hotel_id,))
+                sql_ids = "SELECT id FROM reviews WHERE hotel_id = %s"
+                params_ids = [pg_hotel_id]
+                if startDate and endDate:
+                    sql_ids += " AND review_date BETWEEN %s AND %s"
+                    params_ids.extend([startDate, endDate])
+                cursor.execute(sql_ids, tuple(params_ids))
                 allowed_review_ids = [int(r[0]) for r in cursor.fetchall()]
                 cursor.close()
                 conn.close()
@@ -453,7 +465,7 @@ class RetrievalService:
                         })
                     
                     # Also perform quick lexical check for RRF merging
-                    lexical_results = cls._lexical_retrieval_postgres(pg_hotel_id, query_text, aspect, platform, rating_threshold, limit=20)
+                    lexical_results = cls._lexical_retrieval_postgres(pg_hotel_id, query_text, aspect, platform, rating_threshold, limit=20, startDate=startDate, endDate=endDate)
                     
                     # Merge using RRF
                     merged_results = cls.rrf(semantic_results, lexical_results, limit=limit * 2)
@@ -471,11 +483,15 @@ class RetrievalService:
             return []
 
         try:
-            results = cls._hybrid_retrieval_postgres(conn, pg_hotel_id, query_text, aspect, platform, rating_threshold, limit)
+            results = cls._hybrid_retrieval_postgres(conn, pg_hotel_id, query_text, aspect, platform, rating_threshold, limit, startDate=startDate, endDate=endDate)
             if not results and rating_threshold is not None:
                 logger.info("Postgres hybrid search returned 0 results. Relaxing rating_threshold filter.")
                 conn = DBService.get_connection()
-                results = cls._hybrid_retrieval_postgres(conn, pg_hotel_id, query_text, aspect, platform, None, limit)
+                results = cls._hybrid_retrieval_postgres(conn, pg_hotel_id, query_text, aspect, platform, None, limit, startDate=startDate, endDate=endDate)
+            if not results and (startDate or endDate):
+                logger.info("Postgres hybrid search returned 0 results. Relaxing date filter fallback.")
+                conn = DBService.get_connection()
+                results = cls._hybrid_retrieval_postgres(conn, pg_hotel_id, query_text, aspect, platform, rating_threshold, limit, startDate=None, endDate=None)
             return results
         except Exception as e:
             logger.error(f"PostgreSQL hybrid retrieval fallback failed: {e}")
@@ -491,7 +507,9 @@ class RetrievalService:
         aspect: Optional[str] = None,
         platform: Optional[str] = None,
         rating_threshold: Optional[float] = None,
-        limit: int = 20
+        limit: int = 20,
+        startDate: Optional[str] = None,
+        endDate: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """Quick keyword keyword/lexical search query."""
         conn = DBService.get_connection()
@@ -544,6 +562,10 @@ class RetrievalService:
                 lexical_query += " AND r.normalized_rating <= %s"
                 lexical_params.append(rating_threshold)
 
+            if startDate and endDate:
+                lexical_query += " AND r.review_date BETWEEN %s AND %s"
+                lexical_params.extend([startDate, endDate])
+
             lexical_query += " LIMIT %s"
             lexical_params.append(limit)
 
@@ -576,7 +598,9 @@ class RetrievalService:
         aspect: Optional[str] = None,
         platform: Optional[str] = None,
         rating_threshold: Optional[float] = None,
-        limit: int = 5
+        limit: int = 5,
+        startDate: Optional[str] = None,
+        endDate: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         cursor = conn.cursor(cursor_factory=RealDictCursor)
         
@@ -602,17 +626,18 @@ class RetrievalService:
         semantic_query += " WHERE r.hotel_id = %s"
         semantic_params.append(hotel_id)
 
+        aspect_mapping = {
+            "Room.Amenities": "room",
+            "Food.Beverage": "food",
+            "Service.Staff": "service",
+            "CheckIn.CheckOut": "checkin",
+            "Location.Transportation": "location",
+            "Value": "value",
+            "Cleanliness.Security": "room"
+        }
+        db_aspect = aspect_mapping.get(aspect, aspect.lower() if aspect else None)
+
         if aspect:
-            aspect_mapping = {
-                "Room.Amenities": "room",
-                "Food.Beverage": "food",
-                "Service.Staff": "service",
-                "CheckIn.CheckOut": "checkin",
-                "Location.Transportation": "location",
-                "Value": "value",
-                "Cleanliness.Security": "room"
-            }
-            db_aspect = aspect_mapping.get(aspect, aspect.lower())
             semantic_query += " AND (a.name = %s OR a.name = %s)"
             semantic_params.extend([aspect, db_aspect])
 
@@ -623,6 +648,10 @@ class RetrievalService:
         if rating_threshold is not None:
             semantic_query += " AND r.normalized_rating <= %s"
             semantic_params.append(rating_threshold)
+
+        if startDate and endDate:
+            semantic_query += " AND r.review_date BETWEEN %s AND %s"
+            semantic_params.extend([startDate, endDate])
 
         semantic_query += " ORDER BY distance LIMIT 20"
 
@@ -673,6 +702,10 @@ class RetrievalService:
         if rating_threshold is not None:
             lexical_query += " AND r.normalized_rating <= %s"
             lexical_params.append(rating_threshold)
+
+        if startDate and endDate:
+            lexical_query += " AND r.review_date BETWEEN %s AND %s"
+            lexical_params.extend([startDate, endDate])
 
         lexical_query += " LIMIT 20"
 

@@ -1,5 +1,10 @@
 import os
 os.environ["OMP_NUM_THREADS"] = "1"
+# Force reload trigger: 1
+import sys
+if sys.platform.startswith('win'):
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
 import io
 import re
 import json

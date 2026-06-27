@@ -18,6 +18,7 @@ interface HtmlPageProps {
 
 function prepareStaticHtml(html: string): string {
   return html
+    .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/onclick="togglePlatform\(this\)"/g, 'data-action="toggle-platform"')
     .replace(
       /onclick="switchTab\('([a-z-]+)'\)"/g,
@@ -430,6 +431,7 @@ export function HtmlPage({ html, className }: HtmlPageProps) {
     <div
       ref={containerRef}
       className={`reviewai-page ${className ?? ''}`}
+      suppressHydrationWarning
       {...sanitizedHtmlProps}
     />
   );

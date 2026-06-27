@@ -103,24 +103,30 @@ def search_knowledge(hotel_id: str, query: str, aspect: Optional[str] = None, pl
 
 
 @tool
-def get_hotel_stats(hotel_id: str) -> str:
-    """Lấy thông tin thống kê chung của khách sạn (tổng số review, số review đã phân tích, rating trung bình).
+def get_hotel_stats(hotel_id: str, time_filter: Optional[str] = None) -> str:
+    """Lấy thông tin thống kê của khách sạn (tổng số review, số review đã phân tích, rating trung bình), hỗ trợ lọc theo thời gian.
 
     Args:
         hotel_id: ID của khách sạn cần lấy thống kê.
+        time_filter: Bộ lọc thời gian (ví dụ: 'tháng này', 'tháng trước', '2026-06').
 
     Returns:
-        Thông tin thống kê tổng quan của khách sạn.
+        Thông tin thống kê của khách sạn theo thời gian.
     """
     if not hotel_id:
         return "Lỗi: Thiếu hotel_id để lấy thống kê."
         
-    stats = DBService.query_data(hotel_id, "REVIEW_COUNT", {})
+    filters = {}
+    if time_filter:
+        filters["time_filter"] = time_filter
+        
+    stats = DBService.query_data(hotel_id, "REVIEW_COUNT", filters)
     if not stats:
         return "Không có dữ liệu thống kê cho khách sạn này."
         
+    period_str = f" trong khoảng thời gian '{time_filter}'" if time_filter else " tổng quan"
     return (
-        f"Thống kê tổng quan khách sạn (ID: {hotel_id}):\n"
+        f"Thống kê khách sạn (ID: {hotel_id}){period_str}:\n"
         f"- Tổng số review: {stats.get('totalReviews', 0)}\n"
         f"- Số review đã phân tích: {stats.get('analyzedReviews', 0)}\n"
         f"- Điểm rating trung bình: {stats.get('averageRating', 0.0)}/10"

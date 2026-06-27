@@ -35,7 +35,7 @@ export async function askAssistant(question: string, sessionId?: string): Promis
       const data = await fetchBackend<BackendChatResponse>(`/api/chat/hotels/${hotelId}/ask`, {
         method: 'POST',
         auth: true,
-        timeoutMs: 60000,
+        timeoutMs: 90000,
         body: JSON.stringify({ question, session_id: sessionId }),
       });
       return backendResult(mapBackendChat(data));

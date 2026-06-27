@@ -63,7 +63,7 @@ export class AiClientService {
     return this.postJson<{ response: string; analysis?: string }>(
       '/api/v1/chat',
       { message, context, hotel_id: hotelId, session_id: sessionId },
-      60000,  // 60s — LangGraph pipeline may take several tool-call round-trips
+      90000,
     );
   }
 

@@ -73,7 +73,7 @@ class DBService:
         # Determine if we should cast hotel_id to int for postgres
         pg_hotel_id = None
         if hotel_id:
-            if str(hotel_id) == "test_resort_danang_999":
+            if str(hotel_id) in ["test_resort_danang_999", "9086"]:
                 pg_hotel_id = 1
             else:
                 try:
@@ -91,48 +91,343 @@ class DBService:
             return {}
 
 
+    @staticmethod
+    def parse_time_range(time_filter: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+        if not time_filter:
+            return None, None
+        
+        import datetime
+        import re
+        time_filter = time_filter.lower().strip()
+        # Today is 2026-06-27
+        today = datetime.date.today()
+        
+        if "hôm nay" in time_filter:
+            s = today.strftime("%Y-%m-%d")
+            return s, s
+        
+        if "7 ngày gần đây" in time_filter or "7 ngày" in time_filter:
+            s = (today - datetime.timedelta(days=7)).strftime("%Y-%m-%d")
+            e = today.strftime("%Y-%m-%d")
+            return s, e
+            
+        if "tuần này" in time_filter:
+            s = (today - datetime.timedelta(days=today.weekday())).strftime("%Y-%m-%d")
+            e = today.strftime("%Y-%m-%d")
+            return s, e
+            
+        if "tháng này" in time_filter:
+            s = today.replace(day=1).strftime("%Y-%m-%d")
+            e = today.strftime("%Y-%m-%d")
+            return s, e
+            
+        if "tháng trước" in time_filter:
+            this_month_first = today.replace(day=1)
+            last_month_end = this_month_first - datetime.timedelta(days=1)
+            last_month_start = last_month_end.replace(day=1)
+            return last_month_start.strftime("%Y-%m-%d"), last_month_end.strftime("%Y-%m-%d")
+            
+        # Match "từ DD/MM đến DD/MM" or "DD/MM - DD/MM"
+        match = re.search(r"(?:từ\s+)?(\d{1,2})[/-](\d{1,2})\s+(?:đến\s+)?(\d{1,2})[/-](\d{1,2})", time_filter)
+        if not match:
+            match = re.search(r"(\d{1,2})[/-](\d{1,2})\s*-\s*(\d{1,2})[/-](\d{1,2})", time_filter)
+        
+        if match:
+            d1, m1, d2, m2 = match.groups()
+            year = today.year
+            s = f"{year}-{int(m1):02d}-{int(d1):02d}"
+            e = f"{year}-{int(m2):02d}-{int(d2):02d}"
+            return s, e
+            
+        match_ym = re.match(r"^(\d{4})-(\d{2})$", time_filter)
+        if match_ym:
+            y, m = match_ym.groups()
+            import calendar
+            _, last_day = calendar.monthrange(int(y), int(m))
+            return f"{y}-{m}-01", f"{y}-{m}-{last_day:02d}"
+            
+        if "năm nay" in time_filter or str(today.year) in time_filter:
+            return f"{today.year}-01-01", f"{today.year}-12-31"
+
+        return None, None
+
+    @staticmethod
+    def get_aspect_keywords(aspect: Optional[str], query_text: Optional[str] = None) -> List[str]:
+        mapping = {
+            "room": ["phòng", "room", "bed", "bathroom", "toilet", "shower", "carpet", "window", "furniture", "small room", "old room"],
+            "cleanliness": ["vệ sinh", "sạch", "bẩn", "clean", "dirty", "filthy", "mold", "smell", "dust", "stain", "cockroach", "bug", "bathroom filthy"],
+            "staff": ["nhân viên", "lễ tân", "staff", "front desk", "reception", "receptionist", "rude", "friendly", "helpful", "unfriendly", "manager"],
+            "checkin": ["check-in", "check in", "nhận phòng", "front desk", "queue", "line", "waiting", "delay", "long wait", "registration"],
+            "breakfast": ["ăn sáng", "breakfast", "buffet", "food", "restaurant"],
+            "wifi": ["wifi", "wi-fi", "internet", "network", "connection", "lobby wifi"],
+            "noise": ["ồn", "noise", "noisy", "loud", "thin wall", "soundproof", "air conditioner noise"],
+            "price": ["giá", "đắt", "price", "expensive", "value", "worth", "overpriced"],
+            "facility": ["cơ sở vật chất", "facility", "old", "broken", "maintenance", "renovation", "elevator", "plaster", "wall", "door"],
+            "air_conditioner": ["điều hòa", "air conditioner", "AC", "heating", "heater", "temperature"],
+            "pool": ["hồ bơi", "pool", "swimming pool"],
+            "location": ["vị trí", "location", "central", "near", "convenient"]
+        }
+        
+        keywords = []
+        if aspect:
+            aspect_lower = aspect.lower()
+            if "room" in aspect_lower or "amenities" in aspect_lower:
+                keywords.extend(mapping["room"])
+            if "clean" in aspect_lower or "security" in aspect_lower:
+                keywords.extend(mapping["cleanliness"])
+            if "staff" in aspect_lower or "service" in aspect_lower:
+                keywords.extend(mapping["staff"])
+            if "checkin" in aspect_lower or "checkout" in aspect_lower:
+                keywords.extend(mapping["checkin"])
+            if "food" in aspect_lower or "beverage" in aspect_lower or "breakfast" in aspect_lower:
+                keywords.extend(mapping["breakfast"])
+            if "value" in aspect_lower or "price" in aspect_lower:
+                keywords.extend(mapping["price"])
+            if "location" in aspect_lower or "transportation" in aspect_lower:
+                keywords.extend(mapping["location"])
+                
+        if query_text:
+            q = query_text.lower()
+            for key, words in mapping.items():
+                for word in words:
+                    if word in q:
+                        keywords.extend(words)
+                        break
+                        
+        return list(set(keywords))
+
     @classmethod
     def _query_postgres(cls, conn, hotel_id: int, intent: str, filters: Dict[str, Any]) -> Dict[str, Any]:
         cursor = conn.cursor(cursor_factory=RealDictCursor)
         result = {}
         try:
-            if intent == "REVIEW_COUNT":
-                # Total reviews
-                cursor.execute(
-                    "SELECT COUNT(*) as total_reviews FROM reviews WHERE hotel_id = %s",
-                    (hotel_id,)
-                )
-                total = cursor.fetchone()["total_reviews"]
+            if intent == "SUMMARY_TODAY":
+                import datetime
+                today_str = datetime.date.today().strftime("%Y-%m-%d")
+                
+                # Check reviews count today
+                cursor.execute("SELECT COUNT(*) as cnt FROM reviews WHERE hotel_id = %s AND review_date = %s", (hotel_id, today_str))
+                today_count = cursor.fetchone()["cnt"]
+                
+                cursor.execute("SELECT MAX(review_date) as max_date FROM reviews WHERE hotel_id = %s", (hotel_id,))
+                max_date = cursor.fetchone()["max_date"]
+                max_date_str = str(max_date) if max_date else None
+                
+                target_date = today_str if today_count > 0 else max_date_str
+                
+                if target_date:
+                    cursor.execute("SELECT COUNT(*) as total_reviews, AVG(normalized_rating) as avg_rating FROM reviews WHERE hotel_id = %s AND review_date = %s", (hotel_id, target_date))
+                    stats_row = cursor.fetchone()
+                    total_reviews = stats_row["total_reviews"]
+                    avg_rating = float(stats_row["avg_rating"]) if stats_row["avg_rating"] is not None else 0.0
+                    
+                    cursor.execute(
+                        """
+                        SELECT p.name as platform_name, COUNT(*) as cnt 
+                        FROM reviews r 
+                        JOIN platforms p ON p.id = r.platform_id 
+                        WHERE r.hotel_id = %s AND r.review_date = %s
+                        GROUP BY p.name ORDER BY cnt DESC
+                        """,
+                        (hotel_id, target_date)
+                    )
+                    platforms = cursor.fetchall()
+                    top_platform = platforms[0]["platform_name"] if platforms else "Unknown"
+                    
+                    cursor.execute(
+                        """
+                        SELECT sr.sentiment_label, COUNT(*) as cnt
+                        FROM reviews r
+                        JOIN review_aspects ra ON ra.review_id = r.id
+                        JOIN sentiment_results sr ON sr.review_aspect_id = ra.id
+                        WHERE r.hotel_id = %s AND r.review_date = %s
+                        GROUP BY sr.sentiment_label
+                        """,
+                        (hotel_id, target_date)
+                    )
+                    sentiments = cursor.fetchall()
+                    sentiment_counts = {s["sentiment_label"].lower(): s["cnt"] for s in sentiments}
+                    
+                    cursor.execute(
+                        """
+                        SELECT r.id as review_id, r.review_text, r.normalized_rating as rating, p.name as platform, r.review_date
+                        FROM reviews r
+                        JOIN platforms p ON p.id = r.platform_id
+                        WHERE r.hotel_id = %s AND r.review_date = %s AND r.normalized_rating <= 6.5
+                        ORDER BY r.normalized_rating ASC LIMIT 3
+                        """,
+                        (hotel_id, target_date)
+                    )
+                    bad_reviews = cursor.fetchall()
+                    for br in bad_reviews:
+                        br["rating"] = float(br["rating"]) if br["rating"] is not None else 0.0
+                        br["review_date"] = str(br["review_date"]) if br["review_date"] else ""
+                        
+                    result = {
+                        "today_count": today_count,
+                        "latest_date": max_date_str,
+                        "target_date": target_date,
+                        "total_reviews": total_reviews,
+                        "average_rating": round(avg_rating, 2),
+                        "top_platform": top_platform,
+                        "sentiment_counts": sentiment_counts,
+                        "attention_reviews": bad_reviews
+                    }
+                else:
+                    result = {
+                        "today_count": 0,
+                        "latest_date": None,
+                        "target_date": None,
+                        "total_reviews": 0,
+                        "average_rating": 0.0,
+                        "top_platform": "Unknown",
+                        "sentiment_counts": {},
+                        "attention_reviews": []
+                    }
 
-                # Analyzed reviews
-                cursor.execute(
-                    "SELECT COUNT(*) as analyzed_reviews FROM reviews WHERE hotel_id = %s AND (processing_status = 'completed' OR processing_status = 'analyzed')",
-                    (hotel_id,)
-                )
-                analyzed = cursor.fetchone()["analyzed_reviews"]
-
-                # Average rating
-                cursor.execute(
-                    "SELECT AVG(normalized_rating) as avg_rating FROM reviews WHERE hotel_id = %s",
-                    (hotel_id,)
-                )
-                avg = cursor.fetchone()["avg_rating"]
-                avg_rating = float(avg) if avg is not None else 0.0
-
-                result = {
-                    "totalReviews": total,
-                    "analyzedReviews": analyzed,
-                    "averageRating": round(avg_rating, 2)
-                }
+            elif intent == "REVIEW_COUNT":
+                time_filter = filters.get("time_filter")
+                startDate, endDate = cls.parse_time_range(time_filter)
+                
+                aspect_filter = filters.get("aspect")
+                query_text = filters.get("query_text") or ""
+                keywords = cls.get_aspect_keywords(aspect_filter, query_text)
+                
+                if keywords:
+                    sql_cnt = "SELECT COUNT(*) as total_reviews FROM reviews WHERE hotel_id = %s"
+                    params_cnt = [hotel_id]
+                    if startDate and endDate:
+                        sql_cnt += " AND review_date BETWEEN %s AND %s"
+                        params_cnt.extend([startDate, endDate])
+                    
+                    ilike_clauses = []
+                    for kw in keywords:
+                        ilike_clauses.append("review_text ILIKE %s")
+                        params_cnt.append(f"%{kw}%")
+                    sql_cnt += " AND (" + " OR ".join(ilike_clauses) + ")"
+                    
+                    cursor.execute(sql_cnt, tuple(params_cnt))
+                    total = cursor.fetchone()["total_reviews"]
+                    
+                    sql_samples = """
+                        SELECT r.id as review_id, r.review_text, r.normalized_rating as rating, p.name as platform, r.review_date
+                        FROM reviews r
+                        JOIN platforms p ON p.id = r.platform_id
+                        WHERE r.hotel_id = %s
+                    """
+                    params_samples = [hotel_id]
+                    if startDate and endDate:
+                        sql_samples += " AND r.review_date BETWEEN %s AND %s"
+                        params_samples.extend([startDate, endDate])
+                    
+                    ilike_samples = []
+                    for kw in keywords:
+                        ilike_samples.append("r.review_text ILIKE %s")
+                        params_samples.append(f"%{kw}%")
+                    sql_samples += " AND (" + " OR ".join(ilike_samples) + ") ORDER BY r.review_date DESC LIMIT 5"
+                    
+                    cursor.execute(sql_samples, tuple(params_samples))
+                    samples = cursor.fetchall()
+                    for s in samples:
+                        s["rating"] = float(s["rating"]) if s["rating"] is not None else 0.0
+                        s["review_date"] = str(s["review_date"]) if s["review_date"] else ""
+                        
+                    empty_due_to_time_filter = False
+                    latest_date_in_system = None
+                    if total == 0 and startDate and endDate:
+                        empty_due_to_time_filter = True
+                        cursor.execute("SELECT MAX(review_date) as max_date FROM reviews WHERE hotel_id = %s", (hotel_id,))
+                        latest_date_row = cursor.fetchone()
+                        latest_date_in_system = str(latest_date_row["max_date"]) if latest_date_row and latest_date_row["max_date"] else None
+                        
+                    result = {
+                        "totalReviews": total,
+                        "analyzedReviews": total,
+                        "averageRating": 0.0,
+                        "reviews": samples,
+                        "empty_due_to_time_filter": empty_due_to_time_filter,
+                        "latest_date_in_system": latest_date_in_system,
+                        "keywords_used": keywords
+                    }
+                else:
+                    sql_total = "SELECT COUNT(*) as total_reviews FROM reviews WHERE hotel_id = %s"
+                    params_total = [hotel_id]
+                    if startDate and endDate:
+                        sql_total += " AND review_date BETWEEN %s AND %s"
+                        params_total.extend([startDate, endDate])
+                    cursor.execute(sql_total, tuple(params_total))
+                    total = cursor.fetchone()["total_reviews"]
+                    
+                    sql_analyzed = "SELECT COUNT(*) as analyzed_reviews FROM reviews WHERE hotel_id = %s AND (processing_status = 'completed' OR processing_status = 'analyzed')"
+                    params_analyzed = [hotel_id]
+                    if startDate and endDate:
+                        sql_analyzed += " AND review_date BETWEEN %s AND %s"
+                        params_analyzed.extend([startDate, endDate])
+                    cursor.execute(sql_analyzed, tuple(params_analyzed))
+                    analyzed = cursor.fetchone()["analyzed_reviews"]
+                    
+                    sql_avg = "SELECT AVG(normalized_rating) as avg_rating FROM reviews WHERE hotel_id = %s"
+                    params_avg = [hotel_id]
+                    if startDate and endDate:
+                        sql_avg += " AND review_date BETWEEN %s AND %s"
+                        params_avg.extend([startDate, endDate])
+                    cursor.execute(sql_avg, tuple(params_avg))
+                    avg = cursor.fetchone()["avg_rating"]
+                    avg_rating = float(avg) if avg is not None else 0.0
+                    
+                    empty_due_to_time_filter = False
+                    latest_date_in_system = None
+                    if total == 0 and startDate and endDate:
+                        empty_due_to_time_filter = True
+                        cursor.execute("SELECT MAX(review_date) as max_date FROM reviews WHERE hotel_id = %s", (hotel_id,))
+                        latest_date_row = cursor.fetchone()
+                        latest_date_in_system = str(latest_date_row["max_date"]) if latest_date_row and latest_date_row["max_date"] else None
+                        
+                    result = {
+                        "totalReviews": total,
+                        "analyzedReviews": analyzed,
+                        "averageRating": round(avg_rating, 2),
+                        "empty_due_to_time_filter": empty_due_to_time_filter,
+                        "latest_date_in_system": latest_date_in_system
+                    }
 
             elif intent == "NEGATIVE_REVIEWS":
+                time_filter = filters.get("time_filter")
+                startDate, endDate = cls.parse_time_range(time_filter)
                 rating_threshold = filters.get("rating_threshold", 6.5)
-                cursor.execute(
-                    "SELECT id as review_id, review_text, normalized_rating as rating, platform_id, review_date FROM reviews WHERE hotel_id = %s AND normalized_rating <= %s ORDER BY review_date DESC LIMIT 50",
-                    (hotel_id, rating_threshold)
-                )
+                
+                query_text = filters.get("query_text") or ""
+                if "nhất" in query_text.lower() or "worst" in query_text.lower() or "tiêu cực nhất" in query_text.lower():
+                    order_clause = "normalized_rating ASC, review_date DESC"
+                else:
+                    order_clause = "review_date DESC, normalized_rating ASC"
+                
+                sql = "SELECT id as review_id, review_text, normalized_rating as rating, platform_id, review_date FROM reviews WHERE hotel_id = %s AND normalized_rating <= %s"
+                params = [hotel_id, rating_threshold]
+                
+                if startDate and endDate:
+                    sql += " AND review_date BETWEEN %s AND %s"
+                    params.extend([startDate, endDate])
+                    
+                sql += f" ORDER BY {order_clause} LIMIT 50"
+                
+                cursor.execute(sql, tuple(params))
                 reviews = cursor.fetchall()
-                # Get platform name
+                
+                empty_due_to_time_filter = False
+                latest_date_in_system = None
+                if not reviews and startDate and endDate:
+                    empty_due_to_time_filter = True
+                    cursor.execute("SELECT MAX(review_date) as max_date FROM reviews WHERE hotel_id = %s", (hotel_id,))
+                    latest_date_row = cursor.fetchone()
+                    latest_date_in_system = str(latest_date_row["max_date"]) if latest_date_row and latest_date_row["max_date"] else None
+                    
+                    cursor.execute(
+                        "SELECT id as review_id, review_text, normalized_rating as rating, platform_id, review_date FROM reviews WHERE hotel_id = %s AND normalized_rating <= %s ORDER BY review_date DESC, normalized_rating ASC LIMIT 5",
+                        (hotel_id, rating_threshold)
+                    )
+                    reviews = cursor.fetchall()
+                
                 for rev in reviews:
                     rev["rating"] = float(rev["rating"]) if rev["rating"] is not None else 0.0
                     rev["review_date"] = str(rev["review_date"]) if rev["review_date"] else ""
@@ -142,28 +437,81 @@ class DBService:
                         rev["platform"] = plat["name"] if plat else "Unknown"
                     else:
                         rev["platform"] = "Unknown"
-                result = {"reviews": reviews}
+                result = {
+                    "reviews": reviews,
+                    "empty_due_to_time_filter": empty_due_to_time_filter,
+                    "latest_date_in_system": latest_date_in_system
+                }
 
             elif intent == "POSITIVE_ASPECTS":
-                cursor.execute(
-                    """
-                    SELECT r.id as review_id, r.review_text, a.name as aspect_name, sr.sentiment_score, sr.sentiment_label, sr.reason
+                time_filter = filters.get("time_filter")
+                startDate, endDate = cls.parse_time_range(time_filter)
+                
+                sql = """
+                    SELECT r.id as review_id, r.review_text, a.name as aspect_name, sr.sentiment_score, sr.sentiment_label, sr.reason, r.review_date
                     FROM reviews r
                     JOIN review_aspects ra ON ra.review_id = r.id
                     JOIN aspects a ON a.id = ra.aspect_id
                     JOIN sentiment_results sr ON sr.review_aspect_id = ra.id
                     WHERE r.hotel_id = %s AND LOWER(sr.sentiment_label) = 'positive'
-                    ORDER BY r.review_date DESC LIMIT 50
-                    """,
-                    (hotel_id,)
-                )
+                """
+                params = [hotel_id]
+                
+                if startDate and endDate:
+                    sql += " AND r.review_date BETWEEN %s AND %s"
+                    params.extend([startDate, endDate])
+                    
+                sql += " ORDER BY r.review_date DESC LIMIT 50"
+                
+                cursor.execute(sql, tuple(params))
                 aspects = cursor.fetchall()
+                
+                empty_due_to_time_filter = False
+                latest_date_in_system = None
+                if not aspects and startDate and endDate:
+                    empty_due_to_time_filter = True
+                    cursor.execute("SELECT MAX(review_date) as max_date FROM reviews WHERE hotel_id = %s", (hotel_id,))
+                    latest_date_row = cursor.fetchone()
+                    latest_date_in_system = str(latest_date_row["max_date"]) if latest_date_row and latest_date_row["max_date"] else None
+                    
+                    cursor.execute(
+                        """
+                        SELECT r.id as review_id, r.review_text, a.name as aspect_name, sr.sentiment_score, sr.sentiment_label, sr.reason, r.review_date
+                        FROM reviews r
+                        JOIN review_aspects ra ON ra.review_id = r.id
+                        JOIN aspects a ON a.id = ra.aspect_id
+                        JOIN sentiment_results sr ON sr.review_aspect_id = ra.id
+                        WHERE r.hotel_id = %s AND LOWER(sr.sentiment_label) = 'positive'
+                        ORDER BY r.review_date DESC LIMIT 5
+                        """,
+                        (hotel_id,)
+                    )
+                    aspects = cursor.fetchall()
+                    
                 for asp in aspects:
                     asp["sentiment_score"] = float(asp["sentiment_score"]) if asp["sentiment_score"] is not None else 0.0
-                result = {"positive_aspects": aspects}
+                    asp["review_date"] = str(asp["review_date"]) if asp.get("review_date") else ""
+                result = {
+                    "positive_aspects": aspects,
+                    "empty_due_to_time_filter": empty_due_to_time_filter,
+                    "latest_date_in_system": latest_date_in_system
+                }
 
             elif intent == "ASPECT_ANALYSIS":
+                time_filter = filters.get("time_filter")
+                startDate, endDate = cls.parse_time_range(time_filter)
                 aspect_filter = filters.get("aspect")
+                
+                sql_base = """
+                    SELECT r.id as review_id, r.review_text, a.name as aspect_name, sr.sentiment_label, sr.sentiment_score, sr.reason, r.review_date
+                    FROM reviews r
+                    JOIN review_aspects ra ON ra.review_id = r.id
+                    JOIN aspects a ON a.id = ra.aspect_id
+                    JOIN sentiment_results sr ON sr.review_aspect_id = ra.id
+                    WHERE r.hotel_id = %s
+                """
+                params = [hotel_id]
+                
                 if aspect_filter:
                     aspect_mapping = {
                         "Room.Amenities": "room",
@@ -171,50 +519,85 @@ class DBService:
                         "Service.Staff": "service",
                         "CheckIn.CheckOut": "checkin",
                         "Location.Transportation": "location",
-                        "Value": "value",
-                        "Cleanliness.Security": "room"
+                        "Value": "price",
+                        "Cleanliness.Security": "cleanliness"
                     }
                     db_aspect = aspect_mapping.get(aspect_filter, aspect_filter.lower() if aspect_filter else None)
-                    cursor.execute(
-                        """
-                        SELECT r.id as review_id, r.review_text, a.name as aspect_name, sr.sentiment_label, sr.sentiment_score, sr.reason
-                        FROM reviews r
-                        JOIN review_aspects ra ON ra.review_id = r.id
-                        JOIN aspects a ON a.id = ra.aspect_id
-                        JOIN sentiment_results sr ON sr.review_aspect_id = ra.id
-                        WHERE r.hotel_id = %s AND (a.name = %s OR a.name = %s)
-                        ORDER BY r.review_date DESC LIMIT 50
-                        """,
-                        (hotel_id, aspect_filter, db_aspect)
-                    )
-                    aspects = cursor.fetchall()
-                    for asp in aspects:
-                        asp["sentiment_score"] = float(asp["sentiment_score"]) if asp["sentiment_score"] is not None else 0.0
-                    result = {"aspect_analysis": aspects}
-                else:
-                    cursor.execute(
-                        """
-                        SELECT r.id as review_id, r.review_text, a.name as aspect_name, sr.sentiment_label, sr.sentiment_score, sr.reason
+                    sql_base += " AND (a.name = %s OR a.name = %s)"
+                    params.extend([aspect_filter, db_aspect])
+                    
+                if startDate and endDate:
+                    sql_base += " AND r.review_date BETWEEN %s AND %s"
+                    params.extend([startDate, endDate])
+                    
+                sql_base += " ORDER BY r.review_date DESC LIMIT 50"
+                
+                cursor.execute(sql_base, tuple(params))
+                aspects = cursor.fetchall()
+                
+                empty_due_to_time_filter = False
+                latest_date_in_system = None
+                if not aspects and startDate and endDate:
+                    empty_due_to_time_filter = True
+                    cursor.execute("SELECT MAX(review_date) as max_date FROM reviews WHERE hotel_id = %s", (hotel_id,))
+                    latest_date_row = cursor.fetchone()
+                    latest_date_in_system = str(latest_date_row["max_date"]) if latest_date_row and latest_date_row["max_date"] else None
+                    
+                    fallback_sql = """
+                        SELECT r.id as review_id, r.review_text, a.name as aspect_name, sr.sentiment_label, sr.sentiment_score, sr.reason, r.review_date
                         FROM reviews r
                         JOIN review_aspects ra ON ra.review_id = r.id
                         JOIN aspects a ON a.id = ra.aspect_id
                         JOIN sentiment_results sr ON sr.review_aspect_id = ra.id
                         WHERE r.hotel_id = %s
-                        ORDER BY r.review_date DESC LIMIT 50
-                        """,
-                        (hotel_id,)
-                    )
+                    """
+                    fallback_params = [hotel_id]
+                    if aspect_filter:
+                        fallback_sql += " AND (a.name = %s OR a.name = %s)"
+                        fallback_params.extend([aspect_filter, db_aspect])
+                    fallback_sql += " ORDER BY r.review_date DESC LIMIT 5"
+                    cursor.execute(fallback_sql, tuple(fallback_params))
                     aspects = cursor.fetchall()
-                    for asp in aspects:
-                        asp["sentiment_score"] = float(asp["sentiment_score"]) if asp["sentiment_score"] is not None else 0.0
-                    result = {"aspect_analysis": aspects}
+                    
+                for asp in aspects:
+                    asp["sentiment_score"] = float(asp["sentiment_score"]) if asp["sentiment_score"] is not None else 0.0
+                    asp["review_date"] = str(asp["review_date"]) if asp.get("review_date") else ""
+                result = {
+                    "aspect_analysis": aspects,
+                    "empty_due_to_time_filter": empty_due_to_time_filter,
+                    "latest_date_in_system": latest_date_in_system
+                }
 
             elif intent == "EVIDENCE_QUOTES":
-                cursor.execute(
-                    "SELECT id as review_id, review_text, normalized_rating as rating, platform_id, review_date FROM reviews WHERE hotel_id = %s ORDER BY review_date DESC LIMIT 50",
-                    (hotel_id,)
-                )
+                time_filter = filters.get("time_filter")
+                startDate, endDate = cls.parse_time_range(time_filter)
+                
+                sql = "SELECT id as review_id, review_text, normalized_rating as rating, platform_id, review_date FROM reviews WHERE hotel_id = %s"
+                params = [hotel_id]
+                
+                if startDate and endDate:
+                    sql += " AND review_date BETWEEN %s AND %s"
+                    params.extend([startDate, endDate])
+                    
+                sql += " ORDER BY review_date DESC LIMIT 50"
+                
+                cursor.execute(sql, tuple(params))
                 reviews = cursor.fetchall()
+                
+                empty_due_to_time_filter = False
+                latest_date_in_system = None
+                if not reviews and startDate and endDate:
+                    empty_due_to_time_filter = True
+                    cursor.execute("SELECT MAX(review_date) as max_date FROM reviews WHERE hotel_id = %s", (hotel_id,))
+                    latest_date_row = cursor.fetchone()
+                    latest_date_in_system = str(latest_date_row["max_date"]) if latest_date_row and latest_date_row["max_date"] else None
+                    
+                    cursor.execute(
+                        "SELECT id as review_id, review_text, normalized_rating as rating, platform_id, review_date FROM reviews WHERE hotel_id = %s ORDER BY review_date DESC LIMIT 5",
+                        (hotel_id,)
+                    )
+                    reviews = cursor.fetchall()
+                    
                 for rev in reviews:
                     rev["rating"] = float(rev["rating"]) if rev["rating"] is not None else 0.0
                     rev["review_date"] = str(rev["review_date"]) if rev["review_date"] else ""
@@ -224,7 +607,11 @@ class DBService:
                         rev["platform"] = plat["name"] if plat else "Unknown"
                     else:
                         rev["platform"] = "Unknown"
-                result = {"reviews": reviews}
+                result = {
+                    "reviews": reviews,
+                    "empty_due_to_time_filter": empty_due_to_time_filter,
+                    "latest_date_in_system": latest_date_in_system
+                }
 
             elif intent == "COMPETITOR_COMPARISON":
                 competitor_filter = filters.get("competitor_hotel_id")
@@ -240,7 +627,6 @@ class DBService:
                         if comp_row:
                             comp_name = comp_row["name"]
 
-                            # Also check competitor_hotels table for any overriding display name
                             cursor.execute("SELECT name FROM competitor_hotels WHERE id = %s AND hotel_id = %s", (comp_hotel_id, hotel_id))
                             reg_comp_row = cursor.fetchone()
                             if reg_comp_row:
@@ -286,7 +672,6 @@ class DBService:
                     for k in ["hotel_score", "competitor_score", "score_gap"]:
                         if comp.get(k) is not None:
                             comp[k] = float(comp[k])
-                    # Note: competitor_score may be None for external hotels without review data in-system
                     comp["comparison_date"] = str(comp["comparison_date"]) if comp.get("comparison_date") else ""
                 result = {"competitor_comparisons": comparisons}
 
@@ -297,6 +682,7 @@ class DBService:
         finally:
             cursor.close()
             conn.close()
+
 
     @classmethod
     def get_review_by_id(cls, review_id: str) -> Optional[Dict[str, Any]]:
@@ -363,10 +749,10 @@ class DBService:
 
 
     @classmethod
-    def hybrid_retrieval(cls, hotel_id: str, query_text: str, aspect: Optional[str] = None, platform: Optional[str] = None, rating_threshold: Optional[float] = None, limit: int = 5, user_hotel_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    def hybrid_retrieval(cls, hotel_id: str, query_text: str, aspect: Optional[str] = None, platform: Optional[str] = None, rating_threshold: Optional[float] = None, limit: int = 5, user_hotel_id: Optional[str] = None, time_filter: Optional[str] = None) -> List[Dict[str, Any]]:
         """Perform semantic hybrid RAG vector search combined with metadata filters."""
         from src.services.retrieval import RetrievalService
-        return RetrievalService.hybrid_retrieval(hotel_id, query_text, aspect, platform, rating_threshold, limit, user_hotel_id)
+        return RetrievalService.hybrid_retrieval(hotel_id, query_text, aspect, platform, rating_threshold, limit, user_hotel_id, time_filter)
 
     @classmethod
     def get_issue_clusters(cls, hotel_id: Optional[str]) -> List[Dict[str, Any]]:
@@ -378,7 +764,7 @@ class DBService:
 
         pg_hotel_id = None
         if hotel_id:
-            if str(hotel_id) == "test_resort_danang_999":
+            if str(hotel_id) in ["test_resort_danang_999", "9086"]:
                 pg_hotel_id = 1
             else:
                 try:
@@ -550,7 +936,7 @@ class DBService:
         
         cursor = conn.cursor(cursor_factory=RealDictCursor)
         pg_hotel_id = None
-        if str(hotel_id) == "test_resort_danang_999":
+        if str(hotel_id) in ["test_resort_danang_999", "9086"]:
             pg_hotel_id = 1
         else:
             try:
