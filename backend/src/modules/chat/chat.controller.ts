@@ -1,4 +1,4 @@
-﻿import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '../../database/entities/user.entity';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -19,8 +19,9 @@ export class ChatController {
   askHotelAssistant(
     @Param('hotelId') hotelId: string,
     @Body('question') question: string,
+    @Body('session_id') sessionId?: string,
   ) {
-    return this.chatService.askHotelAssistant(hotelId, question);
+    return this.chatService.askHotelAssistant(hotelId, question, sessionId);
   }
 
   @Get('hotels/:hotelId/suggested-questions')

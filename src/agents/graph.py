@@ -11,13 +11,14 @@ from src.agents.state import AgentState
 from src.agents.tools.example_tool import (
     search_knowledge,
     get_hotel_stats,
+    get_competitor_comparisons,
     generate_smart_reply,
     calculate_priority,
     calculate,
 )
 
 # Export agent tools list
-tools = [search_knowledge, get_hotel_stats, generate_smart_reply, calculate_priority, calculate]
+tools = [search_knowledge, get_hotel_stats, get_competitor_comparisons, generate_smart_reply, calculate_priority, calculate]
 tool_node = ToolNode(tools)
 
 
@@ -62,6 +63,7 @@ def build_graph() -> StateGraph:
 
     from langgraph.checkpoint.memory import MemorySaver
     memory = MemorySaver()
+    # recursion_limit caps the tool-call loop to prevent infinite loops / timeout errors
     return graph.compile(checkpointer=memory)
 
 

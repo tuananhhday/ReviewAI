@@ -20,7 +20,11 @@ Tài liệu này cung cấp cái nhìn toàn diện, mang tính thực tế và 
 - **Customer Relations / Public Relations Manager**: Sử dụng trợ lý AI để soạn thảo nhanh các phản hồi cá nhân hóa nhưng phải đảm bảo an toàn pháp lý và tài chính (không tự ý hứa đền bù).
 
 ### Hiện trạng và các vấn đề nổi bật
-Qua phân tích sâu mã nguồn, hệ thống đang tồn tại **hai luồng xử lý AI chạy song song** nhưng có độ vênh về cơ sở dữ liệu và framework sử dụng (Gemini Direct API vs LangGraph/LangChain OpenAI). Hơn nữa, mặc dù đã tích hợp cột lưu trữ Vector và chỉ mục HNSW trong PostgreSQL (`pgvector`), luồng hỏi đáp chatbot RAG thực tế vẫn đang truy vấn bằng SQL quan hệ truyền thống thay vì tìm kiếm tương đồng ngữ nghĩa.
+Qua phân tích mã nguồn hiện tại, hệ thống đang tồn tại **hai nhóm xử lý AI chạy song song**:
+- **Review Intelligence Pipeline** trong `src/api/routes.py` và các service `ingestion`, `pii_guard`, `sentiment_analyzer`, `error_clustering`, `responder`: nhận batch review, ẩn danh PII, phân tích ABSA, trích lỗi vận hành, gom cụm và sinh phản hồi an toàn.
+- **LangGraph Chatbot Agent** trong `src/agents/*`: xử lý hội thoại quản trị khách sạn với ReAct-style tool calling, memory theo `session_id`, Hybrid RAG FAISS/pgvector và kiểm định chống bịa đặt.
+
+Điểm khác biệt so với các bản thiết kế cũ là chatbot **không còn thuần stateless và không còn chỉ đọc SQL quan hệ**. Mã hiện tại đã có `ToolNode`, `MemorySaver`, bảng `chatbot_memory`, query rewriting, Hybrid FAISS + PostgreSQL fallback, và cơ chế tóm tắt hội thoại. Tuy nhiên vẫn còn một số lệch nhỏ cần lưu ý: `src/agents/graph.py` export `ToolNode` thiếu tool `get_competitor_comparisons` dù `agent_node` đã bind tool này với LLM; lớp `get_llm()` thực tế đang dùng OpenAI `ChatOpenAI` trực tiếp, chưa triển khai fallback OpenRouter/Gemini dù `config.py` có khai báo khóa; và một số tuyên bố hiệu năng như `<10ms`, `880k+ vectors`, hay JSON memory fallback phụ thuộc dữ liệu/runtime thực tế chứ không được bảo đảm bởi code.
 
 ---
 
@@ -92,8 +96,8 @@ graph TB
     legacy_route --> LG_Graph
     
     %% Database queries của Chatbot
-    DB_S -->|Fetch Relational Data| DB_Postgres
-    DB_S -->|Fallback| JSON_DB
+    DB_S -->|SQL Aggregates / Memory / Issue Clusters| DB_Postgres
+    DB_S -->|Hybrid RAG: FAISS then pgvector| DB_Postgres
     
     %% Kết nối Gemini / OpenAI
     Gemini_Client -->|Gemini API| Gemini_Cloud(Gemini 1.5/2.5 Flash)
@@ -112,7 +116,7 @@ graph TB
    - *Lưu trữ*: NestJS nhận kết quả phân tích về và ghi vào các bảng PostgreSQL tương ứng: `reviews`, `review_aspects`, `sentiment_results`, `issue_clusters`, `review_issue_mappings`, `recommendations`.
 
 2. **Luồng Chatbot tương tác (LangGraph Chatbot Service)**:
-   Khởi chạy khi người quản lý chat trong widget UI. NestJS gọi endpoint `/api/v1/chat` của FastAPI. FastAPI chuyển yêu cầu vào đồ thị LangGraph (`agent`), đồ thị này thực hiện truy vấn cơ sở dữ liệu quan hệ (PostgreSQL) thông qua lớp `DBService` trong Python để xây dựng ngữ cảnh và kiểm định chất lượng phản hồi chống bịa đặt (Anti-Hallucination).
+   Khởi chạy khi người quản lý chat trong widget UI. NestJS gọi endpoint `/api/v1/chat` của FastAPI. FastAPI chuyển yêu cầu vào đồ thị LangGraph (`agent`) với `thread_id = session_id`. Graph gồm các node `analyze`, `agent`, `tools`, `summarize`, `save_memory`. Agent vừa tự nạp sẵn ngữ cảnh liên quan từ `DBService.hybrid_retrieval()` và `DBService.get_issue_clusters()`, vừa có thể gọi tool `search_knowledge`, `get_hotel_stats`, `generate_smart_reply`, `calculate_priority`, `calculate` và `get_competitor_comparisons` để lấy dữ liệu đúng lúc. Kết quả cuối được kiểm định bằng `ChatbotPipelineService.validate_output()` và lưu vào bảng `chatbot_memory`.
 
 ---
 
@@ -207,36 +211,52 @@ Hệ thống chatbot sử dụng thư viện **LangGraph** để xây dựng đ�
 ```mermaid
 graph TD
     START([START]) --> Node_Analyze[analyze_node]
-    Node_Analyze --> Cond_Edge{should_continue}
-    Cond_Edge -->|error == True| END_NODE([END])
-    Cond_Edge -->|error == False| Node_Respond[respond_node]
-    Node_Respond --> END_NODE
+    Node_Analyze --> Node_Agent[agent_node]
+    Node_Agent --> Cond_Edge{Có tool_calls?}
+    Cond_Edge -->|Có| Node_Tools[ToolNode]
+    Node_Tools --> Node_Agent
+    Cond_Edge -->|Không| Node_Summarize[summarize_conversation_node]
+    Node_Summarize --> Node_Save[save_memory_node]
+    Node_Save --> END_NODE([END])
 ```
 
 ### Chi tiết các Node xử lý (trong `src/agents/nodes/example_node.py`)
 
 - **`analyze_node`**:
-  1. Nhận dữ liệu đầu vào là `query`, `context`, `hotel_id` từ `AgentState`.
-  2. Gọi `ChatbotPipelineService.normalize_query` sửa lỗi tiếng Việt.
-  3. Gọi `ChatbotPipelineService.detect_intent_and_filters` trích xuất ý định và các bộ lọc dưới dạng cấu trúc Pydantic.
-  4. Trả về cấu trúc cập nhật trạng thái `metadata` chứa `intent` và `filters`.
+  1. Nhận `query`, `session_id`, `hotel_id` và `messages` từ `AgentState`.
+  2. Gọi `RetrievalService.rewrite_query(query, messages)` để viết lại câu hỏi thành truy vấn độc lập, có xét tối đa 4 message gần nhất; bỏ qua rewrite với câu chào hỏi/xã giao.
+  3. Gọi `ChatbotPipelineService.analyze_query()` một lần duy nhất để chuẩn hóa tiếng Việt, phân loại intent, trích filter và confidence bằng Pydantic Structured Output.
+  4. Ghi `HumanMessage(normalized_query)` vào `messages` và lưu `intent`, `filters`, `confidence` trong `metadata`.
   
 - **`should_continue` (Conditional Edge)**:
-  - Kiểm tra xem trạng thái graph có lưu vết lỗi (`state.get("error")`). Nếu có lỗi xảy ra ở bước phân tích, đồ thị lập tức rẽ nhánh về `END` để bảo vệ hệ thống khỏi crash, ngược lại chuyển tiếp sang node `respond`.
+  - Đọc message cuối cùng. Nếu LLM trả về `tool_calls`, graph chuyển sang `ToolNode`; nếu không có tool call, graph chuyển sang node tóm tắt. Đây là vòng lặp ReAct tối giản: `agent -> tools -> agent` cho tới khi LLM sinh câu trả lời cuối.
   
-- **`respond_node`**:
-  1. Đọc dữ liệu từ state. Nếu `hotel_id` trống, sử dụng biểu thức chính quy (Regex) quét trường `context` để tìm tên khách sạn: `re.search(r"Hotel Name:\s*([^\n]+)", context)`.
-  2. Gọi `DBService.query_data(extracted_hotel_id, intent, filters)` để truy vấn cơ sở dữ liệu quan hệ (PostgreSQL hoặc JSON fallback).
-  3. Gọi `ChatbotPipelineService.build_grounded_context` để xây dựng đoạn văn bản ngữ cảnh được định dạng từ dữ liệu bảng thô.
-  4. Gọi `ChatbotPipelineService.generate_llm_answer` để tổng hợp câu trả lời theo đúng Persona.
-  5. Gọi `ChatbotPipelineService.validate_output` (Lớp chống ảo giác - Anti-hallucination validation layer).
-  6. Trả về câu trả lời cuối cùng và phân tích kỹ thuật.
+- **`agent_node`**:
+  1. Xác định `hotel_id`; nếu trống thì thử rút từ `context` bằng regex `Hotel Name: ...`.
+  2. Với các intent dữ liệu khác `GENERAL` và `REVIEW_REPLY`, preload tối đa 5 review liên quan bằng `DBService.hybrid_retrieval()` và preload issue clusters bằng `DBService.get_issue_clusters()`.
+  3. Với `COMPETITOR_COMPARISON`, nạp thêm dữ liệu `DBService.query_data(..., "COMPETITOR_COMPARISON", filters)`.
+  4. Ghép persona prompt quản trị khách sạn, grounded context, `previous_context` và `summary` hội thoại.
+  5. Bind các tool với ChatOpenAI theo cấu hình `get_llm()` và để LLM quyết định trả lời trực tiếp hoặc tạo tool call. Một số call-site truyền `model_name="gpt-4o"`, nhưng model thực tế có thể vẫn là `settings.model_name` nếu env không override.
+
+- **`ToolNode`**:
+  - Thực thi tool call từ LLM và append `ToolMessage` vào lịch sử. Tool hiện có gồm Hybrid RAG search, thống kê khách sạn, sinh smart reply, tính priority và calculator an toàn. Lưu ý: `agent_node` bind thêm `get_competitor_comparisons`, nhưng `ToolNode` trong `graph.py` hiện chưa đưa tool này vào danh sách, nên nếu LLM gọi đúng tool này graph có thể không dispatch được.
+
+- **`summarize_conversation_node`**:
+  - Khi `messages > 8`, giữ lại 2 message gần nhất và dùng `gpt-4o-mini` tóm tắt phần cũ dưới 150 từ. Cơ chế reducer `reduce_messages()` trong `AgentState` dùng sentinel `[None]` để thay thế message list sau khi prune.
+
+- **`save_memory_node`**:
+  1. Lấy câu trả lời cuối từ `messages[-1]`; nếu rỗng thì trả về fallback "Hiện tại chưa có đủ dữ liệu để kết luận."
+  2. Gọi lại `DBService.query_data()` theo intent/filter, bổ sung `tool_outputs`, `grounded_context` và `previous_context` để giảm false positive khi validate số liệu.
+  3. Chạy `ChatbotPipelineService.validate_output()` để đối chiếu số và quote.
+  4. Nếu có `session_id`, lưu `messages`, `summary`, `previous_context` vào `chatbot_memory`.
 
 ---
 
 ## 5. Memory & State Management (Quản lý Bộ nhớ và Trạng thái)
 
-Hệ thống hiện tại được thiết kế theo kiến trúc **stateless (session-less)** ở tầng AI Service, cụ thể:
+Hệ thống hiện tại là **stateful theo `session_id`** ở tầng AI Service. Có hai lớp bộ nhớ:
+- **LangGraph checkpointer in-memory**: `src/agents/graph.py` compile graph với `MemorySaver()` và wrapper `DefaultThreadConfiguredCompiledGraph` tự inject `thread_id = "default-thread"` nếu caller không truyền config. Trong route `/chat`, `thread_id` luôn được đặt bằng `session_id`.
+- **Persistent chat memory trong PostgreSQL**: `src/services/db_service.py` tự tạo/upsert bảng `chatbot_memory` với `session_id`, `hotel_id`, `messages`, `summary`, `previous_context`, `updated_at`. Khi một session mới chưa có state trong checkpointer, route `/chat` gọi `DBService.get_chat_history(session_id)` để seed lại graph.
 
 ### Sơ đồ State Schema (`AgentState`)
 Định nghĩa dưới dạng `TypedDict` trong [src/agents/state.py](file:///Users/vuanh4569/Coding/VinUniEndTerm/C2-App-143/src/agents/state.py):
@@ -250,11 +270,17 @@ Hệ thống hiện tại được thiết kế theo kiến trúc **stateless (s
 | `error` | `str` | Lưu vết thông điệp lỗi xảy ra trong quá trình chạy graph |
 | `metadata` | `dict` | Lưu trữ trung gian kết quả intent và filter trích xuất |
 | `hotel_id` | `str` | Mã định danh khách sạn mục tiêu cần truy vấn dữ liệu |
+| `messages` | `list` | Lịch sử hội thoại LangChain messages, dùng reducer `reduce_messages` để append hoặc prune |
+| `summary` | `str` | Tóm tắt lịch sử cũ sau khi vượt ngưỡng 8 messages |
+| `session_id` | `str` | Định danh hội thoại, đồng thời là `thread_id` của LangGraph |
+| `conversation_history` | `list` | Bản sao lịch sử hội thoại cho compatibility/debug |
+| `previous_context` | `str` | Grounded context từ lượt trước, được nạp lại để trả lời câu hỏi nối tiếp |
 
 ### Quản lý Trạng thái Hội thoại (Session Handling)
-- **Không có Database-level Memory Saver** (như SqliteSaver hay PostgresSaver của LangGraph) được cấu hình tại `src/agents/graph.py`. Đồ thị không lưu trữ lịch sử các câu hỏi trước đó trên server AI.
-- **Client-side Context Feeding**: Trạng thái hội thoại và ngữ cảnh được duy trì tại Next.js frontend hoặc NestJS Backend API. Mỗi lượt hỏi mới được gửi đi sẽ đính kèm ngữ cảnh khách sạn liên quan trong trường `context` của request body. 
-- **Summarization Strategy**: Hệ thống chưa áp dụng cơ chế tóm tắt lịch sử hội thoại tự động (Chat history summarization) hay trượt cửa sổ ngữ cảnh (Sliding window context) ở tầng AI Service.
+- **Session bootstrap**: API route tạo `session_id` mới nếu request không cung cấp (`transient-<uuid>`), sau đó gọi `agent.aget_state(config)`. Nếu state trống, hệ thống seed từ `chatbot_memory`.
+- **Lưu bền sau mỗi lượt**: `save_memory_node` gọi `DBService.save_chat_history()` khi có `session_id`. Bảng được tạo lazily nếu chưa tồn tại và bổ sung cột `previous_context` bằng `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`.
+- **Tóm tắt tự động**: `summarize_conversation_node` kích hoạt khi `messages > 8`, dùng `gpt-4o-mini` tóm tắt phần cũ và giữ lại 1 turn gần nhất. Đây là sliding window đơn giản kết hợp summary dài hạn.
+- **Giới hạn hiện tại**: Memory bền chỉ có PostgreSQL; thông báo trong một số script về "local JSON memory" là di sản cũ, không thấy fallback JSON thật trong `DBService`. Nếu PostgreSQL không kết nối được, lịch sử không được lưu bền.
 
 ---
 
@@ -284,35 +310,38 @@ Hệ thống sử dụng các bảng chính để phân tích và lưu trữ tri
 Hệ thống đã nâng cấp từ thiết kế cơ bản lên kiến trúc tìm kiếm ngữ nghĩa siêu mở rộng (Hybrid RAG):
 - **Embedding Model**: Sử dụng mô hình `paraphrase-multilingual-MiniLM-L12-v2` tạo vector 384 chiều, hỗ trợ cực tốt cho tiếng Việt.
 - **Chỉ mục FAISS In-Memory**: 
-  - Khởi động nhanh từ tệp chỉ mục cục bộ `data/faiss_index.bin` chứa hơn **880.000 vectors** (~1.35 GB).
-  - Tích hợp `faiss.IndexFlatIP` cùng lớp ánh xạ `faiss.IndexIDMap` để tìm kiếm tương đồng vector theo đúng `review_id` trong vòng **< 10ms**.
-  - Áp dụng `faiss.IDSelectorArray` để lọc nhanh danh sách các ID được phép truy cập trước khi tìm kiếm (Pre-filtering), bảo đảm tuyệt đối tính phân quyền và đa khách sạn (Multi-tenancy).
+  - Khởi động từ tệp chỉ mục cục bộ `data/faiss_index.bin` nếu file đã tồn tại; nếu thiếu hoặc lỗi, `RetrievalService.build_faiss_index()` rebuild từ bảng `review_embeddings`.
+  - Tích hợp `faiss.IndexFlatIP` cùng lớp ánh xạ `faiss.IndexIDMap` để tìm kiếm tương đồng vector theo đúng `review_id`. Độ trễ và số lượng vector phụ thuộc kích thước index thực tế.
+  - Áp dụng `faiss.IDSelectorArray` để lọc nhanh danh sách review IDs thuộc `hotel_id` mục tiêu trước khi tìm kiếm. Đây là lọc theo phạm vi khách sạn trong truy vấn; code hiện có ghi chú "No permission restriction" vì đây là công cụ quản trị nội bộ, nên không nên diễn giải là lớp phân quyền bảo mật hoàn chỉnh.
 - **Reciprocal Rank Fusion (RRF) & Reranking**: 
-  - Trích xuất kết quả tìm kiếm ngữ nghĩa từ FAISS và kết quả từ khóa (lexical) bằng câu lệnh `ILIKE` trong PostgreSQL.
+  - Trích xuất kết quả tìm kiếm ngữ nghĩa từ FAISS và kết quả từ khóa (lexical) bằng các điều kiện `ILIKE` trong PostgreSQL.
   - Hợp nhất qua giải thuật RRF và tái xếp hạng (Rerank) thông qua tính toán khoảng cách cosine động để đảm bảo độ chính xác.
 - **Nén ngữ cảnh (Context Compression)**: 
   - Gửi ngữ cảnh thô qua mô hình `gpt-4o-mini` để trích xuất các ý chính, phàn nàn và khen ngợi nổi bật kèm theo ID gốc.
-  - Nén được **70%+** lượng token, giúp tiết kiệm chi phí vận hành và tăng tốc phản hồi của Agent chính `gpt-4o`.
+  - Mục tiêu là giảm token cho prompt chính; tỷ lệ nén cần đo bằng benchmark trên tập dữ liệu thực tế.
 
 > [!NOTE]
 > **Giải quyết triệt để lỗ hổng RAG Mismatch**:
-> Cơ chế Vector RAG hiện tại đã được kích hoạt toàn diện thông qua bộ công cụ `search_knowledge`. Khi người dùng truy vấn, chatbot không còn đọc 50 review thô mới nhất một cách mù quáng nữa. Thay vào đó, nó tận dụng bộ tìm kiếm Hybrid FAISS để lấy chính xác các đánh giá liên quan nhất, giúp chatbot đưa ra báo cáo tư vấn vận hành sắc bén và chính xác 100%.
+> Cơ chế Vector RAG hiện tại đã được kích hoạt qua hai đường: `agent_node` tự preload review liên quan bằng `DBService.hybrid_retrieval()`, và LLM có thể gọi tool `search_knowledge`. Nếu FAISS không có hoặc lỗi, hệ thống fallback sang pgvector trong PostgreSQL; nếu tìm kiếm với `rating_threshold` không ra kết quả, fallback nới lỏng threshold một lần. Các intent tổng hợp như `REVIEW_COUNT`, `COMPETITOR_COMPARISON` vẫn dùng SQL quan hệ vì cần aggregate hoặc bảng so sánh chuyên biệt.
 
 ---
 
 ## 7. Tool Integration (Tích hợp Công cụ)
 
-Hệ thống định nghĩa 2 công cụ (tools) sử dụng decorator `@tool` của LangChain trong [src/agents/tools/example_tool.py](file:///Users/vuanh4569/Coding/VinUniEndTerm/C2-App-143/src/agents/tools/example_tool.py):
+Hệ thống định nghĩa các công cụ bằng decorator `@tool` của LangChain trong [src/agents/tools/example_tool.py](file:///Users/vuanh4569/Coding/VinUniEndTerm/C2-App-143/src/agents/tools/example_tool.py). LLM được bind tool trong `agent_node`, còn `ToolNode` trong `graph.py` chịu trách nhiệm thực thi tool calls.
 
-1. **`search_knowledge`**:
-   - *Mục tiêu*: Tìm kiếm thông tin trong Vector DB / Knowledge Base.
-   - *Hiện trạng*: Chỉ là mock function (`return f"Kết quả tìm kiếm cho: {query}"`) kèm bình luận `# TODO: Implement actual search logic`.
-2. **`calculate`**:
-   - *Mục tiêu*: Thực hiện các tính toán toán học phức tạp một cách an toàn (tránh dùng hàm `eval` nguy hiểm bằng cách duyệt qua cây cú pháp trừu tượng AST - Abstract Syntax Tree).
+| Tool | Vai trò | Nguồn dữ liệu / Cơ chế |
+| :--- | :--- | :--- |
+| `search_knowledge` | Tìm review liên quan theo câu hỏi, aspect, platform, rating threshold | Gọi `DBService.hybrid_retrieval()` -> FAISS + lexical `ILIKE` + RRF + rerank, fallback pgvector |
+| `get_hotel_stats` | Lấy tổng review, số review đã phân tích, rating trung bình | Gọi `DBService.query_data(..., "REVIEW_COUNT", {})` |
+| `generate_smart_reply` | Sinh phản hồi cho một review cụ thể | Lấy review bằng `DBService.get_review_by_id()` rồi gọi `SmartResponder.generate_response()` với financial guardrails |
+| `calculate_priority` | Tính `Priority = frequency * impact` | Logic deterministic, không gọi LLM |
+| `calculate` | Tính toán biểu thức số học an toàn | Duyệt AST với whitelist toán tử, không dùng `eval` |
+| `get_competitor_comparisons` | Lấy dữ liệu so sánh khách sạn với đối thủ | Gọi `DBService.query_data(..., "COMPETITOR_COMPARISON", filters)` |
 
 > [!CAUTION]
-> **Hiện trạng tích hợp**:
-> Cả hai công cụ trên đều **chưa được đăng ký vào đồ thị LangGraph** (`build_graph` trong `src/agents/graph.py` chỉ định nghĩa 2 node thuần chức năng là `analyze` và `respond` chứ không gọi tool node nào). Chatbot hiện tại giải quyết toàn bộ yêu cầu nghiệp vụ thông qua logic cứng bên trong `respond_node` mà không trao quyền tự quyết định chọn công cụ (Tool Calling/ReAct loop) cho mô hình LLM.
+> **Điểm lệch tích hợp hiện tại**:
+> `agent_node` bind cả 6 tool phía trên, nhưng `src/agents/graph.py` chỉ tạo `ToolNode` với 5 tool và thiếu `get_competitor_comparisons`. Agent vẫn preload dữ liệu competitor trong prompt khi intent là `COMPETITOR_COMPARISON`, nhưng nếu LLM phát sinh tool call trực tiếp tới `get_competitor_comparisons`, graph có nguy cơ không thực thi được tool call đó. Cần đồng bộ danh sách `tools` ở `graph.py` với danh sách bind trong `agent_node`.
 
 ---
 
@@ -332,7 +361,7 @@ Khung đánh giá chất lượng được chia làm 3 lớp chính:
    - Tương tác gọi công cụ tự động trong vòng lặp ReAct LangGraph.
 3. **End-to-End Tests (Kiểm thử đầu cuối)**:
    - Gọi API `/api/v1/chat` với đầy đủ session_id để kiểm tra độ mạch lạc của bộ nhớ.
-   - Kiểm định màng ngăn ảo giác chặn các số liệu/quotes giả mạo trên toàn chu kỳ.
+   - Kiểm định lớp chống ảo giác phát hiện và cảnh báo các số liệu/quotes giả mạo trên toàn chu kỳ.
 
 ### 8.2. Evaluation Metrics (Chỉ số đánh giá)
 
@@ -354,7 +383,17 @@ Hệ thống đo lường chất lượng chatbot qua 2 nhóm chỉ số:
 - **Trình chạy Batch Evaluation**: Script `evaluate_chatbot.py` tự động chạy tập benchmark, lưu trữ báo cáo định dạng JSON (`evaluation_report.json`) và xuất báo cáo trực quan Markdown (`evaluation_summary.md`).
 - **Anti-Hallucination Layer (Lớp chống ảo giác)**:
   - *Kiểm tra Số liệu (Stats Verification)*: Quét các số thực và số nguyên >= 10 trong phản hồi và đối chiếu với dữ liệu thô từ database.
-  - *Kiểm tra Trích dẫn (Evidence Verification)*: Đối chiếu so khớp 100% các đoạn text trích dẫn trong ngoặc kép với review gốc. Nếu vi phạm, lập tức chuyển câu trả lời về: *"Hiện tại chưa có đủ dữ liệu để kết luận."*
+  - *Kiểm tra Trích dẫn (Evidence Verification)*: Đối chiếu các đoạn text trích dẫn trong ngoặc kép với review gốc khi intent là `EVIDENCE_QUOTES`.
+  - *Hành vi hiện tại*: Validation fail được ghi vào `analysis` dưới dạng `[WARNING] Validation failed: ...`; code hiện tại **không chặn cứng** câu trả lời cuối, nhằm tránh làm rỗng output trong các câu hỏi quản trị nội bộ. Vì vậy đây là lớp cảnh báo/giám sát chất lượng hơn là hard guardrail.
+
+### 8.4. Scratch Scripts & Operational Diagnostics
+
+Thư mục `scratch/` là bộ công cụ vận hành/kiểm chứng thủ công cho module AI:
+- **Kiểm tra DB và dữ liệu**: `check_db.py`, `check_hotel_names.py`, `check_postgres_reviews.py`, `check_table_data.py`, `check_issue_clusters.py`, `check_mock_in_postgres.py`.
+- **Kiểm tra embedding/vector**: `check_model.py` xác nhận SentenceTransformer/fallback, `check_embeddings.py` kiểm số lượng/dimension trong `review_embeddings`, `test_hybrid.py` kiểm `DBService.hybrid_retrieval()`.
+- **Seed/import dữ liệu**: `seed_mock_reviews.py` tạo 2 review mock có PII, aspect, sentiment và embedding; `import_tripadvisor.py` import mẫu; `import_tripadvisor_full.py` import lớn theo batch, ẩn danh PII local và ghi embeddings.
+- **Kiểm thử chatbot thủ công**: `test_assistant.py` gọi trực tiếp LangGraph agent; `test_direct_fastapi.py` gọi FastAPI `/api/v1/chat`; `test_nest_chat.py` login NestJS rồi gọi route chat qua gateway.
+- **Bảo trì memory**: `clear_chatbot_memory.py` xóa bảng `chatbot_memory` trong PostgreSQL để reset hội thoại khi test multi-turn.
 
 ---
 
@@ -362,11 +401,11 @@ Hệ thống đo lường chất lượng chatbot qua 2 nhóm chỉ số:
 
 Dưới đây là phân tích phản biện chi tiết về các lỗi thiết kế hệ thống và điểm nghẽn kỹ thuật:
 
-### 9.1. Trễ hệ thống do lặp cuộc gọi LLM (ĐÃ GIẢI QUYẾT)
-*Trạng thái*: **Đã khắc phục**. Hợp nhất Spell Checker và Intent Router thành một cuộc gọi Structured Output duy nhất trên `gpt-4o-mini`, giảm latency từ ~3.2s xuống còn <1.5s.
+### 9.1. Trễ hệ thống do lặp cuộc gọi LLM (ĐÃ GIẢM)
+*Trạng thái*: **Đã giảm ở tầng phân tích intent**. Hợp nhất Spell Checker và Intent Router thành một cuộc gọi Structured Output duy nhất trên `gpt-4o-mini`. Latency tổng thể vẫn phụ thuộc số vòng tool-calling, truy vấn DB, context compression và API model; cần đo lại bằng `evaluate_chatbot.py`.
 
-### 9.2. pgvector ở trạng thái Dead-Code (ĐÃ GIẢI QUYẾT & TỐI ƯU HÓA HƠN VỚI FAISS)
-*Trạng thái*: **Đã khắc phục**. Kích hoạt hoàn toàn cơ chế Hybrid RAG sử dụng chỉ mục in-memory FAISS cho 880k+ reviews, kết hợp nén ngữ cảnh giúp giảm chi phí token 70%+ và giảm độ trễ truy vấn vector xuống dưới 10ms. Có cơ chế fallback về pgvector khi FAISS không khả dụng.
+### 9.2. pgvector không còn là dead-code (ĐÃ KÍCH HOẠT)
+*Trạng thái*: **Đã kích hoạt**. `RetrievalService.hybrid_retrieval()` ưu tiên FAISS nếu có index, sau đó fallback pgvector PostgreSQL. pgvector hiện là đường dự phòng có thật, không còn chỉ là cột lưu trữ. Các số "880k+ reviews", "70%+ token", "<10ms" là mục tiêu/quan sát theo môi trường dữ liệu, không phải invariant của code.
 
 ### 9.3. Rủi ro sập hệ thống do bộ nhớ Cache Quota Exhausted
 Hệ thống sử dụng cơ chế lưu trạng thái hạn mức lỗi API qua biến toàn cục `QUOTA_EXHAUSTED = True` tại `src/main.py`. Khi phát hiện lỗi 429 từ Gemini API một lần duy nhất, hệ thống sẽ kích hoạt Fail-Fast chế độ này vĩnh viễn (cho đến khi khởi động lại server), từ chối thực hiện tất cả các API call tiếp theo dù tài khoản đã hồi quota hoặc có API key mới.
@@ -380,6 +419,10 @@ PII Guard sử dụng regex cứng để che giấu số phòng. Tuy nhiên, reg
 Màng lọc Regex `COMPENSATION_PATTERN` kiểm tra sự tồn tại của các từ cấm như "miễn phí", "voucher", "đền bù" trong thư trả lời. Một số trường hợp LLM lách luật bằng cách sử dụng các từ đồng nghĩa không có trong regex (ví dụ: *"khách sạn xin gửi tặng quý khách dịch vụ đưa đón sân bay hoàn toàn không tính tiền"*).
 - *Giải pháp đề xuất*: Thay vì chỉ dùng Regex kiểm định thô, hãy chuyển tác vụ kiểm định rào cản tài chính thành một bước phân loại độc lập bằng LLM chấm điểm nhị phân (Safe/Unsafe) trước khi lưu/phản hồi.
 
+### 9.6. Lệch danh sách tool và cấu hình model
+- **Tool dispatch mismatch**: `agent_node` bind `get_competitor_comparisons`, nhưng `ToolNode` trong `graph.py` chưa đăng ký tool này. Cần thêm vào import/list `tools` ở `graph.py` để ReAct loop xử lý đầy đủ.
+- **Model override precedence**: `get_llm()` chọn `settings.model_name or model_name or "gpt-4o-mini"`. Vì `settings.model_name` có default `"gpt-4o-mini"`, các lời gọi `get_llm(model_name="gpt-4o")` trong `agent_node` và `generate_llm_answer()` có thể vẫn chạy `gpt-4o-mini` nếu không cấu hình lại env. Nếu muốn tham số tại call-site có hiệu lực, nên đổi thứ tự ưu tiên thành `model_name or settings.model_name or "gpt-4o-mini"`.
+
 ---
 
 ## 10. Technical Stack (Công nghệ sử dụng)
@@ -388,22 +431,22 @@ Hệ thống được xây dựng trên bộ công cụ công nghệ hiện đ�
 
 | Thành phần | Công nghệ / Thư viện sử dụng | Phiên bản / Cấu hình | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| **LLM Gateway (Chatbot)** | OpenAI GPT-4o-mini | `temperature = settings.llm_temperature` | Sử dụng qua lớp tích hợp LangChain ChatOpenAI |
-| **LLM Gateway (Gemini API)** | Google Gemini-1.5-flash | `temperature = 0.1 / 0.6` | Sử dụng SDK `google-genai` chính thức |
+| **LLM Gateway (Chatbot)** | OpenAI ChatOpenAI | `settings.model_name` mặc định `gpt-4o-mini` | `get_llm()` hiện ưu tiên config hơn tham số `model_name`; chưa có fallback provider thật |
+| **LLM Gateway (Legacy Gemini API)** | Google Gemini-1.5-flash | `temperature = 0.1 / 0.6` | Chủ yếu nằm trong luồng legacy `src/main.py`; route service mới trong `src/services/*` dùng OpenAI qua LangChain |
 | **Embedding Model** | `paraphrase-multilingual-MiniLM-L12-v2` | 384 chiều, chuẩn hóa L2 | Sinh vector đa ngôn ngữ cục bộ, fallback md5 băm |
 | **Agent Framework** | LangGraph | v1.0 | Định nghĩa đồ thị trạng thái AgentState |
 | **AI Backend Framework** | FastAPI | Python 3.11 / 3.14 | Cổng giao tiếp AI phục vụ NestJS |
 | **Backend API Gateway** | NestJS | Node.js v20+ | Tầng nghiệp vụ, quản lý DB TypeORM |
 | **Cơ sở dữ liệu** | PostgreSQL pgvector | PostgreSQL v16 | Lưu trữ quan hệ kết hợp vector embeddings |
 | **Thuật toán gom cụm** | DBSCAN | `eps = 0.25`, metric: `precomputed` | Tự động gom cụm lỗi dựa trên khoảng cách cosine |
-| **Kiểm thử tự động** | pytest | v9.0.3 | Bộ 14 integration và unit test cases |
+| **Kiểm thử tự động** | pytest | v9.0.3 | 31 test functions trong `tests/` + 26 benchmark queries |
 | **AI Tracing & Logs** | LangSmith | `LANGCHAIN_TRACING_V2=true` | Theo dõi chất lượng prompt và hiệu năng |
 
 ---
 
-## 11. Target Architecture (Upgraded ReAct Workflow)
+## 11. Current / Target Architecture (Upgraded ReAct Workflow)
 
-Kiến trúc mục tiêu sau khi được nâng cấp toàn diện giúp chuyển đổi hệ thống từ mô hình Pipeline tĩnh, đơn luồng sang một hệ thống **ReAct-style Agent** linh hoạt và có trạng thái.
+Kiến trúc ReAct-style trong sơ đồ dưới đây **đã được triển khai phần lớn** trong `src/agents/graph.py` và `src/agents/nodes/example_node.py`. Một số điểm vẫn là mục tiêu cần hoàn thiện, đặc biệt đồng bộ danh sách tool, hard-block validation khi cần, và làm rõ lớp phân quyền dữ liệu theo người dùng.
 
 ### Sơ đồ Kiến trúc mục tiêu (Target Architecture Diagram)
 
@@ -412,7 +455,7 @@ graph TD
     Client[Client / Gateway Request] -->|message, context, session_id| API_Route[FastAPI /chat Route]
     
     subgraph Memory_Lookup [Conversation History Lookup]
-        API_Route -->|Fetch History| DB_Saver[(PostgreSQL / JSON Memory)]
+        API_Route -->|Fetch History| DB_Saver[(PostgreSQL chatbot_memory)]
     end
 
     API_Route -->|Initialize Graph State| START([START])
@@ -436,11 +479,11 @@ graph TD
 ```
 
 ### Chi tiết nâng cấp chính:
-1. **Unified Query Analyzer**: Hợp nhất Spell Checker và Intent Router thành một cuộc gọi LLM duy nhất sử dụng `gpt-4o-mini` Structured Output. Giảm latency từ ~3.2s xuống còn <1.5s.
-2. **ReAct Tool-calling Loop**: LLM tự động quyết định gọi các công cụ khi cần dữ liệu khách sạn thay vì chạy logic cứng (hardcoded nodes). Các công cụ tích hợp gồm: `search_knowledge` (chạy hybrid RAG), `get_hotel_stats`, `generate_smart_reply` (an toàn tài chính), và `calculate_priority`.
-3. **Hybrid FAISS + PostgreSQL RAG**: Tích hợp chỉ mục vector cục bộ FAISS in-memory phục vụ hơn **880.000 vectors** với độ trễ tìm kiếm cực thấp (**< 10ms**). Kết hợp tìm kiếm từ khóa BM25 (RRF), tái xếp hạng (Rerank) cosine và nén ngữ cảnh (Context Compression) qua `gpt-4o-mini` để giảm **70%** chi phí token của Prompt chính.
-4. **Persistent Conversation Memory**: Lưu giữ lịch sử hội thoại và summaries trong bảng `chatbot_memory` của PostgreSQL (hoặc file JSON fallback), tự động tóm tắt sau 4 turns (~8 messages) để tiết kiệm token và đảm bảo độ mạch lạc.
-5. **Multi-Tenancy & Cross-Hotel Anonymization**: Thực hiện Pre-filtering thông qua `faiss.IDSelectorArray` để bảo đảm truy cập dữ liệu chính xác. Tự động ẩn danh hóa tên đối thủ thành `"Khách sạn đối thủ [Ẩn danh <ID>]"` trong kết quả so sánh đối thủ chéo chưa được cấp phép.
+1. **Unified Query Analyzer**: Hợp nhất Spell Checker và Intent Router thành một cuộc gọi LLM duy nhất sử dụng `gpt-4o-mini` Structured Output. Mục tiêu giảm latency phân tích intent; latency tổng thể cần benchmark theo DB/model runtime.
+2. **ReAct Tool-calling Loop**: LLM tự động quyết định gọi công cụ khi cần dữ liệu khách sạn. Các công cụ tích hợp gồm `search_knowledge`, `get_hotel_stats`, `generate_smart_reply`, `calculate_priority`, `calculate`, và `get_competitor_comparisons`; riêng `get_competitor_comparisons` cần được thêm vào `ToolNode` để dispatch đồng bộ.
+3. **Hybrid FAISS + PostgreSQL RAG**: Tích hợp chỉ mục vector cục bộ FAISS in-memory, tìm kiếm từ khóa `ILIKE`, hợp nhất bằng RRF, tái xếp hạng cosine và nén ngữ cảnh qua `gpt-4o-mini`. Quy mô index và latency phụ thuộc file `data/faiss_index.bin`/runtime thực tế.
+4. **Persistent Conversation Memory**: Lưu giữ lịch sử hội thoại và summaries trong bảng `chatbot_memory` của PostgreSQL, tự động tóm tắt sau 4 turns (~8 messages). Chưa có JSON fallback thực tế trong code hiện tại.
+5. **Hotel-scoped Retrieval**: FAISS search lọc theo danh sách review IDs của `hotel_id` mục tiêu bằng `IDSelectorArray`. Đây là lọc phạm vi dữ liệu cho truy vấn, không thay thế cơ chế authorization ở NestJS/JWT.
 
 ---
 
@@ -451,25 +494,25 @@ Dưới đây là bảng theo dõi trạng thái triển khai các nâng cấp k
 | Tính năng nâng cấp | Trạng thái | Lớp xử lý | Ghi chú |
 | :--- | :--- | :--- | :--- |
 | **Unified Analyzer** | `Completed` | ChatbotPipeline | Sử dụng một Structured Output schema duy nhất trên `gpt-4o-mini`. |
-| **Hybrid RAG (FAISS)** | `Completed` | RetrievalService | Chỉ mục in-memory FAISS cho 880k+ vectors, nén ngữ cảnh và RRF. Fallback về pgvector. |
-| **Multi-Tenant & Anonymization** | `Completed` | Retrieval / DBService | Lọc IDSelector, ẩn danh hóa thông tin đối thủ chéo. |
-| **ReAct StateGraph** | `Completed` | LangGraph Nodes | Sơ đồ tuần hoàn ReAct kết hợp `ToolNode` và logic kiểm định. |
-| **Conversation Memory** | `Completed` | DBService / Node | Lưu bảng `chatbot_memory` Postgres và tóm tắt sau 4-5 turns. |
-| **Anti-Hallucination** | `Completed` | Pipeline / Node | Tự động kiểm chứng số liệu và trích dẫn trực tiếp từ tool outputs. |
+| **Hybrid RAG (FAISS)** | `Implemented` | RetrievalService | FAISS index local, lexical `ILIKE`, RRF, rerank, context compression; fallback pgvector. Quy mô/latency phụ thuộc dữ liệu runtime. |
+| **Hotel-scoped Retrieval** | `Implemented` | Retrieval / DBService | Lọc theo review IDs của `hotel_id`; authorization người dùng nằm ngoài lớp này. |
+| **ReAct StateGraph** | `Mostly completed` | LangGraph Nodes | Có `ToolNode` và vòng lặp tool-calling; cần đồng bộ thiếu `get_competitor_comparisons` trong `graph.py`. |
+| **Conversation Memory** | `Completed` | DBService / Node | Lưu bảng `chatbot_memory` Postgres, seed lại theo `session_id`, tóm tắt sau >8 messages. Không có JSON fallback thực tế. |
+| **Anti-Hallucination** | `Implemented as warning` | Pipeline / Node | Kiểm chứng số liệu và trích dẫn; validation fail hiện ghi warning, không hard-block response. |
 | **Financial Guardrails** | `Completed` | Smart Reply Tool | Smart Reply tool áp dụng regex và self-correction tránh hứa hẹn tài chính. |
 
 ---
 
-## 13. Testing & Validation Results (Báo cáo so sánh Before/After)
+## 13. Testing & Validation Coverage (Báo cáo kiểm thử và so sánh)
 
-Bảng dưới đây so sánh hiệu năng và độ ổn định của Chatbot trước (Baseline) và sau khi áp dụng nâng cấp ReAct Agent cùng khung đánh giá mới:
+Bảng dưới đây so sánh baseline thiết kế cũ với trạng thái kiểm thử/triển khai hiện tại của Chatbot. Các số latency/độ phủ cần được xác nhận lại bằng `pytest` và `evaluate_chatbot.py` trên môi trường có DB/API key thật.
 
 | Tiêu chí so sánh | Kiến trúc cũ (Baseline) | Kiến trúc mới (Upgraded ReAct) | Kết quả cải thiện |
 | :--- | :--- | :--- | :--- |
 | **Số cuộc gọi LLM/Query** | 3 cuộc gọi tuần tự | 1 cuộc gọi chính (Phân tích) + Gọi Tool | Hợp nhất giảm tải API calls |
-| **Độ trễ trung bình (Latency)** | ~3.2 giây | **< 1.5 giây** (Độ trễ FAISS < 10ms) | **Giảm > 50% độ trễ**, tối ưu trải nghiệm |
-| **Cơ chế Retrieval** | Relational-only SQL (không dùng Vector) | **Hybrid Vector RAG (FAISS + pgvector)** | Tìm kiếm ngữ nghĩa siêu tốc trên 880k+ reviews, nén 70% token |
-| **Lưu trữ Hội thoại (Memory)** | Không lưu (Stateless) | **PostgreSQL/JSON Persistent Memory** | Hỗ trợ hỏi đáp liên tục (Multi-turn), tự động tóm tắt sau 4 turns |
-| **Chốt bảo vệ tài chính** | Regex cơ bản | **Smart Reply Tool + Self-Correction** | Triệt tiêu hoàn toàn rủi ro cam kết tài chính |
-| **Chống ảo giác (Anti-Hallucination)**| Không kiểm định | **Stats & Quotes Verification Layer** | Loại bỏ 100% số liệu và trích dẫn tự bịa |
-| **Số test cases tự động** | 14 test cases (chưa có benchmark) | **40+ test cases (Thêm 24 test cases hoàn chỉnh)** | Phủ toàn bộ edge cases, bảo vệ bảo mật, an toàn đa luồng trên ARM64 |
+| **Độ trễ trung bình (Latency)** | ~3.2 giây | Mục tiêu <1.5 giây khi FAISS/model/DB sẵn sàng | Cần xác nhận bằng benchmark runtime |
+| **Cơ chế Retrieval** | Relational-only SQL (không dùng Vector) | **Hybrid Vector RAG (FAISS + pgvector)** | Tìm kiếm ngữ nghĩa + lexical + RRF; vẫn dùng SQL cho aggregate |
+| **Lưu trữ Hội thoại (Memory)** | Không lưu (Stateless) | **PostgreSQL Persistent Memory + MemorySaver** | Hỗ trợ hỏi đáp liên tục, tự động tóm tắt sau 4 turns |
+| **Chốt bảo vệ tài chính** | Regex cơ bản | **Smart Reply Tool + Self-Correction** | Giảm mạnh rủi ro cam kết tài chính; vẫn nên bổ sung classifier an toàn độc lập |
+| **Chống ảo giác (Anti-Hallucination)**| Không kiểm định | **Stats & Quotes Verification Layer** | Cảnh báo khi phát hiện số/quote không khớp; chưa hard-block |
+| **Số test cases tự động** | 14 test cases (chưa có benchmark) | 31 test functions + 26 benchmark queries trong fixture | Phủ parser, tools, memory, hybrid RAG, safety, routes và batch pipeline |

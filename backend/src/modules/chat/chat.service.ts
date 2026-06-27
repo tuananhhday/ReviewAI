@@ -17,7 +17,7 @@ export class ChatService {
     private readonly aiClientService: AiClientService,
   ) {}
 
-  async askHotelAssistant(hotelId: string, question: string) {
+  async askHotelAssistant(hotelId: string, question: string, sessionId?: string) {
     if (!question || question.trim().length === 0) {
       throw new BadRequestException('Question is required');
     }
@@ -31,7 +31,7 @@ export class ChatService {
     }
 
     // Call the Python AI Service to run the 9-step pipeline
-    const chatResponse = await this.aiClientService.chat(question, '', hotelId);
+    const chatResponse = await this.aiClientService.chat(question, '', hotelId, sessionId);
 
     return {
       hotelId,

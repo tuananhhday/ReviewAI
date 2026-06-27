@@ -45,7 +45,8 @@ async def chat(request: ChatRequest) -> ChatResponse:
     from src.services.db_service import DBService
     try:
         session_id = request.session_id or f"transient-{uuid.uuid4()}"
-        config = {"configurable": {"thread_id": session_id}}
+        # recursion_limit=25 caps the tool-call loop to avoid infinite loops and random timeout errors
+        config = {"configurable": {"thread_id": session_id}, "recursion_limit": 25}
 
         # Check if state is in checkpointer. If not, seed from PostgreSQL DB.
         state_snapshot = await agent.aget_state(config)

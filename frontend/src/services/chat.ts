@@ -27,7 +27,7 @@ interface BackendChatResponse {
   };
 }
 
-export async function askAssistant(question: string): Promise<ServiceResult<ChatReply>> {
+export async function askAssistant(question: string, sessionId?: string): Promise<ServiceResult<ChatReply>> {
   const hotelId = getBackendHotelId();
 
   if (isBackendConfigured() && hotelId) {
@@ -35,8 +35,8 @@ export async function askAssistant(question: string): Promise<ServiceResult<Chat
       const data = await fetchBackend<BackendChatResponse>(`/api/chat/hotels/${hotelId}/ask`, {
         method: 'POST',
         auth: true,
-        timeoutMs: 45000,
-        body: JSON.stringify({ question }),
+        timeoutMs: 60000,
+        body: JSON.stringify({ question, session_id: sessionId }),
       });
       return backendResult(mapBackendChat(data));
     } catch (error) {

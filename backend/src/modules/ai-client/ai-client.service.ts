@@ -58,11 +58,12 @@ export class AiClientService {
     message: string,
     context = '',
     hotelId?: string,
+    sessionId?: string,
   ): Promise<{ response: string; analysis?: string }> {
     return this.postJson<{ response: string; analysis?: string }>(
       '/api/v1/chat',
-      { message, context, hotel_id: hotelId },
-      30000,
+      { message, context, hotel_id: hotelId, session_id: sessionId },
+      60000,  // 60s — LangGraph pipeline may take several tool-call round-trips
     );
   }
 
