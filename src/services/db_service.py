@@ -110,6 +110,17 @@ class DBService:
             s = (today - datetime.timedelta(days=7)).strftime("%Y-%m-%d")
             e = today.strftime("%Y-%m-%d")
             return s, e
+
+        if "30 ngày" in time_filter:
+            s = (today - datetime.timedelta(days=30)).strftime("%Y-%m-%d")
+            e = today.strftime("%Y-%m-%d")
+            return s, e
+
+        # "gần đây", "mới nhất", "gần nhất" → last 90 days (broad recent window)
+        if any(k in time_filter for k in ["gần đây", "gần nhất", "mới nhất", "gan day", "moi nhat"]):
+            s = (today - datetime.timedelta(days=90)).strftime("%Y-%m-%d")
+            e = today.strftime("%Y-%m-%d")
+            return s, e
             
         if "tuần này" in time_filter:
             s = (today - datetime.timedelta(days=today.weekday())).strftime("%Y-%m-%d")
@@ -395,25 +406,56 @@ class DBService:
                 time_filter = filters.get("time_filter")
                 startDate, endDate = cls.parse_time_range(time_filter)
                 rating_threshold = filters.get("rating_threshold", 6.5)
-                
+                aspect_filter = filters.get("aspect")
+
                 query_text = filters.get("query_text") or ""
-                if "nhất" in query_text.lower() or "worst" in query_text.lower() or "tiêu cực nhất" in query_text.lower():
+                # Always sort newest first; rating ASC only when user explicitly asks for worst
+                if "tệ nhất" in query_text.lower() or "worst" in query_text.lower() or "tiêu cực nhất" in query_text.lower():
                     order_clause = "normalized_rating ASC, review_date DESC"
                 else:
                     order_clause = "review_date DESC, normalized_rating ASC"
-                
-                sql = "SELECT id as review_id, review_text, normalized_rating as rating, platform_id, review_date FROM reviews WHERE hotel_id = %s AND normalized_rating <= %s"
-                params = [hotel_id, rating_threshold]
-                
+
+                # Build aspect keyword conditions for filtering
+                aspect_keywords = cls.get_aspect_keywords(aspect_filter, query_text) if aspect_filter else []
+                aspect_ilike_clauses = []
+                aspect_ilike_params = []
+                for kw in aspect_keywords:
+                    aspect_ilike_clauses.append("r.review_text ILIKE %s")
+                    aspect_ilike_params.append(f"%{kw}%")
+
+                # COUNT query — also filter by aspect keywords when aspect is provided
+                sql_cnt = "SELECT COUNT(*) as cnt FROM reviews r WHERE r.hotel_id = %s AND r.normalized_rating <= %s"
+                params_cnt = [hotel_id, rating_threshold]
                 if startDate and endDate:
-                    sql += " AND review_date BETWEEN %s AND %s"
+                    sql_cnt += " AND r.review_date BETWEEN %s AND %s"
+                    params_cnt.extend([startDate, endDate])
+                if aspect_ilike_clauses:
+                    sql_cnt += " AND (" + " OR ".join(aspect_ilike_clauses) + ")"
+                    params_cnt.extend(aspect_ilike_params)
+                cursor.execute(sql_cnt, tuple(params_cnt))
+                total_count = cursor.fetchone()["cnt"]
+
+                # SELECT query with platform join for platform name
+                sql = (
+                    "SELECT r.id as review_id, r.review_text, r.normalized_rating as rating, "
+                    "p.name as platform, r.review_date "
+                    "FROM reviews r "
+                    "JOIN platforms p ON p.id = r.platform_id "
+                    "WHERE r.hotel_id = %s AND r.normalized_rating <= %s"
+                )
+                params = [hotel_id, rating_threshold]
+
+                if startDate and endDate:
+                    sql += " AND r.review_date BETWEEN %s AND %s"
                     params.extend([startDate, endDate])
-                    
+                if aspect_ilike_clauses:
+                    sql += " AND (" + " OR ".join(aspect_ilike_clauses) + ")"
+                    params.extend(aspect_ilike_params)
+
                 sql += f" ORDER BY {order_clause} LIMIT 50"
-                
                 cursor.execute(sql, tuple(params))
                 reviews = cursor.fetchall()
-                
+
                 empty_due_to_time_filter = False
                 latest_date_in_system = None
                 if not reviews and startDate and endDate:
@@ -421,24 +463,40 @@ class DBService:
                     cursor.execute("SELECT MAX(review_date) as max_date FROM reviews WHERE hotel_id = %s", (hotel_id,))
                     latest_date_row = cursor.fetchone()
                     latest_date_in_system = str(latest_date_row["max_date"]) if latest_date_row and latest_date_row["max_date"] else None
-                    
-                    cursor.execute(
-                        "SELECT id as review_id, review_text, normalized_rating as rating, platform_id, review_date FROM reviews WHERE hotel_id = %s AND normalized_rating <= %s ORDER BY review_date DESC, normalized_rating ASC LIMIT 5",
-                        (hotel_id, rating_threshold)
+
+                    # Fallback: return latest reviews ignoring date filter but keeping aspect filter
+                    fallback_sql = (
+                        "SELECT r.id as review_id, r.review_text, r.normalized_rating as rating, "
+                        "p.name as platform, r.review_date "
+                        "FROM reviews r "
+                        "JOIN platforms p ON p.id = r.platform_id "
+                        "WHERE r.hotel_id = %s AND r.normalized_rating <= %s"
                     )
+                    fallback_params = [hotel_id, rating_threshold]
+                    if aspect_ilike_clauses:
+                        fallback_sql += " AND (" + " OR ".join(aspect_ilike_clauses) + ")"
+                        fallback_params.extend(aspect_ilike_params)
+                    fallback_sql += " ORDER BY r.review_date DESC LIMIT 20"
+                    cursor.execute(fallback_sql, tuple(fallback_params))
                     reviews = cursor.fetchall()
-                
+                    total_count = len(reviews)
+
                 for rev in reviews:
                     rev["rating"] = float(rev["rating"]) if rev["rating"] is not None else 0.0
                     rev["review_date"] = str(rev["review_date"]) if rev["review_date"] else ""
-                    if rev.get("platform_id"):
-                        cursor.execute("SELECT name FROM platforms WHERE id = %s", (rev["platform_id"],))
-                        plat = cursor.fetchone()
-                        rev["platform"] = plat["name"] if plat else "Unknown"
-                    else:
-                        rev["platform"] = "Unknown"
+                    # platform already joined above; handle legacy rows without platform key
+                    if "platform" not in rev or not rev.get("platform"):
+                        if rev.get("platform_id"):
+                            cursor.execute("SELECT name FROM platforms WHERE id = %s", (rev["platform_id"],))
+                            plat = cursor.fetchone()
+                            rev["platform"] = plat["name"] if plat else "Unknown"
+                        else:
+                            rev["platform"] = "Unknown"
                 result = {
                     "reviews": reviews,
+                    "total_count": total_count,
+                    "rating_threshold": rating_threshold,
+                    "aspect_filter": aspect_filter,
                     "empty_due_to_time_filter": empty_due_to_time_filter,
                     "latest_date_in_system": latest_date_in_system
                 }

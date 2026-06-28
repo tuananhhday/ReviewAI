@@ -78,6 +78,143 @@ def is_security_violation(query: str) -> tuple[bool, str | None]:
     return False, None
 
 
+def _rule_based_analyze(query: str, has_history: bool) -> dict | None:
+    """Fast rule-based intent detector. Returns structured metadata or None (→ fall through to LLM).
+
+    Covers the most common query patterns with high confidence.
+    If has_history AND query is short (likely a pronoun/reference like 'cái đó', 'tiếp theo'),
+    we return None so the LLM can resolve the co-reference using chat history.
+    """
+    q = query.lower().strip()
+
+    # Don't fast-path very short queries with history — likely contain co-references
+    if has_history and len(q.split()) <= 4:
+        return None
+
+    # ── Helpers ──────────────────────────────────────────────────────────────
+    def _make(intent, normalized=None, aspect=None, platform=None, time_filter=None,
+              rating=6.5, sentiment=None, confidence=0.92):
+        filters = {
+            "intent": intent,
+            "time_filter": time_filter,
+            "platform": platform,
+            "aspect": aspect,
+            "sentiment": sentiment,
+            "rating_threshold": rating,
+            "reply_review_text": None,
+            "reply_tone": "empathetic",
+            "competitor_hotel_id": None,
+        }
+        return {"normalized_query": normalized or query, "intent": intent,
+                "filters": filters, "confidence": confidence}
+
+    # ── Time filter detection ─────────────────────────────────────────────────
+    time_filter = None
+    if any(k in q for k in ["hôm nay", "hom nay"]):
+        time_filter = "hôm nay"
+    elif any(k in q for k in ["7 ngày", "7 ngay", "tuần này", "tuan nay", "tuần qua"]):
+        time_filter = "7 ngày gần đây"
+    elif any(k in q for k in ["tháng này", "thang nay"]):
+        time_filter = "tháng này"
+    elif any(k in q for k in ["tháng trước", "thang truoc"]):
+        time_filter = "tháng trước"
+    elif any(k in q for k in ["gần đây", "gan day", "mới nhất", "moi nhat", "gần nhất"]):
+        time_filter = "gần đây"
+    elif any(k in q for k in ["năm nay", "nam nay"]):
+        time_filter = "năm nay"
+
+    # ── Platform detection ────────────────────────────────────────────────────
+    platform = None
+    if "tripadvisor" in q or "trip advisor" in q:
+        platform = "TripAdvisor"
+    elif "booking" in q:
+        platform = "Booking"
+    elif "agoda" in q:
+        platform = "Agoda"
+    elif "google" in q:
+        platform = "Google"
+
+    # ── Aspect detection ──────────────────────────────────────────────────────
+    aspect = None
+    if any(k in q for k in ["nhân viên", "nhan vien", "staff", "phục vụ", "phuc vu",
+                              "lễ tân", "le tan", "receptionist", "front desk", "rude"]):
+        aspect = "Service.Staff"
+    elif any(k in q for k in ["phòng", "room", "điều hòa", "dieu hoa", "giường", "nệm",
+                               "cách âm", "cach am", "amenities", "tivi", "ti vi"]):
+        aspect = "Room.Amenities"
+    elif any(k in q for k in ["đồ ăn", "do an", "ăn uống", "an uong", "buffet", "food",
+                               "bữa sáng", "bua sang", "nhà hàng", "nha hang", "breakfast"]):
+        aspect = "Food.Beverage"
+    elif any(k in q for k in ["check-in", "check-out", "checkin", "checkout",
+                               "nhận phòng", "nhan phong", "trả phòng", "tra phong"]):
+        aspect = "CheckIn.CheckOut"
+    elif any(k in q for k in ["vị trí", "vi tri", "location", "hồ bơi", "ho boi", "spa",
+                               "gym", "bể bơi", "be boi", "facilities"]):
+        aspect = "Facilities.Activities"
+    elif any(k in q for k in ["địa điểm", "dia diem", "gần trung tâm", "di chuyển", "shuttle"]):
+        aspect = "Location.Transportation"
+    elif any(k in q for k in ["giá cả", "gia ca", "value", "giá tiền", "gia tien",
+                               "đắt", "dat", "rẻ", "re", "xứng đáng"]):
+        aspect = "Value"
+    elif any(k in q for k in ["sạch", "sach", "vệ sinh", "ve sinh", "clean", "bẩn", "ban"]):
+        aspect = "Cleanliness.Security"
+
+    # ── SUMMARY_TODAY ─────────────────────────────────────────────────────────
+    if any(k in q for k in ["tóm tắt", "tom tat", "tình hình", "tinh hinh",
+                              "tóm lại", "tom lai", "khái quát"]):
+        return _make("SUMMARY_TODAY", time_filter="hôm nay",
+                     normalized="Tóm tắt nhanh tình hình review hôm nay")
+    if time_filter == "hôm nay" and any(k in q for k in ["khách nói", "khach noi",
+                                                           "review", "đánh giá", "danh gia"]):
+        return _make("SUMMARY_TODAY", time_filter="hôm nay",
+                     normalized="Hôm nay khách nói gì về khách sạn?")
+
+    # ── REVIEW_COUNT ──────────────────────────────────────────────────────────
+    if any(k in q for k in ["bao nhiêu", "bao nhieu", "số lượng", "so luong",
+                              "tổng số", "tong so", "có bao nhiêu"]):
+        return _make("REVIEW_COUNT", time_filter=time_filter, platform=platform,
+                     normalized=query, confidence=0.93)
+
+    # ── NEGATIVE_REVIEWS ─────────────────────────────────────────────────────
+    neg_keywords = ["tiêu cực", "tieu cuc", "xấu", "tệ", "phàn nàn", "phan nan",
+                    "chê", "che", "tệ nhất", "kém", "kem", "thấp", "thap",
+                    "bad", "negative", "complaint", "poor", "worst"]
+    if any(k in q for k in neg_keywords):
+        return _make("NEGATIVE_REVIEWS", aspect=aspect, platform=platform,
+                     time_filter=time_filter, sentiment="negative",
+                     normalized=query, confidence=0.93)
+
+    # ── POSITIVE_ASPECTS ─────────────────────────────────────────────────────
+    pos_keywords = ["tích cực", "tich cuc", "tốt", "tot", "khen", "ưu điểm", "uu diem",
+                    "điểm mạnh", "diem manh", "hài lòng", "hai long", "tuyệt vời",
+                    "positive", "good", "great", "excellent", "strength"]
+    if any(k in q for k in pos_keywords):
+        return _make("POSITIVE_ASPECTS", aspect=aspect, platform=platform,
+                     time_filter=time_filter, sentiment="positive",
+                     normalized=query, confidence=0.91)
+
+    # ── ASPECT_ANALYSIS ───────────────────────────────────────────────────────
+    if aspect and any(k in q for k in ["phân tích", "phan tich", "đánh giá về", "review về",
+                                        "ý kiến về", "khách nói về", "nói về", "về vấn đề"]):
+        return _make("ASPECT_ANALYSIS", aspect=aspect, platform=platform,
+                     time_filter=time_filter, normalized=query, confidence=0.91)
+
+    # ── EVIDENCE_QUOTES ───────────────────────────────────────────────────────
+    if any(k in q for k in ["trích dẫn", "trich dan", "quote", "nguyên văn",
+                              "review gốc", "review goc", "nội dung review", "lấy review",
+                              "lay review", "xem review", "đọc review"]):
+        return _make("EVIDENCE_QUOTES", aspect=aspect, platform=platform,
+                     time_filter=time_filter, normalized=query, confidence=0.90)
+
+    # ── REVIEW_REPLY ─────────────────────────────────────────────────────────
+    if any(k in q for k in ["trả lời", "tra loi", "phản hồi", "phan hoi", "reply",
+                              "soạn thư", "soan thu", "mẫu phản hồi", "mau phan hoi"]):
+        return _make("REVIEW_REPLY", normalized=query, confidence=0.93)
+
+    # ── Didn't match confidently — let LLM handle it ─────────────────────────
+    return None
+
+
 async def analyze_node(state: AgentState) -> dict:
     """Step 2, 3, 4: Analyze query, normalize typos, detect intent and filters in one single structured call."""
     query = state.get("query", "")
@@ -114,12 +251,24 @@ async def analyze_node(state: AgentState) -> dict:
             }
         }
 
-    # Query rewriting incorporating conversation history
-    from src.services.retrieval import RetrievalService
-    rewritten_query = await RetrievalService.rewrite_query(query, messages)
+    # ── Fast-path: rule-based intent detection (saves ~10s LLM call for common queries) ──
+    fast_meta = _rule_based_analyze(query, has_history)
+    if fast_meta:
+        logger.info(f"Fast-path intent: {fast_meta['intent']} (skipped LLM analyze_query)")
+        return {
+            "query": fast_meta["normalized_query"],
+            "messages": [HumanMessage(content=fast_meta["normalized_query"])],
+            "metadata": {
+                "intent": fast_meta["intent"],
+                "filters": fast_meta["filters"],
+                "confidence": fast_meta["confidence"]
+            }
+        }
 
-    # Unified analysis
-    analysis = await ChatbotPipelineService.analyze_query(rewritten_query)
+    # ── Fallback: LLM-based analysis for complex / ambiguous queries ──
+    # Single LLM call: analyze_query now handles co-reference resolution via chat_history
+    # (eliminates the separate rewrite_query() LLM call that previously added ~16s latency)
+    analysis = await ChatbotPipelineService.analyze_query(query, chat_history=messages if messages else None)
     normalized_query = analysis.normalized_query
     intent = analysis.intent
     filters = analysis.filters.model_dump()
@@ -213,6 +362,8 @@ async def agent_node(state: AgentState) -> dict:
     issue_clusters = []
     competitor_comparisons = []
     today_stats = {}
+    hotel_stats = {}
+    negative_reviews_stats = {}
 
     if extracted_hotel_id:
         if intent == "SUMMARY_TODAY":
@@ -220,33 +371,63 @@ async def agent_node(state: AgentState) -> dict:
                 today_stats = DBService.query_data(extracted_hotel_id, "SUMMARY_TODAY", filters)
             except Exception as e:
                 logger.warning(f"Failed to fetch SUMMARY_TODAY data: {e}")
+        elif intent == "REVIEW_COUNT":
+            try:
+                hotel_stats = DBService.query_data(extracted_hotel_id, "REVIEW_COUNT", filters)
+            except Exception as e:
+                logger.warning(f"Failed to fetch REVIEW_COUNT stats for agent context: {e}")
         elif intent not in ["GENERAL", "REVIEW_REPLY"]:
-            try:
-                relevant_reviews = DBService.hybrid_retrieval(
-                    hotel_id=extracted_hotel_id,
-                    query_text=query_text,
-                    aspect=aspect,
-                    platform=platform,
-                    rating_threshold=rating_threshold,
-                    limit=5,
-                    user_hotel_id=hotel_id,
-                    time_filter=time_filter
-                )
-            except Exception as e:
-                logger.warning(f"Failed to fetch relevant reviews for agent context: {e}")
+            import asyncio
 
-            try:
-                issue_clusters = DBService.get_issue_clusters(extracted_hotel_id)
-            except Exception as e:
-                logger.warning(f"Failed to fetch issue clusters for agent context: {e}")
-
-            if intent == "COMPETITOR_COMPARISON":
+            async def _fetch_reviews():
                 try:
-                    comp_filters = dict(filters)
-                    comp_data = DBService.query_data(extracted_hotel_id, "COMPETITOR_COMPARISON", comp_filters)
-                    competitor_comparisons = comp_data.get("competitor_comparisons", [])
+                    return DBService.hybrid_retrieval(
+                        hotel_id=extracted_hotel_id,
+                        query_text=query_text,
+                        aspect=aspect,
+                        platform=platform,
+                        rating_threshold=rating_threshold,
+                        limit=20,
+                        user_hotel_id=hotel_id,
+                        time_filter=time_filter
+                    )
                 except Exception as e:
-                    logger.warning(f"Failed to fetch competitor comparisons for agent context: {e}")
+                    logger.warning(f"hybrid_retrieval failed: {e}")
+                    return []
+
+            async def _fetch_neg_stats():
+                if intent == "NEGATIVE_REVIEWS":
+                    try:
+                        return DBService.query_data(extracted_hotel_id, "NEGATIVE_REVIEWS", filters)
+                    except Exception as e:
+                        logger.warning(f"NEGATIVE_REVIEWS stats failed: {e}")
+                return {}
+
+            async def _fetch_clusters():
+                try:
+                    return DBService.get_issue_clusters(extracted_hotel_id)
+                except Exception as e:
+                    logger.warning(f"get_issue_clusters failed: {e}")
+                    return []
+
+            async def _fetch_competitor():
+                if intent == "COMPETITOR_COMPARISON":
+                    try:
+                        comp_filters = dict(filters)
+                        comp_data = DBService.query_data(extracted_hotel_id, "COMPETITOR_COMPARISON", comp_filters)
+                        return comp_data.get("competitor_comparisons", [])
+                    except Exception as e:
+                        logger.warning(f"COMPETITOR_COMPARISON failed: {e}")
+                return []
+
+            r0, r1, r2, r3 = await asyncio.gather(
+                _fetch_reviews(), _fetch_neg_stats(), _fetch_clusters(), _fetch_competitor()
+            )
+            relevant_reviews = r0
+            negative_reviews_stats = r1
+            issue_clusters = r2
+            if intent == "COMPETITOR_COMPARISON":
+                competitor_comparisons = r3
 
     context_parts = []
     if pg_hotel_id:
@@ -269,6 +450,35 @@ async def agent_node(state: AgentState) -> dict:
     
     if time_filter_warning:
         context_parts.append(time_filter_warning)
+        
+    # Format hotel stats into context if REVIEW_COUNT
+    if intent == "REVIEW_COUNT" and hotel_stats:
+        time_filter = filters.get("time_filter")
+        period_str = f" trong khoảng thời gian '{time_filter}'" if time_filter else " tổng quan"
+        context_parts.append(f"### THỐNG KÊ KHÁCH SẠN (ID: {extracted_hotel_id}){period_str}:")
+        context_parts.append(f"  - Tổng số review: {hotel_stats.get('totalReviews', 0)}")
+        context_parts.append(f"  - Số review đã phân tích: {hotel_stats.get('analyzedReviews', 0)}")
+        context_parts.append(f"  - Điểm rating trung bình: {hotel_stats.get('averageRating', 0.0)}/10")
+
+    # Format negative reviews stats into context if NEGATIVE_REVIEWS
+    if intent == "NEGATIVE_REVIEWS" and negative_reviews_stats:
+        aspect_filter_used = negative_reviews_stats.get("aspect_filter")
+        time_label = f" trong khoảng thời gian '{time_filter}'" if time_filter else " tổng quan"
+        aspect_label = f" | Lọc theo khía cạnh: {aspect_filter_used}" if aspect_filter_used else ""
+        context_parts.append(f"### THỐNG KÊ ĐÁNH GIÁ TIÊU CỰC (ID: {extracted_hotel_id}){time_label}{aspect_label}:")
+        context_parts.append(f"  - Tổng số đánh giá tiêu cực khớp bộ lọc (rating <= {negative_reviews_stats.get('rating_threshold', 6.5)}): {negative_reviews_stats.get('total_count', 0)}")
+        if aspect_filter_used:
+            context_parts.append(f"  - (Đây là số lượng review đề cập đến khía cạnh '{aspect_filter_used}' với rating tiêu cực)")
+
+        # Inject DB-fetched reviews from stats when available (sorted by date DESC, more reliable than semantic retrieval for date queries)
+        stats_reviews = negative_reviews_stats.get("reviews", [])
+        if stats_reviews:
+            context_parts.append(f"### TOP {len(stats_reviews)} ĐÁNH GIÁ TIÊU CỰC MỚI NHẤT TỪ DATABASE (SẮP XẾP THEO NGÀY MỚI NHẤT):")
+            for idx, r in enumerate(stats_reviews):
+                context_parts.append(
+                    f"  {idx + 1}. [ID: {r.get('review_id')} | Rating: {r.get('rating')}/10 | Platform: {r.get('platform')} | Ngày: {r.get('review_date') or 'N/A'}]\n"
+                    f"     Nội dung: \"{r.get('review_text')}\""
+                )
         
     # Format today's data into context if SUMMARY_TODAY
     if intent == "SUMMARY_TODAY" and today_stats:
@@ -402,9 +612,21 @@ async def agent_node(state: AgentState) -> dict:
     if previous_context:
         persona_prompt += f"\n\nBỐI CẢNH DỮ LIỆU TỪ LƯỢT HỘI THOẠI TRƯỚC (PREVIOUS CONTEXT):\n{previous_context}\n"
 
+    # Bind tools selectively to avoid LLM tool calling loops and minimize latency.
+    # For RAG intents (e.g. REVIEW_COUNT, NEGATIVE_REVIEWS, ASPECT_ANALYSIS, etc.),
+    # all database context is already pre-fetched and fed into the prompt, so no DB tools are needed.
     llm = get_llm(model_name="gpt-4o", temperature=0.2)
-    tools = [search_knowledge, get_hotel_stats, get_competitor_comparisons, generate_smart_reply, calculate_priority, calculate]
-    llm_with_tools = llm.bind_tools(tools)
+    if intent in ["GENERAL", "REVIEW_REPLY"]:
+        # GENERAL and REVIEW_REPLY may require tools like calculate, calculate_priority, generate_smart_reply
+        tools = [generate_smart_reply, calculate_priority, calculate]
+    else:
+        # Avoid binding database tools for RAG intents to prevent redundant tool-calling loop roundtrips.
+        tools = []
+
+    if tools:
+        llm_with_tools = llm.bind_tools(tools)
+    else:
+        llm_with_tools = llm
 
     system_messages = [SystemMessage(content=persona_prompt)]
     if summary:
@@ -507,6 +729,17 @@ async def save_memory_node(state: AgentState) -> dict:
         
     query = state.get("query")
     
+    # Extract numbers from previous messages in the conversation history as allowed numbers
+    history_numbers = []
+    for msg in messages[:-1]:
+        if msg.content:
+            nums = re.findall(r'\b\d+\.\d+\b|\b[1-9]\d+\b', str(msg.content))
+            history_numbers.extend(nums)
+    if history_numbers:
+        if not db_data:
+            db_data = {}
+        db_data["history_numbers"] = history_numbers
+        
     # Run anti-hallucination validation
     validation_passed, validation_error = ChatbotPipelineService.validate_output(final_answer, db_data, intent, query)
 

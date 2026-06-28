@@ -1,0 +1,7 @@
+{
+  "hotelId": "9086",
+  "hotelName": "Hotel Pennsylvania New York",
+  "question": "có tổng bao nhiêu review",
+  "answer": "Tổng số đánh giá của khách sạn là 5456.",
+  "analysis": "Intent: REVIEW_COUNT\nFilters: {\"intent\": \"REVIEW_COUNT\", \"time_filter\": null, \"platform\": null, \"aspect\": null, \"sentiment\": null, \"rating_threshold\": 6.5, \"reply_review_text\": null, \"reply_tone\": null, \"competitor_hotel_id\": null}"
+}

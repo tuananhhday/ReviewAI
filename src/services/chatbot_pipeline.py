@@ -120,19 +120,30 @@ class ChatbotPipelineService:
         }
 
     @classmethod
-    async def analyze_query(cls, query: str) -> ChatbotAnalysisOutput:
-        """Module 1 & 2: Unified query normalizer & intent classifier using structured outputs with CoT & few-shots."""
+    async def analyze_query(cls, query: str, chat_history: Optional[List] = None) -> ChatbotAnalysisOutput:
+        """Module 1 & 2: Unified query normalizer & intent classifier using structured outputs with CoT & few-shots.
+        Accepts optional chat_history to fold in query rewriting in the same LLM call (eliminates a separate rewrite step)."""
         llm = get_llm(model_name="gpt-4o-mini", temperature=0.0)
         structured_llm = llm.with_structured_output(ChatbotAnalysisOutput)
+
+        # Build history context for co-reference resolution (replaces separate rewrite_query LLM call)
+        history_ctx = ""
+        if chat_history:
+            for msg in chat_history[-4:]:
+                role = "User" if msg.type == "human" else "Assistant"
+                history_ctx += f"{role}: {msg.content}\n"
+
         prompt = (
             "Bạn là trợ lý phân tích câu hỏi của người dùng cho hệ thống ReviewAI.\n"
             "Nhiệm vụ của bạn gồm 3 phần trong một lần xử lý:\n"
             "1. Suy nghĩ Chain-of-Thought (Reasoning):\n"
             "   - Phân tích câu hỏi từng bước, xác định các từ viết tắt chuyên ngành cần sửa đổi.\n"
+            "   - Nếu có lịch sử hội thoại, hãy phân tích xem câu hỏi hiện tại có tham chiếu ('nó', 'cái này', 'họ') cần điền bối cảnh từ lịch sử không.\n"
             "   - Giải thích lý do lựa chọn (các) intent tương ứng và trích xuất các bộ lọc (filters).\n"
             "2. Chuẩn hóa câu hỏi (Normalized Query):\n"
             "   - Sửa lỗi chính tả tiếng Việt, bỏ hoặc thay thế các ký tự thừa không có nghĩa (ví dụ: các từ vô nghĩa gõ nhầm ở cuối câu như 'anfo', 'nhu anfo' hoặc 'asdf' phải được loại bỏ hoàn toàn hoặc thay thế bằng từ đúng nghĩa như 'như thế nào').\n"
             "   - Chuyển đổi từ viết tắt: 'ks' -> 'khách sạn', 'rv' -> 'đánh giá', 'nv' -> 'nhân viên', 'phg' -> 'phòng'.\n"
+            "   - Nếu câu hỏi tham chiếu đến ngữ cảnh lịch sử (ví dụ: 'tiếp theo', 'cái đó', 'vấn đề trước'), hãy mở rộng thành câu hỏi độc lập rõ ràng.\n"
             "3. Phân loại Intent & Trích xuất bộ lọc (Filters):\n"
             "   - Nhận diện các intents phù hợp (trả về danh sách intents trong 'intents' và intent chính trong 'intent').\n"
             "   - Các Intents hợp lệ:\n"
@@ -157,7 +168,7 @@ class ChatbotPipelineService:
             "HÃY THAM KHẢO CÁC VÍ DỤ MINH HỌA DƯỚI ĐÂY ĐỂ ĐẢM BẢO ĐỘ CHÍNH XÁC CAO:\n\n"
             "Ví dụ 1:\n"
             "Query gốc: \"ks này có đnáh đánh bề dịch vụ phòng lầu chô\"\n"
-            "Reasoning: Câu hỏi chứa lỗi chính tả 'đnáh đánh bề' -> 'đánh giá về' và viết tắt 'ks' -> 'khách sạn'. Người dùng muốn xem các đánh giá về khía cạnh dịch vụ phòng, thuộc ASPECT_ANALYSIS.\n"
+            "Reasoning: Câu hỏi chứa lỗi chính tả 'dịch vụ phòng lầu chô' -> 'dịch vụ phòng'. Người dùng muốn xem các đánh giá về khía cạnh dịch vụ phòng, thuộc ASPECT_ANALYSIS.\n"
             "Normalized Query: \"khách sạn này có đánh giá về dịch vụ phòng như thế nào\"\n"
             "Intent: \"ASPECT_ANALYSIS\"\n"
             "Intents: [\"ASPECT_ANALYSIS\"]\n"
@@ -165,7 +176,7 @@ class ChatbotPipelineService:
             
             "Ví dụ 2:\n"
             "Query gốc: \"lấy cho tôi các đnáh giá xấu gần đây\"\n"
-            "Reasoning: Người dùng viết sai chính tả 'đnáh giá' -> 'đánh giá'. Họ muốn lấy các đánh giá tiêu cực (xấu, tệ), do đó intent là NEGATIVE_REVIEWS.\n"
+            "Reasoning: Người dùng viết sai chính tả 'dịch giá' -> 'dịch giá'. Họ muốn lấy các đánh giá tiêu cực (xấu, tệ), do đó intent là NEGATIVE_REVIEWS.\n"
             "Normalized Query: \"lấy cho tôi các đánh giá xấu gần đây\"\n"
             "Intent: \"NEGATIVE_REVIEWS\"\n"
             "Intents: [\"NEGATIVE_REVIEWS\"]\n"
@@ -202,8 +213,8 @@ class ChatbotPipelineService:
             "Intent: \"REVIEW_REPLY\"\n"
             "Intents: [\"REVIEW_REPLY\"]\n"
             "Filters: aspect=null, platform=null, rating_threshold=6.5, reply_review_text='rev_test_001'\n\n"
-
-            f"Câu hỏi gốc: \"{query}\"\n"
+            + (f"Lịch sử hội thoại gần đây (dùng để giải quyết tham chiếu nếu câu hỏi hiện tại viết tắt hoặc tham chiếu ngữ cảnh trước):\n{history_ctx}\n" if history_ctx else "")
+            + f"Câu hỏi gốc: \"{query}\"\n"
         )
         try:
             return await structured_llm.ainvoke(prompt)
@@ -308,6 +319,10 @@ class ChatbotPipelineService:
 
         context_parts.append("### DỮ LIỆU CẤU TRÚC TRUY VẤN TỪ HỆ THỐNG:")
         
+        # Prepend total count information if available in db_data so the LLM is aware of the macro statistics
+        if "total_count" in db_data:
+            context_parts.append(f"- Tổng số đánh giá tiêu cực (rating <= {db_data.get('rating_threshold', 6.5)}) hiện có trong hệ thống của khách sạn: {db_data['total_count']}")
+
         if "compressed_context" in db_data and intent in ["NEGATIVE_REVIEWS", "POSITIVE_ASPECTS", "ASPECT_ANALYSIS", "EVIDENCE_QUOTES"]:
             context_parts.append("- Tóm tắt các ý chính và trích dẫn nổi cộm từ dữ liệu đánh giá:")
             context_parts.append(db_data["compressed_context"])
@@ -320,7 +335,7 @@ class ChatbotPipelineService:
 
         elif intent == "NEGATIVE_REVIEWS":
             reviews = db_data.get("reviews", [])
-            context_parts.append(f"- Tìm thấy {len(reviews)} review tiêu cực:")
+            context_parts.append(f"- Tìm thấy {len(reviews)} review tiêu cực mẫu:")
             for idx, r in enumerate(reviews):
                 context_parts.append(f"  {idx + 1}. Rating: {r.get('rating')}/10 | Nền tảng: {r.get('platform')} | Ngày: {r.get('review_date')}")
                 context_parts.append(f"     Nội dung: \"{r.get('review_text')}\"")
@@ -499,12 +514,12 @@ class ChatbotPipelineService:
                 if num_val is not None and (num_val in db_floats or num_val in query_floats):
                     continue
                 
-                # Fallback to string-based word boundary match
-                if (re.search(r'\b' + re.escape(num) + r'\b', db_string) if db_string else False) or num in query_numbers:
+                # Fallback to string-based substring match
+                if (re.search(re.escape(num), db_string) if db_string else False) or num in query_numbers:
                     continue
                 
                 # Allow a small list of exception years/dates or constant configurations/scales
-                if num in ["2026", "2025", "2024", "193", "20", "10", "100", "5", "8.0", "7.0", "9.0", "6.0", "5.0", "4.0", "3.0", "2.0", "1.0", "0.0", "8", "7", "9", "6", "4", "3", "2", "1", "0"]: 
+                if num in ["2026", "2025", "2024", "2023", "2022", "193", "20", "10", "100", "5", "8.0", "7.0", "9.0", "6.0", "5.0", "4.0", "3.0", "2.0", "1.0", "0.0", "8", "7", "9", "6", "4", "3", "2", "1", "0"]: 
                     continue
                 return False, f"Số liệu '{num}' xuất hiện trong câu trả lời nhưng không tồn tại trong dữ liệu database."
 

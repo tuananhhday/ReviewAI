@@ -54,8 +54,8 @@ def get_llm(model_name: str = None, temperature: float = None) -> Any:
     # Use OpenAI API exclusively
     api_key = settings.openai_api_key if settings.openai_api_key and not settings.openai_api_key.startswith("your-key-here") else os.environ.get("OPENAI_API_KEY", "")
     
-    # Prioritize settings.model_name from configuration, falling back to model_name argument and then gpt-4o-mini
-    selected_model = settings.model_name or model_name or "gpt-4o-mini"
+    # Prioritize explicitly passed model_name, falling back to settings.model_name and then gpt-4o-mini
+    selected_model = model_name or settings.model_name or "gpt-4o-mini"
     selected_temp = settings.llm_temperature if temperature is None else temperature
     
     return ChatOpenAI(

@@ -3,7 +3,7 @@ import json
 import time
 import asyncio
 import re
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, Field
 

@@ -742,6 +742,13 @@ def generate_reply(anonymized_text: str, tone: str, language: str, negative_aspe
 async def lifespan(app: FastAPI):
     logger.info("Đang khởi động hệ thống AI ReviewMind Server...")
     load_db()
+    try:
+        from src.services.embedding import embed_texts
+        logger.info("Pre-loading sentence-transformers model...")
+        embed_texts(["warmup"])
+        logger.info("Sentence-transformers model loaded successfully.")
+    except Exception as e:
+        logger.error(f"Failed to pre-load embedding model: {e}")
     yield
     logger.info("Đang tắt ứng dụng...")
 
