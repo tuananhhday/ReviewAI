@@ -157,7 +157,7 @@ async def agent_node(state: AgentState) -> dict:
 
     pg_hotel_id = None
     if extracted_hotel_id:
-        if str(extracted_hotel_id) in ["test_resort_danang_999", "9086"]:
+        if str(extracted_hotel_id) in ["test_resort_danang_999"]:
             pg_hotel_id = 1
         else:
             try:

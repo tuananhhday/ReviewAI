@@ -41,7 +41,7 @@ export interface AnalysisRunData {
 }
 
 export async function getAnalysisOverviewData() {
-  const backendData = await getBackendAnalysisOverview();
+  const backendData = await getBackendAnalysisOverview(15000);
   if (backendData) return backendResult(backendData);
 
   if (isBackendConfigured()) {
@@ -71,7 +71,7 @@ export async function runAnalysisJob(): Promise<ServiceResult<AnalysisRunData>> 
         }),
       );
 
-      const overview = await getBackendAnalysisOverview();
+      const overview = await getBackendAnalysisOverview(15000);
       if (overview) {
         const job =
           overview.jobs.find((item) => item.id === pipeline.analysisJobId) ??
@@ -134,7 +134,7 @@ function getPipelineTimeoutMs(): number {
 }
 
 export async function getAnalysisStatus(jobId: string) {
-  const backendData = await getBackendAnalysisOverview();
+  const backendData = await getBackendAnalysisOverview(15000);
   if (backendData) {
     const job = backendData.jobs.find((item) => item.id === jobId);
     if (job) {
@@ -158,13 +158,14 @@ export async function getAnalysisStatus(jobId: string) {
   });
 }
 
-async function getBackendAnalysisOverview(): Promise<AnalysisOverviewData | null> {
+async function getBackendAnalysisOverview(timeoutMs?: number): Promise<AnalysisOverviewData | null> {
   const hotelId = getBackendHotelId();
   if (!isBackendConfigured() || !hotelId) return null;
 
   try {
     const data = await fetchBackend<any>(`/api/ai-ops/hotels/${hotelId}/analysis-summary`, {
       auth: true,
+      timeoutMs,
     });
 
     const jobs = toArray(data.jobs).map(mapBackendAnalysisJob);

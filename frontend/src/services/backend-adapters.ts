@@ -96,9 +96,10 @@ export function mapBackendIssue(value: unknown): IssueCluster {
     summary: stringValue(row.clusterSummary ?? row.summary),
     severity: toSeverity(row.severityLevel ?? row.severity),
     reviewCount: numberValue(row.reviewCount),
-    impactScore: numberValue(row.priorityScore ?? row.impactScore),
+    impactScore: normalizeScore(row.priorityScore ?? row.impactScore),
     recencyScore: numberValue(row.recencyScore),
     ratingImpactScore: numberValue(row.ratingImpactScore),
+    status: stringValue(row.status, 'open'),
   };
 }
 

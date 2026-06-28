@@ -105,12 +105,6 @@ export const routes: PageRoute[] = [
     layout: 'app',
   },
   {
-    id: 'trends',
-    route: '/trends',
-    title: 'Xu hướng',
-    layout: 'app',
-  },
-  {
     id: 'competitor',
     route: '/competitor',
     title: 'So sánh đối thủ',

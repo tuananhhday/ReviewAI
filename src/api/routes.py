@@ -63,6 +63,16 @@ async def chat(request: ChatRequest) -> ChatResponse:
                     "session_id": session_id
                 }
             )
+        else:
+            # Always update hotel_id in the state with request.hotel_id if it changes
+            current_state = state_snapshot.values
+            if request.hotel_id is not None and current_state.get("hotel_id") != str(request.hotel_id):
+                await agent.aupdate_state(
+                    config,
+                    {
+                        "hotel_id": str(request.hotel_id)
+                    }
+                )
 
         result = await agent.ainvoke({
             "query": request.message,
@@ -336,16 +346,75 @@ def _is_real_key(value: str | None, placeholders: list[str]) -> bool:
 def _build_recommendations(clusters: list[dict[str, Any]]) -> list[dict[str, Any]]:
     recommendations: list[dict[str, Any]] = []
     for cluster in clusters:
-        cluster_name = str(cluster.get("cluster_name") or "Operational issue")
+        cluster_name = str(cluster.get("cluster_name") or "Operational issue").lower()
+        
+        if "check-in" in cluster_name or "nhận phòng" in cluster_name or "lễ tân" in cluster_name:
+            title = "Tối ưu quy trình check-in giờ cao điểm"
+            rec = (
+                "Khách đang phản ánh check-in chậm. Cần giảm thời gian chờ và chuẩn bị thông tin khách trước khi đến.\n\n"
+                "**Các hành động đề xuất:**\n"
+                "- Bố trí thêm nhân sự lễ tân vào khung giờ cao điểm\n"
+                "- Chuẩn bị pre-checkin cho khách đã đặt phòng\n"
+                "- Tạo quầy ưu tiên cho khách gia đình hoặc khách đoàn\n"
+                "- Theo dõi thời gian check-in trung bình mỗi ngày"
+            )
+        elif "ồn" in cluster_name or "cách âm" in cluster_name:
+            title = "Giảm tiếng ồn và cải thiện cách âm phòng"
+            rec = (
+                "Khách phản ánh phòng ồn. Đây là vấn đề ảnh hưởng trực tiếp đến giấc ngủ và điểm rating.\n\n"
+                "**Các hành động đề xuất:**\n"
+                "- Kiểm tra các phòng bị phản ánh nhiều về tiếng ồn\n"
+                "- Ưu tiên xếp phòng yên tĩnh cho khách gia đình\n"
+                "- Bổ sung gioăng cửa hoặc rèm cách âm nếu cần\n"
+                "- Ghi chú phòng có nguy cơ ồn trong hệ thống vận hành"
+            )
+        elif "vệ sinh" in cluster_name or "dơ" in cluster_name or "bẩn" in cluster_name or "sạch" in cluster_name:
+            title = "Tăng kiểm soát chất lượng vệ sinh phòng"
+            rec = (
+                "Khách hàng phàn nàn về vệ sinh phòng. Cần nâng cao tiêu chuẩn làm sạch và quy trình kiểm tra phòng.\n\n"
+                "**Các hành động đề xuất:**\n"
+                "- Tổ chức đào tạo lại quy trình vệ sinh phòng tiêu chuẩn\n"
+                "- Thực hiện kiểm tra chéo giữa các tầng/khu vực\n"
+                "- Sử dụng checklist kiểm tra vệ sinh phòng nghiêm ngặt trước khi bàn giao\n"
+                "- Thay thế ngay trang thiết bị buồng phòng cũ hỏng"
+            )
+        elif "ẩm thực" in cluster_name or "ăn sáng" in cluster_name or "đồ ăn" in cluster_name or "nhà hàng" in cluster_name:
+            title = "Cải thiện chất lượng bữa sáng và đồ ăn"
+            rec = (
+                "Khách hàng chưa hài lòng về đồ ăn/bữa sáng. Cần rà soát chất lượng thực phẩm và thái độ phục vụ tại nhà hàng.\n\n"
+                "**Các hành động đề xuất:**\n"
+                "- Đa dạng hóa thực đơn bữa sáng buffet hàng ngày\n"
+                "- Giám sát kỹ nhiệt độ và độ tươi ngon của thức ăn\n"
+                "- Đào tạo kỹ năng phục vụ và giao tiếp cho nhân viên nhà hàng\n"
+                "- Thu thập ý kiến trực tiếp của khách tại nhà hàng để cải tiến ngay"
+            )
+        elif "giá" in cluster_name or "chi phí" in cluster_name or "tương xứng" in cluster_name:
+            title = "Xử lý vấn đề: Giá trị chưa tương xứng"
+            rec = (
+                "Khách cảm thấy giá chưa tương xứng với trải nghiệm. Cần tối ưu dịch vụ đi kèm hoặc nâng cấp trải nghiệm khách hàng để tăng cảm giác giá trị.\n\n"
+                "**Các hành động đề xuất:**\n"
+                "- Rà soát chính sách giá bán so với các đối thủ cạnh tranh trực tiếp\n"
+                "- Bổ sung các dịch vụ miễn phí đi kèm (welcome drink, buffet sáng...)\n"
+                "- Tăng cường chất lượng chăm sóc khách hàng trong suốt thời gian lưu trú\n"
+                "- Đề xuất voucher giảm giá cho lần đặt phòng tiếp theo"
+            )
+        else:
+            title = f"Xử lý vấn đề: {cluster.get('cluster_name') or 'Vấn đề vận hành'}"
+            rec = (
+                "Khách phản ánh vấn đề vận hành liên quan. Cần rà soát quy trình, phân công nhân sự chịu trách nhiệm xử lý và theo dõi đánh giá phản hồi sau khắc phục.\n\n"
+                "**Các hành động đề xuất:**\n"
+                "- Xác minh bằng chứng từ các review phản ánh\n"
+                "- Chỉ định trưởng bộ phận liên quan chịu trách nhiệm trực tiếp\n"
+                "- Lập kế hoạch khắc phục sự cố trong vòng 48 giờ\n"
+                "- Đánh giá lại mức độ hài lòng của khách hàng sau khi triển khai"
+            )
+
         recommendations.append(
             {
                 "cluster_id": cluster.get("cluster_id"),
-                "title": f"Address: {cluster_name}",
+                "title": title,
                 "priority_score": cluster.get("priority_score", 0),
-                "recommendation": (
-                    "Review the related operational workflow, assign an owner, "
-                    "and verify the fix against the affected review evidence."
-                ),
+                "recommendation": rec,
             }
         )
     return recommendations

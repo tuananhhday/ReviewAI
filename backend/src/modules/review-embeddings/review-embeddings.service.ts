@@ -46,13 +46,35 @@ export class ReviewEmbeddingsService {
       return { hotelId, totalReviews: 0, embeddingModel: null, generated: 0 };
     }
 
+    const existing = await this.embeddingRepository
+      .createQueryBuilder('emb')
+      .innerJoin('emb.review', 'review')
+      .where('review.hotel_id = :hotelId', { hotelId })
+      .select(['emb.reviewId', 'emb.embeddingModel'])
+      .getMany();
+
+    const embeddedReviewIds = new Set(existing.map((e) => String(e.reviewId)));
+
+    const reviewsToEmbed = reviews.filter(
+      (review) => !embeddedReviewIds.has(String(review.id)),
+    );
+
+    if (reviewsToEmbed.length === 0) {
+      return {
+        hotelId,
+        totalReviews: reviews.length,
+        embeddingModel: existing[0]?.embeddingModel ?? 'all-MiniLM-L6-v2',
+        generated: 0,
+      };
+    }
+
     const { model, vectors } = await this.embed(
-      reviews.map((review) => review.reviewText ?? ''),
+      reviewsToEmbed.map((review) => review.reviewText ?? ''),
     );
 
     let generated = 0;
-    for (let i = 0; i < reviews.length; i += 1) {
-      await this.upsertEmbedding(reviews[i].id, model, vectors[i]);
+    for (let i = 0; i < reviewsToEmbed.length; i += 1) {
+      await this.upsertEmbedding(reviewsToEmbed[i].id, model, vectors[i]);
       generated += 1;
     }
 

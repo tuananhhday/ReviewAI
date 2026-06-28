@@ -29,25 +29,66 @@ export class TrendMetricsService {
         avgRating: string | null;
       }>();
 
-    const metrics: TrendMetric[] = [];
-    for (const row of rows) {
-      metrics.push(
-        await this.upsertMetric(
-          hotelId,
-          'review_count',
-          String(row.reviewCount),
-          row.date,
-        ),
-        await this.upsertMetric(
-          hotelId,
-          'avg_rating',
-          row.avgRating ?? '0',
-          row.date,
-        ),
-      );
+    const existing = await this.trendRepository.find({
+      where: {
+        hotelId,
+        aspectId: IsNull(),
+        periodType: 'daily',
+      },
+    });
+
+    const existingMap = new Map<string, TrendMetric>();
+    for (const item of existing) {
+      existingMap.set(`${item.metricName}_${item.periodStart}`, item);
     }
 
-    return { hotelId, sourceDays: rows.length, metrics };
+    const metricsToSave: TrendMetric[] = [];
+
+    for (const row of rows) {
+      const date = row.date;
+
+      const countKey = `review_count_${date}`;
+      let countMetric = existingMap.get(countKey);
+      if (countMetric) {
+        countMetric.metricValue = String(row.reviewCount);
+      } else {
+        countMetric = this.trendRepository.create({
+          hotelId,
+          aspectId: null,
+          metricName: 'review_count',
+          metricValue: String(row.reviewCount),
+          periodType: 'daily',
+          periodStart: date,
+          periodEnd: date,
+        });
+      }
+      metricsToSave.push(countMetric);
+
+      const ratingKey = `avg_rating_${date}`;
+      let ratingMetric = existingMap.get(ratingKey);
+      const ratingVal = row.avgRating ?? '0';
+      if (ratingMetric) {
+        ratingMetric.metricValue = ratingVal;
+      } else {
+        ratingMetric = this.trendRepository.create({
+          hotelId,
+          aspectId: null,
+          metricName: 'avg_rating',
+          metricValue: ratingVal,
+          periodType: 'daily',
+          periodStart: date,
+          periodEnd: date,
+        });
+      }
+      metricsToSave.push(ratingMetric);
+    }
+
+    let savedMetrics: TrendMetric[] = [];
+    if (metricsToSave.length > 0) {
+      savedMetrics = await this.trendRepository.save(metricsToSave);
+    }
+
+    return { hotelId, sourceDays: rows.length, metrics: savedMetrics };
   }
 
   private async upsertMetric(

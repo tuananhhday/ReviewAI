@@ -29,6 +29,7 @@ type PriorityItem = {
   priorityScore: number;
   status: string;
   expected: string;
+  issueClusterId?: string;
 };
 
 interface RecommendationView {
@@ -52,6 +53,7 @@ function mapRecommendationToPriority(item: Recommendation): PriorityItem {
     priorityScore: item.priorityScore,
     status: recommendationStatusLabel[item.status],
     expected: item.expectedOutcome,
+    issueClusterId: item.issueClusterId ?? undefined,
   };
 }
 
@@ -401,12 +403,22 @@ export function PrioritiesHome() {
 
   useEffect(() => {
     let active = true;
+    const urlParams = new URLSearchParams(window.location.search);
+    const issueId = urlParams.get('issueId');
 
     const applyPriorities = (mapped: PriorityItem[], fallback: boolean) => {
       if (!active) return;
       setItems(mapped);
       setUsingFallback(fallback);
-      setSelectedId((prev) => prev ?? mapped[0]?.id ?? null);
+
+      let targetId = mapped[0]?.id ?? null;
+      if (issueId) {
+        const found = mapped.find((item) => item.issueClusterId === issueId);
+        if (found) {
+          targetId = found.id;
+        }
+      }
+      setSelectedId((prev) => prev ?? targetId);
     };
 
     fetch('/api/recommendations')
@@ -435,16 +447,40 @@ export function PrioritiesHome() {
 
   const updateStatus = (status: string) => {
     if (!selected) return;
+    const statusMap: Record<string, string> = {
+      'Mới': 'new',
+      'Đang xử lý': 'in_progress',
+      'Hoàn thành': 'done',
+    };
+    const dbStatus = statusMap[status] || 'new';
+
     setItems((current) => current.map((item) => (item.id === selected.id ? { ...item, status } : item)));
+
+    fetch('/api/recommendations', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: [selected.id], status: dbStatus }),
+    }).catch((err) => console.error('Failed to save status update:', err));
   };
 
   const sorted = useMemo(() => [...items].sort((a, b) => b.priorityScore - a.priorityScore), [items]);
 
   const startTopActions = () => {
-    const ids = new Set(sorted.slice(0, 2).map((item) => item.id));
+    const targetActions = sorted.slice(0, 2).filter((item) => item.status === 'Mới');
+    if (targetActions.length === 0) return;
+
+    const ids = targetActions.map((item) => item.id);
+    const idsSet = new Set(ids);
+
     setItems((current) =>
-      current.map((item) => (ids.has(item.id) && item.status === 'Mới' ? { ...item, status: 'Đang xử lý' } : item)),
+      current.map((item) => (idsSet.has(item.id) ? { ...item, status: 'Đang xử lý' } : item)),
     );
+
+    fetch('/api/recommendations', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids, status: 'in_progress' }),
+    }).catch((err) => console.error('Failed to save batch status update:', err));
   };
 
   return (
@@ -540,23 +576,41 @@ export function PrioritiesHome() {
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <p className="text-xs font-semibold text-slate-500">Kỳ vọng</p>
-                  <p className="mt-1 text-sm font-bold text-emerald-700">{selected.expected}</p>
+                  <p className="mt-1 text-sm font-bold text-emerald-700">{selected.expected.split('\n\n')[0]}</p>
                 </div>
               </div>
-              <div className="mt-4 grid gap-2">
-                {['Mới', 'Đang xử lý', 'Hoàn thành'].map((status) => (
-                  <button
-                    key={status}
-                    type="button"
-                    onClick={() => updateStatus(status)}
-                    className={cx(
-                      'rounded-lg border px-3 py-2 text-sm font-semibold',
-                      statusButtonClass(status, selected.status === status),
-                    )}
-                  >
-                    {status}
-                  </button>
-                ))}
+              <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50/50 p-4">
+                <h3 className="text-sm font-bold text-slate-950">Chi tiết giải pháp & hành động đề xuất</h3>
+                <div className="mt-2 text-sm text-slate-700 whitespace-pre-wrap leading-6">
+                  {selected.expected}
+                </div>
+              </div>
+              <div className="mt-4">
+                <p className="text-xs font-semibold text-slate-500 mb-2">Trạng thái xử lý</p>
+                <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">
+                  {['Mới', 'Đang xử lý', 'Hoàn thành'].map((status) => {
+                    const isActive = selected.status === status;
+                    let activeBg = 'bg-white text-slate-900 shadow-sm';
+                    if (isActive) {
+                      if (status === 'Mới') activeBg = 'bg-amber-500 text-white shadow-sm';
+                      else if (status === 'Đang xử lý') activeBg = 'bg-blue-600 text-white shadow-sm';
+                      else if (status === 'Hoàn thành') activeBg = 'bg-emerald-600 text-white shadow-sm';
+                    }
+                    return (
+                      <button
+                        key={status}
+                        type="button"
+                        onClick={() => updateStatus(status)}
+                        className={cx(
+                          'rounded-md py-2 text-xs font-bold transition-all text-center',
+                          isActive ? activeBg : 'text-slate-600 hover:bg-white/40 hover:text-slate-900',
+                        )}
+                      >
+                        {status}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </>
           ) : (
@@ -585,18 +639,23 @@ export function PrioritiesHome() {
               type="button"
               onClick={() => setSelectedId(item.id)}
               className={cx(
-                'rounded-lg border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-sm',
-                selectedId === item.id ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white',
+                'rounded-lg border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-sm flex flex-col justify-between min-h-[160px]',
+                selectedId === item.id ? 'border-emerald-300 bg-emerald-50/40 shadow-sm' : 'border-slate-200 bg-white',
               )}
             >
-              <div className="flex items-start justify-between gap-2">
-                <p className="text-xs font-semibold text-slate-500">{item.id}</p>
-                <PriorityBadge item={item} />
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-400"># {item.id} · {item.owner}</span>
+                  <PriorityBadge item={item} />
+                </div>
+                <p className="mt-2 font-semibold text-sm leading-snug text-slate-950 line-clamp-2">{item.title}</p>
+                <p className="mt-1.5 text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                  {item.expected.split('\n\n')[0]}
+                </p>
               </div>
-              <p className="mt-2 font-semibold leading-6 text-slate-950">{item.title}</p>
-              <div className="mt-3 flex items-center justify-between text-xs font-semibold text-slate-500">
-                <span>{item.owner}</span>
-                <span className="inline-flex items-center gap-1 text-emerald-700"><TrendingUp className="h-3.5 w-3.5" />{item.expected}</span>
+              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-500">
+                <span className="text-slate-400">Độ khẩn cấp: {item.urgency}/10</span>
+                <span className="text-emerald-700 font-bold">Tác động: {item.impact}/10</span>
               </div>
             </button>
           ))}

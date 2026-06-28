@@ -181,7 +181,6 @@ export class AnalysisService {
       'cham',
       'slow',
       'ồn',
-      'on',
       'noisy',
       'noise',
       'bẩn',
@@ -237,8 +236,15 @@ export class AnalysisService {
       'friendly',
     ];
 
-    const hasNegative = negativeWords.some((word) => text.includes(word));
-    const hasPositive = positiveWords.some((word) => text.includes(word));
+    const hasWord = (src: string, searchWord: string) => {
+      const escaped = searchWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const pattern = `(?<![a-zA-Z0-9\\u00C0-\\u1EF9])${escaped}(?![a-zA-Z0-9\\u00C0-\\u1EF9])`;
+      const regex = new RegExp(pattern, 'i');
+      return regex.test(src);
+    };
+
+    const hasNegative = negativeWords.some((word) => hasWord(text, word));
+    const hasPositive = positiveWords.some((word) => hasWord(text, word));
 
     if (hasNegative && !hasPositive) {
       sentimentLabel = SentimentLabel.NEGATIVE;

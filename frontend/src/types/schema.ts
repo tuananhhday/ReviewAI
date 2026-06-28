@@ -143,6 +143,7 @@ export interface IssueCluster {
   impactScore: number;
   recencyScore: number;
   ratingImpactScore: number;
+  status: string;
 }
 
 export interface ReviewIssueMapping {

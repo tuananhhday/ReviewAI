@@ -73,7 +73,7 @@ class DBService:
         # Determine if we should cast hotel_id to int for postgres
         pg_hotel_id = None
         if hotel_id:
-            if str(hotel_id) in ["test_resort_danang_999", "9086"]:
+            if str(hotel_id) in ["test_resort_danang_999"]:
                 pg_hotel_id = 1
             else:
                 try:
@@ -764,7 +764,7 @@ class DBService:
 
         pg_hotel_id = None
         if hotel_id:
-            if str(hotel_id) in ["test_resort_danang_999", "9086"]:
+            if str(hotel_id) in ["test_resort_danang_999"]:
                 pg_hotel_id = 1
             else:
                 try:
@@ -936,7 +936,7 @@ class DBService:
         
         cursor = conn.cursor(cursor_factory=RealDictCursor)
         pg_hotel_id = None
-        if str(hotel_id) in ["test_resort_danang_999", "9086"]:
+        if str(hotel_id) in ["test_resort_danang_999"]:
             pg_hotel_id = 1
         else:
             try:

@@ -318,7 +318,7 @@ class RetrievalService:
         try:
             cursor = conn.cursor()
             pg_user_hotel_id = None
-            if str(user_hotel_id) in ["test_resort_danang_999", "9086"]:
+            if str(user_hotel_id) in ["test_resort_danang_999"]:
                 pg_user_hotel_id = 1
             else:
                 try:
@@ -348,7 +348,7 @@ class RetrievalService:
         try:
             cursor = conn.cursor()
             pg_user_hotel_id = None
-            if str(user_hotel_id) in ["test_resort_danang_999", "9086"]:
+            if str(user_hotel_id) in ["test_resort_danang_999"]:
                 pg_user_hotel_id = 1
             else:
                 try:
@@ -406,7 +406,7 @@ class RetrievalService:
         
         pg_hotel_id = None
         if hotel_id:
-            if str(hotel_id) in ["test_resort_danang_999", "9086"]:
+            if str(hotel_id) in ["test_resort_danang_999"]:
                 pg_hotel_id = 1
             else:
                 try:

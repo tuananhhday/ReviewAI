@@ -45,3 +45,30 @@ async function buildMockRecommendations() {
       : undefined,
   }));
 }
+
+export async function updateRecommendationsStatus(
+  ids: string[],
+  status: string,
+): Promise<ServiceResult<{ success: boolean }>> {
+  const hotelId = getBackendHotelId();
+
+  if (isBackendConfigured() && hotelId) {
+    try {
+      await Promise.all(
+        ids.map((id) =>
+          fetchBackend<unknown>(`/api/recommendations/${id}/status`, {
+            method: 'PATCH',
+            auth: true,
+            body: JSON.stringify({ status }),
+          }),
+        ),
+      );
+      return backendResult({ success: true });
+    } catch (error) {
+      throw error;
+    }
+  }
+
+  return mockResult({ success: true });
+}
+
