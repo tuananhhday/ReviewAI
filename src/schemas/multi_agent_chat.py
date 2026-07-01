@@ -30,9 +30,12 @@ class MultiAgentChatResponse(BaseModel):
     answer: str
     intent: str = "GENERAL"
     agent_path: list[str] = Field(default_factory=list)
+    agentPath: list[str] = Field(default_factory=list)
     evidence: list[EvidenceItem] = Field(default_factory=list)
     actions: list[dict] = Field(default_factory=list)
     validation: ValidationResult
-    trace_id: str
-    latency_ms: int
+    trace_id: str = ""
+    traceId: str = ""
+    latency_ms: int = 0
+    latencyMs: int = 0
     metadata: dict = Field(default_factory=dict)

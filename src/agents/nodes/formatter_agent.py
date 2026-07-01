@@ -15,6 +15,14 @@ _FAST_PATH_INTENTS = {
     "EVIDENCE_QUOTES",
     "COMPETITOR_LIST",
     "ACTION_RECOMMENDATION",
+    "HOTEL_ISSUES",
+    "COMPETITOR_COMPARISON",
+    "NEGATIVE_REVIEWS",
+    "POSITIVE_ASPECTS",
+    "POSITIVE_REVIEWS",
+    "ASPECT_ANALYSIS",
+    "REVIEW_REPLY",
+    "GENERAL",
 }
 
 # Extended greeting keywords
@@ -24,7 +32,7 @@ _GREETING_KEYWORDS = [
 ]
 
 # LLM timeout for formatter (seconds)
-_LLM_TIMEOUT = 8.0
+_LLM_TIMEOUT = 25.0
 
 
 async def formatter_agent(state: AgentState) -> dict:
@@ -43,6 +51,8 @@ async def formatter_agent(state: AgentState) -> dict:
     query = state.get("query", "") or state.get("raw_query", "")
     messages = state.get("messages", [])
     blocked = state.get("blocked", False)
+
+    logger.info(f"Multi-Agent [Formatter] Entry: intent={intent}, query='{query}', response='{response}'")
 
     q_lower = query.lower().strip()
 
@@ -69,6 +79,25 @@ async def formatter_agent(state: AgentState) -> dict:
             "agent_path": new_path,
             "latency": new_latency
         }
+
+    # ── Fallback for other GENERAL queries (e.g. Dữ liệu này có đáng tin không?) ──
+    if intent == "GENERAL" and not response:
+        from langchain_core.messages import SystemMessage, HumanMessage
+        try:
+            llm = get_llm()
+            persona_prompt = (
+                "Bạn là ReviewAI, trợ lý phân tích dữ liệu và tư vấn vận hành cấp cao dành riêng cho QUẢN LÝ KHÁCH SẠN.\n"
+                "Hãy trả lời câu hỏi giao tiếp hoặc câu hỏi chung của người dùng một cách ngắn gọn, chuyên nghiệp và thân thiện.\n"
+                "Tuyệt đối KHÔNG chào hỏi xã giao kiểu 'Kính chào Quý khách'. Trả lời bằng tiếng Việt."
+            )
+            llm_response = await asyncio.wait_for(
+                llm.ainvoke([SystemMessage(content=persona_prompt), HumanMessage(content=query)]),
+                timeout=15.0
+            )
+            response = str(llm_response.content).strip()
+        except Exception as e:
+            logger.warning(f"Failed to generate answer for GENERAL query: {e}")
+            response = "Tôi là trợ lý ReviewAI, tôi chưa thể trả lời câu hỏi này. Hãy thử hỏi về các phàn nàn hoặc tóm tắt review của khách sạn."
 
     # ── Fast exit: blocked / empty / fallback ────────────────────────────
     if blocked or not response or response in (

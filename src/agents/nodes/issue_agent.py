@@ -146,22 +146,21 @@ async def issue_agent(state: AgentState) -> dict:
             }
 
         # 2. Get issue clusters from DB
-        raw_clusters = DBService.get_issue_clusters(hotel_id)
+        raw_clusters = await asyncio.to_thread(DBService.get_issue_clusters, hotel_id)
         matching_clusters = [c for c in raw_clusters if _cluster_matches_aspect(c, aspect)]
         selected_clusters = matching_clusters if aspect else raw_clusters
 
-        # 3. Fetch review evidence for the requested aspect. This also acts as
-        # a fallback when issue clusters have not been pre-computed.
-        negative_reviews = []
-        if aspect or not selected_clusters:
-            negative_reviews = DBService.hybrid_retrieval(
-                hotel_id=hotel_id,
-                query_text=query or "phàn nàn chê lỗi dịch vụ tệ kém thất vọng hỏng",
-                aspect=aspect,
-                rating_threshold=6.5,
-                limit=5,
-                user_hotel_id=hotel_id
-            )
+        # 3. Fetch review evidence for the requested aspect. Always retrieve
+        # some reviews to make sure we have actual quote evidence in state/context.
+        negative_reviews = await asyncio.to_thread(
+            DBService.hybrid_retrieval,
+            hotel_id=hotel_id,
+            query_text=query or "phàn nàn chê lỗi dịch vụ tệ kém thất vọng hỏng",
+            aspect=aspect,
+            rating_threshold=6.5,
+            limit=5,
+            user_hotel_id=hotel_id
+        )
 
         # 4. Formulate grounded context for LLM
         context_parts = []
@@ -284,10 +283,10 @@ async def issue_agent(state: AgentState) -> dict:
             try:
                 llm_response = await asyncio.wait_for(
                     llm.ainvoke(messages_payload),
-                    timeout=12.0
+                    timeout=45.0
                 )
                 ans = str(llm_response.content)
-            except TimeoutError:
+            except (asyncio.TimeoutError, TimeoutError):
                 logger.warning("Multi-Agent [Issue Agent]: LLM timed out, using fallback.")
                 ans = _grounded_fallback_answer(intent, aspect, selected_clusters, negative_reviews)
             except Exception as llm_error:

@@ -311,6 +311,8 @@ class ChatbotPipelineService:
         """Module 3: Build structured grounded context from database data instead of raw context."""
         context_parts = []
         intent = intent_filters.intent
+        if intent == "POSITIVE_REVIEWS":
+            intent = "POSITIVE_ASPECTS"
 
         # Add basic hotel info if present in legacy_context
         hotel_info = []
@@ -328,12 +330,73 @@ class ChatbotPipelineService:
         if "total_count" in db_data:
             context_parts.append(f"- Tổng số đánh giá tiêu cực (rating <= {db_data.get('rating_threshold', 6.5)}) hiện có trong hệ thống của khách sạn: {db_data['total_count']}")
 
-        if "compressed_context" in db_data and intent in ["NEGATIVE_REVIEWS", "POSITIVE_ASPECTS", "ASPECT_ANALYSIS", "EVIDENCE_QUOTES"]:
+        if "compressed_context" in db_data and intent in ["NEGATIVE_REVIEWS", "POSITIVE_ASPECTS", "POSITIVE_REVIEWS", "ASPECT_ANALYSIS", "EVIDENCE_QUOTES"]:
             context_parts.append("- Tóm tắt các ý chính và trích dẫn nổi cộm từ dữ liệu đánh giá:")
             context_parts.append(db_data["compressed_context"])
             return "\n".join(context_parts)
 
-        if intent == "REVIEW_COUNT":
+        if intent == "SUMMARY_TODAY":
+            context_parts.append(f"- Số review mới hôm nay: {db_data.get('today_count', 0)}")
+            context_parts.append(f"- Ngày review mới nhất trong hệ thống: {db_data.get('latest_date', 'N/A')}")
+            context_parts.append(f"- Ngày đang được tóm tắt: {db_data.get('target_date', 'N/A')}")
+            context_parts.append(f"- Tổng review của ngày tóm tắt: {db_data.get('total_reviews', 0)}")
+            context_parts.append(f"- Rating trung bình của ngày tóm tắt: {db_data.get('average_rating', 0.0)}/10")
+            context_parts.append(f"- Nền tảng có nhiều review nhất ngày tóm tắt: {db_data.get('top_platform', 'Unknown')}")
+            context_parts.append(f"- Sentiment counts ngày tóm tắt: {json.dumps(db_data.get('sentiment_counts', {}))}")
+            
+            att_revs = db_data.get("attention_reviews", [])
+            if att_revs:
+                context_parts.append("- Danh sách review cần chú ý ngày hôm đó:")
+                for idx, r in enumerate(att_revs):
+                    context_parts.append(
+                        f"  + [ID: {r.get('review_id')} | Platform: {r.get('platform')} | Rating: {r.get('rating')}/10 | Ngày: {r.get('review_date')}] \"{r.get('review_text')}\""
+                    )
+
+        elif intent == "SUMMARY_LATEST" or intent == "EVIDENCE_QUOTES":
+            reviews = db_data.get("reviews", [])
+            context_parts.append(f"- Tìm thấy {len(reviews)} đánh giá mới gần đây:")
+            for idx, r in enumerate(reviews):
+                context_parts.append(
+                    f"  {idx + 1}. [ID: {r.get('review_id')} | Platform: {r.get('platform')} | Rating: {r.get('rating')}/10 | Ngày: {r.get('review_date')}]\n"
+                    f"     Nội dung: \"{r.get('review_text')}\""
+                )
+
+        elif intent == "HOTEL_ISSUES":
+            issues = db_data.get("issues", [])
+            context_parts.append(f"- Danh sách các vấn đề nổi cộm lặp lại cần cải thiện:")
+            for idx, issue in enumerate(issues):
+                context_parts.append(
+                    f"  {idx + 1}. Cụm lỗi: {issue.get('cluster_name')} | Tần suất: {issue.get('review_count')} lần "
+                    f"| Mức độ nghiêm trọng: {issue.get('severity_level')} | Điểm tác động/ưu tiên: {issue.get('impact_score')} | Trạng thái: {issue.get('status')}"
+                )
+                context_parts.append(f"     Tóm tắt sự cố: {issue.get('cluster_summary')}")
+                evs = issue.get("evidences", [])
+                if evs:
+                    context_parts.append("     Đánh giá tiêu biểu làm dẫn chứng:")
+                    for ev in evs:
+                        context_parts.append(
+                            f"       + [ID: {ev.get('review_id')} | Platform: {ev.get('platform')} | Rating: {ev.get('rating')}/10 | Ngày: {ev.get('review_date')}] \"{ev.get('review_text')}\""
+                        )
+
+        elif intent == "ACTION_RECOMMENDATION":
+            recs = db_data.get("recommendations", [])
+            context_parts.append(f"- Các đề xuất hành động cải thiện vận hành:")
+            for idx, r in enumerate(recs):
+                context_parts.append(
+                    f"  {idx + 1}. Đề xuất: {r.get('title')} | Mức độ ưu tiên: {r.get('priority_level')} "
+                    f"| Tác động kỳ vọng: {r.get('expected_impact_score')} | Nỗ lực: {r.get('estimated_effort')} | Bộ phận phụ trách: {r.get('owner_team')}"
+                )
+                context_parts.append(f"     Chi tiết: {r.get('action_detail')}")
+
+        elif intent == "COMPETITOR_LIST":
+            comps = db_data.get("competitors", [])
+            context_parts.append(f"- Danh sách đối thủ cạnh tranh đã đăng ký:")
+            for idx, comp in enumerate(comps):
+                context_parts.append(
+                    f"  {idx + 1}. Đối thủ: {comp.get('name')} | Địa chỉ: {comp.get('address')} | Số sao: {comp.get('star_rating')}"
+                )
+
+        elif intent == "REVIEW_COUNT":
             context_parts.append(f"- Tổng số review: {db_data.get('totalReviews', 'chưa có dữ liệu')}")
             context_parts.append(f"- Số review đã phân tích: {db_data.get('analyzedReviews', 'chưa có dữ liệu')}")
             context_parts.append(f"- Điểm rating trung bình: {db_data.get('averageRating', 'chưa có dữ liệu')}/10")
@@ -358,13 +421,6 @@ class ChatbotPipelineService:
             for idx, asp in enumerate(aspects):
                 context_parts.append(f"  {idx + 1}. Cảm xúc: {asp.get('sentiment_label')} | Điểm cảm xúc: {asp.get('sentiment_score')}")
                 context_parts.append(f"     Lý do/Trích dẫn: \"{asp.get('reason')}\"")
-
-        elif intent == "EVIDENCE_QUOTES":
-            reviews = db_data.get("reviews", [])
-            context_parts.append(f"- Bằng chứng trích dẫn gốc từ {len(reviews)} reviews:")
-            for idx, r in enumerate(reviews):
-                context_parts.append(f"  {idx + 1}. Review ID: {r.get('review_id')} | Rating: {r.get('rating')}/10 | Platform: {r.get('platform')}")
-                context_parts.append(f"     Nội dung: \"{r.get('review_text')}\"")
 
         elif intent == "REVIEW_REPLY":
             # Pass input parameters to LLM

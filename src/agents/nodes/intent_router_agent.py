@@ -16,7 +16,7 @@ def _detect_aspect(query: str) -> str | None:
     q = query.lower()
     if any(k in q for k in ["nhân viên", "nhan vien", "phục vụ", "phuc vu", "lễ tân", "le tan", "staff"]):
         return "Service.Staff"
-    if any(k in q for k in ["phòng", "phong", "room", "giường", "giuong", "toilet", "wifi", "buồng"]):
+    if any(k in q for k in ["phòng", "phong", "room", "giường", "giuong", "toilet", "wifi", "buồng", "ồn", "tiếng ồn", "noise", "cách âm", "cach am", "noisy"]):
         return "Room.Amenities"
     if any(k in q for k in ["vệ sinh", "ve sinh", "sạch", "sach", "bẩn", "ban"]):
         return "Cleanliness.Security"
@@ -109,7 +109,8 @@ def rule_based_router(query: str, has_history: bool) -> dict | None:
         "khách sạn đang bị chê gì", "lỗi vận hành", "vấn đề nổi bật",
         "khách chê gì nhiều nhất", "vấn đề khách sạn", "điểm yếu", "vấn đề tệ",
         "nhược điểm", "cụm lỗi", "nhóm lỗi", "lỗi phổ biến", "vấn đề lặp lại",
-        "lặp đi lặp lại", "phàn nàn lặp lại", "gặp nhiều nhất"
+        "lặp đi lặp lại", "phàn nàn lặp lại", "gặp nhiều nhất", "phàn nàn",
+        "phàn nàn nhiều nhất", "bị phàn nàn", "khách phàn nàn"
     ]
     if any(k in q for k in issue_keywords):
         return _make("HOTEL_ISSUES")

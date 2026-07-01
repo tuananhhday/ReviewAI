@@ -39,7 +39,7 @@ const PROXY_ROUTES = [
   { path: '/api/dashboard', label: 'dashboard' },
 ];
 
-const PAGES = ['/dashboard', '/reviews', '/recurring-issues', '/priorities', '/trends', '/reviews/import', '/ai-assistant'];
+const PAGES = ['/dashboard', '/reviews', '/recurring-issues', '/priorities', '/reviews/import', '/ai-assistant'];
 
 const color = {
   green: (s) => `\x1b[32m${s}\x1b[0m`,
@@ -90,14 +90,14 @@ async function testBackendDirect() {
   if (!login.ok || !login.response.ok) {
     const reason = login.ok ? `HTTP ${login.response.status}` : login.error.message;
     record('POST /api/auth/login', false, `${reason} (backend treated as offline)`, { warn: true });
-    return;
+    return null;
   }
 
   const data = await login.response.json().catch(() => ({}));
   const token = data.accessToken ?? data.access_token ?? null;
   if (!token) {
     record('POST /api/auth/login', false, 'no accessToken in response');
-    return;
+    return null;
   }
   record('POST /api/auth/login', true, 'token received');
   backendOnline = true;
@@ -113,13 +113,18 @@ async function testBackendDirect() {
     const reason = orgs.ok ? `HTTP ${orgs.response.status}` : orgs.error.message;
     record('GET /api/organizations (auth)', false, reason);
   }
+  return token;
 }
 
-async function testProxyRoutes() {
+async function testProxyRoutes(token) {
   section('Layer 2 · Frontend proxy routes (x-data-source)');
 
   for (const route of PROXY_ROUTES) {
-    const res = await request(`${FRONTEND_URL}${route.path}`);
+    const headers = {};
+    if (token) {
+      headers['Cookie'] = `reviewai-auth-token=${encodeURIComponent(token)}`;
+    }
+    const res = await request(`${FRONTEND_URL}${route.path}`, { headers });
     if (!res.ok) {
       record(`GET ${route.path}`, false, res.error.message);
       continue;
@@ -149,11 +154,15 @@ async function testProxyRoutes() {
   }
 }
 
-async function testPages() {
+async function testPages(token) {
   section('Layer 3 · Frontend pages render');
 
   for (const page of PAGES) {
-    const res = await request(`${FRONTEND_URL}${page}`);
+    const headers = {};
+    if (token) {
+      headers['Cookie'] = `reviewai-auth-token=${encodeURIComponent(token)}`;
+    }
+    const res = await request(`${FRONTEND_URL}${page}`, { headers });
     if (!res.ok) {
       record(`GET ${page}`, false, res.error.message);
       continue;
@@ -192,9 +201,9 @@ async function main() {
   console.log(color.dim(`  frontend: ${FRONTEND_URL}`));
   if (EXPECT_SOURCE) console.log(color.dim(`  expecting source: ${EXPECT_SOURCE}`));
 
-  await testBackendDirect();
-  await testProxyRoutes();
-  await testPages();
+  const token = await testBackendDirect();
+  await testProxyRoutes(token);
+  await testPages(token);
   reportDataSource();
 
   const failed = results.filter((r) => !r.ok && !r.warn);

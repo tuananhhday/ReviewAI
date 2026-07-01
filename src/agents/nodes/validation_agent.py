@@ -57,12 +57,12 @@ async def validation_agent(state: AgentState) -> dict:
                 
         # Rule 2: NEGATIVE_REVIEWS / POSITIVE_REVIEWS / ASPECT_ANALYSIS / EVIDENCE_QUOTES
         elif intent in ["NEGATIVE_REVIEWS", "POSITIVE_REVIEWS", "ASPECT_ANALYSIS", "EVIDENCE_QUOTES"]:
-            # Check if there is any review quote in evidence
-            has_quote = any(ev.get("type") == "review_quote" for ev in evidence)
-            if not has_quote:
+            # Check if there is any review quote or stat in evidence, or if we retrieved reviews
+            has_evidence = any(ev.get("type") in ["review_quote", "stat"] for ev in evidence) or len(retrieved_reviews) > 0
+            if not has_evidence:
                 validation_passed = False
                 confidence_score = 0.4
-                warnings.append("Không tìm thấy evidence review phù hợp")
+                warnings.append("Không tìm thấy evidence review hay thống kê phù hợp")
                 final_answer = (
                     "Hiện tại hệ thống chưa tìm thấy đủ dữ liệu review phù hợp để kết luận. "
                     "Anh/chị có thể thử mở rộng khoảng thời gian hoặc bỏ bớt bộ lọc."

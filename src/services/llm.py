@@ -51,18 +51,59 @@ class FallbackLLM:
 def get_llm(model_name: str = None, temperature: float = None) -> Any:
     settings = get_settings()
     
-    # Use OpenAI API exclusively
-    api_key = settings.openai_api_key if settings.openai_api_key and not settings.openai_api_key.startswith("your-key-here") else os.environ.get("OPENAI_API_KEY", "")
-    
-    # Prioritize explicitly passed model_name, falling back to settings.model_name and then gpt-4o-mini
     selected_model = model_name or settings.model_name or "gpt-4o-mini"
     selected_temp = settings.llm_temperature if temperature is None else temperature
     
-    return ChatOpenAI(
-        model=selected_model,
-        api_key=api_key,
-        temperature=selected_temp,
-    )
+    llms = []
+    
+    # 1. Primary OpenAI API Key
+    openai_key = settings.openai_api_key if settings.openai_api_key and not settings.openai_api_key.startswith("your-key-here") else os.environ.get("OPENAI_API_KEY", "")
+    if openai_key:
+        llms.append(
+            ChatOpenAI(
+                model=selected_model,
+                api_key=openai_key,
+                temperature=selected_temp,
+                timeout=30.0,
+                max_retries=0  # Fail fast to trigger fallback immediately
+            )
+        )
+        
+    # 2. Secondary OpenAI API Key (Review Mind key)
+    secondary_key = os.environ.get("REVIEW_OPENAI_API_KEY", "")
+    if secondary_key and secondary_key != openai_key:
+        llms.append(
+            ChatOpenAI(
+                model=selected_model,
+                api_key=secondary_key,
+                temperature=selected_temp,
+                timeout=30.0,
+                max_retries=0
+            )
+        )
+        
+    # 3. OpenRouter Fallback
+    openrouter_key = settings.openrouter_api_key or os.environ.get("OPENROUTER_API_KEY", "")
+    if openrouter_key and not openrouter_key.startswith("your-key-here"):
+        or_model = settings.openrouter_model or os.environ.get("OPENROUTER_MODEL") or "openai/gpt-4.1-nano"
+        llms.append(
+            ChatOpenAI(
+                model=or_model,
+                api_key=openrouter_key,
+                base_url="https://openrouter.ai/api/v1",
+                temperature=selected_temp,
+                timeout=30.0,
+                max_retries=0
+            )
+        )
+        
+    if not llms:
+        # Fallback to default empty constructor so it reads from environment standard keys
+        return ChatOpenAI(model=selected_model, temperature=selected_temp)
+        
+    if len(llms) > 1:
+        return FallbackLLM(llms)
+    return llms[0]
 
 
 def is_api_key_or_quota_error(e: Exception) -> bool:

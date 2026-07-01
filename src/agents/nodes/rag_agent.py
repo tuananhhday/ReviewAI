@@ -112,7 +112,8 @@ async def rag_agent(state: AgentState) -> dict:
         if extracted_hotel_id:
             # Query reviews
             try:
-                relevant_reviews = DBService.hybrid_retrieval(
+                relevant_reviews = await asyncio.to_thread(
+                    DBService.hybrid_retrieval,
                     hotel_id=extracted_hotel_id,
                     query_text=query_text,
                     aspect=aspect,
@@ -128,21 +129,34 @@ async def rag_agent(state: AgentState) -> dict:
             # Query negative stats
             if intent == "NEGATIVE_REVIEWS":
                 try:
-                    negative_reviews_stats = DBService.query_data(extracted_hotel_id, "NEGATIVE_REVIEWS", filters)
+                    negative_reviews_stats = await asyncio.to_thread(
+                        DBService.query_data,
+                        extracted_hotel_id,
+                        "NEGATIVE_REVIEWS",
+                        filters
+                    )
                 except Exception as e:
                     logger.warning(f"NEGATIVE_REVIEWS stats failed: {e}")
 
             # Query issues clusters — only for relevant intents
             if intent in ("ISSUE_CLUSTER", "ACTION_RECOMMENDATION"):
                 try:
-                    issue_clusters = DBService.get_issue_clusters(extracted_hotel_id)
+                    issue_clusters = await asyncio.to_thread(
+                        DBService.get_issue_clusters,
+                        extracted_hotel_id
+                    )
                 except Exception as e:
                     logger.warning(f"get_issue_clusters failed: {e}")
 
             # Query competitor data
             if intent == "COMPETITOR_COMPARISON":
                 try:
-                    comp_data = DBService.query_data(extracted_hotel_id, "COMPETITOR_COMPARISON", filters)
+                    comp_data = await asyncio.to_thread(
+                        DBService.query_data,
+                        extracted_hotel_id,
+                        "COMPETITOR_COMPARISON",
+                        filters
+                    )
                     competitor_comparisons = comp_data.get("competitor_comparisons", [])
                 except Exception as e:
                     logger.warning(f"COMPETITOR_COMPARISON failed: {e}")
@@ -376,7 +390,7 @@ async def rag_agent(state: AgentState) -> dict:
         try:
             llm_response = await asyncio.wait_for(
                 llm.ainvoke(messages_payload),
-                timeout=15.0
+                timeout=45.0
             )
             draft_answer = str(llm_response.content)
         except asyncio.TimeoutError:

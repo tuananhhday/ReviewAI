@@ -251,11 +251,14 @@ async def chat_multi_agent(request: MultiAgentChatRequest):
             answer=answer,
             intent=intent,
             agent_path=agent_path,
+            agentPath=agent_path,
             evidence=evidence_list,
             actions=actions if actions else [],
             validation=validation_result,
             trace_id=session_id,
+            traceId=session_id,
             latency_ms=latency_ms,
+            latencyMs=latency_ms,
             metadata=resp_metadata
         )
     except HTTPException:

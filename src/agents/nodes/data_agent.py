@@ -1,11 +1,39 @@
 import time
 import logging
 import datetime
+import asyncio
 from src.agents.state import AgentState, append_agent_path, add_latency, add_error
 from src.services.db_service import DBService
 from src.utils.cache import stats_cache, make_cache_key
 
 logger = logging.getLogger("ReviewMind-Data-Agent")
+
+
+def _fetch_own_recommendations(hotel_id):
+    import psycopg2.extras
+    from src.services.db_service import DBService
+    conn = DBService.get_connection()
+    if not conn:
+        return []
+    try:
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor if psycopg2 else None)
+        cursor.execute(
+            """
+            SELECT id, title, action_detail, priority_level, expected_impact_score, estimated_effort, owner_team, status
+            FROM recommendations
+            WHERE hotel_id = %s
+            ORDER BY expected_impact_score DESC
+            """,
+            (str(hotel_id),)
+        )
+        return [dict(row) for row in cursor.fetchall()]
+    except Exception as e:
+        logging.getLogger("ReviewMind-Data-Agent").warning(f"Failed to fetch recommendations: {e}")
+        return []
+    finally:
+        if 'cursor' in locals():
+            cursor.close()
+        conn.close()
 
 
 async def data_agent(state: AgentState) -> dict:
@@ -55,114 +83,141 @@ async def data_agent(state: AgentState) -> dict:
         today_str = datetime.date.today().strftime("%Y-%m-%d")
         
         # 2. Process based on intent
-        if intent == "SUMMARY_TODAY":
-            # Check review stats today
-            today_stats = DBService.get_today_review_stats(hotel_id, today_str)
-            today_count = today_stats.get("today_count", 0)
+        if intent in ("SUMMARY_TODAY", "SUMMARY_LATEST"):
+            # Check review stats today or fallback
+            if intent == "SUMMARY_TODAY":
+                today_stats = await asyncio.to_thread(DBService.get_today_review_stats, hotel_id, today_str)
+                today_count = today_stats.get("today_count", 0)
+            else:
+                today_count = 0
+                today_stats = {}
+                
+            latest_date = await asyncio.to_thread(DBService.get_latest_review_date, hotel_id)
+            latest_reviews = await asyncio.to_thread(DBService.get_latest_reviews, hotel_id, limit=5)
             
-            if today_count > 0:
-                # We have reviews today
-                avg_rating = today_stats.get("average_rating", 0.0)
-                neg_cnt = today_stats.get("negative_count", 0)
-                pos_cnt = today_stats.get("positive_count", 0)
-                neu_cnt = today_stats.get("neutral_count", 0)
-                plat_bd = today_stats.get("platform_breakdown", {})
+            # Fetch issue clusters & recommendations
+            issue_clusters = await asyncio.to_thread(DBService.get_issue_clusters, hotel_id)
+            
+            recs = []
+            try:
+                recs = await asyncio.to_thread(_fetch_own_recommendations, hotel_id)
+            except Exception as rec_err:
+                logger.warning(f"Failed to fetch recommendations in data_agent: {rec_err}")
                 
-                ans_parts = [
-                    f"### TÓM TẮT ĐÁNH GIÁ HÔM NAY ({today_str}):",
-                    f"  - **Số lượng đánh giá hôm nay**: {today_count}",
-                    f"  - **Rating trung bình**: {avg_rating}/10",
-                    f"  - **Tích cực**: {pos_cnt} | Tiêu cực: {neg_cnt} | Trung lập: {neu_cnt}"
-                ]
-                if plat_bd:
-                    ans_parts.append("\n**Theo nền tảng:**")
-                    for p, c in plat_bd.items():
-                        ans_parts.append(f"  - {p}: {c} review(s)")
-                ans = "\n".join(ans_parts)
-                
+            # Build stats state for return
+            if intent == "SUMMARY_TODAY" and today_count > 0:
                 stats_state = {
                     "today_count": today_count,
-                    "average_rating": avg_rating,
-                    "negative_count": neg_cnt,
-                    "positive_count": pos_cnt,
-                    "neutral_count": neu_cnt,
-                    "platform_breakdown": plat_bd,
+                    "average_rating": today_stats.get("average_rating", 0.0),
+                    "negative_count": today_stats.get("negative_count", 0),
+                    "positive_count": today_stats.get("positive_count", 0),
+                    "neutral_count": today_stats.get("neutral_count", 0),
+                    "platform_breakdown": today_stats.get("platform_breakdown", {}),
                     "latest_review_date": today_str,
-                    "message_type": "TODAY_REVIEWS"
+                    "message_type": "TODAY_REVIEWS",
+                    "latest_reviews": latest_reviews
                 }
-                
-                evidence_mapped = [{
-                    "type": "stat",
-                    "source_table": "reviews",
-                    "metric": "today_reviews",
-                    "value": today_count,
-                    "filter": {"date": today_str}
-                }]
             else:
-                # today_count == 0: Fallback to latest review date
-                latest_date = DBService.get_latest_review_date(hotel_id)
-                latest_reviews = DBService.get_latest_reviews(hotel_id, limit=5)
-                
                 stats_state = {
                     "today_count": 0,
                     "latest_review_date": latest_date,
                     "latest_reviews": latest_reviews,
-                    "message_type": "NO_REVIEW_TODAY_WITH_LATEST_FALLBACK"
+                    "message_type": "NO_REVIEW_TODAY_WITH_LATEST_FALLBACK" if intent == "SUMMARY_TODAY" else "LATEST_REVIEWS"
                 }
                 
-                # Build fallback answer
+            # Build grounded context for LLM
+            context_parts = []
+            context_parts.append("### THỐNG KÊ REVIEW:")
+            if intent == "SUMMARY_TODAY" and today_count > 0:
+                context_parts.append(f"  - Số review mới hôm nay ({today_str}): {today_count}")
+                context_parts.append(f"  - Điểm rating trung bình hôm nay: {today_stats.get('average_rating')}/10")
+                context_parts.append(f"  - Phân bổ cảm xúc: Tích cực: {today_stats.get('positive_count')} | Tiêu cực: {today_stats.get('negative_count')} | Trung lập: {today_stats.get('neutral_count')}")
+                if today_stats.get("platform_breakdown"):
+                    context_parts.append(f"  - Phân bổ theo nền tảng: {today_stats.get('platform_breakdown')}")
+            else:
+                context_parts.append(f"  - Hôm nay ({today_str}) chưa có review mới.")
                 if latest_date:
-                    ans_parts = [
-                        "Hôm nay chưa có review mới trong dữ liệu của khách sạn này.",
-                        f"Dữ liệu review mới nhất trong hệ thống là ngày {latest_date}.",
-                        "\nTóm tắt nhanh theo dữ liệu gần nhất để anh/chị vẫn nắm được tình hình:",
-                    ]
-                    # List some latest reviews as context
-                    for i, rev in enumerate(latest_reviews, 1):
-                        txt_snippet = rev["review_text"][:120].strip() + "..."
-                        ans_parts.append(f"{i}. [ID: {rev['review_id']} | Platform: {rev['platform']} | Rating: {rev['rating']}/10] \"{txt_snippet}\"")
-                    
-                    ans_parts.append("\nLưu ý: phần tóm tắt trên dựa trên dữ liệu gần nhất trong hệ thống, không phải review phát sinh trong hôm nay.")
-                    ans = "\n".join(ans_parts)
-                else:
-                    ans = (
-                        "Hôm nay chưa có review mới trong dữ liệu của khách sạn này.\n"
-                        "Hiện tại chưa có bất kỳ dữ liệu đánh giá nào của khách sạn này được ghi nhận trong hệ thống."
+                    context_parts.append(f"  - Ngày có review mới nhất trong hệ thống: {latest_date}")
+            
+            if latest_reviews:
+                context_parts.append("\n### ĐÁNH GIÁ GẦN NHẤT LÀM DẪN CHỨNG:")
+                for idx, r in enumerate(latest_reviews, 1):
+                    context_parts.append(
+                        f"  {idx}. [ID: {r.get('review_id')} | Platform: {r.get('platform')} | Rating: {r.get('rating')}/10 | Ngày: {r.get('review_date')}]\n"
+                        f"     Nội dung: \"{r.get('review_text')}\""
                     )
-                
-                evidence_mapped = []
-                for r in latest_reviews:
-                    evidence_mapped.append({
-                        "type": "review_quote",
-                        "review_id": str(r["review_id"]),
-                        "platform": r["platform"],
-                        "rating": float(r["rating"]),
-                        "review_date": str(r["review_date"]),
-                        "quote": r["review_text"][:150],
-                        "source_table": "reviews"
-                    })
+            
+            if issue_clusters:
+                context_parts.append("\n### CỤM LỖI VẬN HÀNH HIỆN TẠI:")
+                for idx, c in enumerate(issue_clusters[:3], 1):
+                    context_parts.append(
+                        f"  {idx}. Cụm lỗi: {c.get('cluster_name')} | Tần suất: {c.get('review_count')} lần "
+                        f"| Mức độ nghiêm trọng: {c.get('severity_level')} | Điểm ưu tiên: {c.get('priority_score') or c.get('impact_score') or 0.0}\n"
+                        f"     Tóm tắt: {c.get('cluster_summary') or c.get('issue_summary')}"
+                    )
                     
-        elif intent == "SUMMARY_LATEST":
-            latest_date = DBService.get_latest_review_date(hotel_id)
-            latest_reviews = DBService.get_latest_reviews(hotel_id, limit=5)
+            if recs:
+                context_parts.append("\n### ĐỀ XUẤT HÀNH ĐỘNG CẢI THIỆN:")
+                for idx, r in enumerate(recs[:3], 1):
+                    context_parts.append(
+                        f"  {idx}. Đề xuất: {r.get('title')} | Ưu tiên: {r.get('priority_level')} | Phụ trách: {r.get('owner_team')}\n"
+                        f"     Chi tiết: {r.get('action_detail')}"
+                    )
+                    
+            grounded_context = "\n".join(context_parts)
             
-            stats_state = {
-                "latest_review_date": latest_date,
-                "latest_reviews": latest_reviews
-            }
+            # Setup prompt and call LLM
+            from src.services.llm import get_llm
+            from langchain_core.messages import SystemMessage, HumanMessage
             
-            if latest_date:
-                ans_parts = [
-                    f"### TÓM TẮT ĐÁNH GIÁ MỚI NHẤT (Ngày {latest_date}):",
-                    "Dưới đây là danh sách các đánh giá mới nhất của khách sạn để anh/chị theo dõi:"
-                ]
+            llm = get_llm()
+            
+            prompt_persona = (
+                "Bạn là ReviewAI, trợ lý phân tích dữ liệu và tư vấn vận hành cấp cao dành riêng cho QUẢN LÝ KHÁCH SẠN.\n"
+                "Hãy viết một báo cáo tóm tắt tình hình dữ liệu đánh giá của khách sạn theo đúng cấu trúc yêu cầu.\n\n"
+                "QUY TẮC CẤU TRÚC PHẢN HỒI (BẮT BUỘC TUÂN THỦ MỖI KHI TÓM TẮT HÔM NAY/GẦN NHẤT):\n"
+                "Tóm tắt nhanh hôm nay:\n"
+                "1. Tình trạng dữ liệu\n"
+                "   - Nêu rõ có bao nhiêu review mới hôm nay. Nếu không có review hôm nay, bắt buộc viết nguyên văn câu: 'Hôm nay chưa có review mới trong dữ liệu. Đánh giá mới nhất trong hệ thống là ngày [ngày review mới nhất]'.\n"
+                "2. KPI chính\n"
+                "   - Nêu tổng số review mới, rating trung bình, phân bổ cảm xúc, platform nhiều review nhất nếu có.\n"
+                "3. Vấn đề nổi bật\n"
+                "   - Liệt kê tối đa 3 cụm lỗi vận hành lớn nhất kèm tần suất và mức độ ưu tiên, bộ phận chịu trách nhiệm chính từ dữ liệu được cung cấp.\n"
+                "4. Review cần chú ý\n"
+                "   - Trích dẫn 2-3 review tiêu cực quan trọng làm dẫn chứng. Bắt buộc giữ định dạng chuẩn:\n"
+                "     - [ID: review_id | Platform: platform_name | Rating: rating_score/10 | Ngày: yyyy-mm-dd] \"trích dẫn ngắn...\"\n"
+                "5. Hành động ưu tiên hôm nay\n"
+                "   - Đề xuất 3 hành động cụ thể, bộ phận chịu trách nhiệm chính dựa trên phần đề xuất hành động cải thiện được cung cấp.\n"
+                "6. Độ tin cậy\n"
+                "   - Đánh giá độ tin cậy (Cao/Trung bình/Thấp) và giải thích ngắn gọn.\n\n"
+                "Tuyệt đối KHÔNG chào hỏi xã giao kiểu 'Kính chào Quý khách'. Sử dụng đại từ như 'Tôi xin báo cáo...', 'Báo cáo tình hình vận hành...'"
+            )
+            
+            user_msg = (
+                f"Câu hỏi của quản lý: Tóm tắt tình hình review mới nhất và hoạt động vận hành cần lưu ý.\n"
+                f"Dữ liệu được cung cấp từ CSDL:\n{grounded_context}"
+            )
+            
+            try:
+                llm_response = await asyncio.wait_for(
+                    llm.ainvoke([SystemMessage(content=prompt_persona), HumanMessage(content=user_msg)]),
+                    timeout=25.0
+                )
+                ans = str(llm_response.content).strip()
+            except Exception as llm_err:
+                logger.warning(f"LLM synthesis failed in data_agent: {llm_err}. Falling back to deterministic output.")
+                ans_parts = []
+                if intent == "SUMMARY_TODAY":
+                    ans_parts.append("Hôm nay chưa có review mới trong dữ liệu của khách sạn này.")
+                    if latest_date:
+                        ans_parts.append(f"Đánh giá mới nhất trong hệ thống là ngày {latest_date}.")
+                else:
+                    ans_parts.append(f"### TÓM TẮT ĐÁNH GIÁ MỚI NHẤT (Ngày {latest_date or today_str}):")
                 for i, rev in enumerate(latest_reviews, 1):
                     txt_snippet = rev["review_text"][:120].strip() + "..."
                     ans_parts.append(f"{i}. [ID: {rev['review_id']} | Platform: {rev['platform']} | Rating: {rev['rating']}/10] \"{txt_snippet}\"")
                 ans = "\n".join(ans_parts)
-            else:
-                ans = "Hệ thống chưa ghi nhận bất kỳ đánh giá nào cho khách sạn này."
-                
+
             evidence_mapped = []
             for r in latest_reviews:
                 evidence_mapped.append({
@@ -181,8 +236,8 @@ async def data_agent(state: AgentState) -> dict:
             if cached:
                 stats_db, platforms_db = cached
             else:
-                stats_db = DBService.get_review_stats(hotel_id, filters)
-                platforms_db = DBService.get_platform_breakdown(hotel_id, filters)
+                stats_db = await asyncio.to_thread(DBService.get_review_stats, hotel_id, filters)
+                platforms_db = await asyncio.to_thread(DBService.get_platform_breakdown, hotel_id, filters)
                 stats_cache.set(cache_key, (stats_db, platforms_db))
                 
             total_reviews = stats_db.get("total_reviews", 0)
@@ -255,6 +310,7 @@ async def data_agent(state: AgentState) -> dict:
             "messages": new_messages,
             "stats": stats_state,
             "evidence": evidence_mapped,
+            "retrieved_reviews": stats_state.get("latest_reviews", []) if intent in ("SUMMARY_TODAY", "SUMMARY_LATEST") else [],
             "agent_path": new_path,
             "latency": new_latency
         }

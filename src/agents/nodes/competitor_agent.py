@@ -9,6 +9,33 @@ from src.services.llm import get_llm
 logger = logging.getLogger("ReviewMind-Competitor-Agent")
 
 
+def _fetch_own_recommendations(hotel_id):
+    import psycopg2.extras
+    from src.services.db_service import DBService
+    conn = DBService.get_connection()
+    if not conn:
+        return []
+    try:
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor if psycopg2 else None)
+        cursor.execute(
+            """
+            SELECT id, title, action_detail, priority_level, expected_impact_score, estimated_effort, owner_team, status
+            FROM recommendations
+            WHERE hotel_id = %s
+            ORDER BY expected_impact_score DESC
+            """,
+            (str(hotel_id),)
+        )
+        return [dict(row) for row in cursor.fetchall()]
+    except Exception as e:
+        logging.getLogger("ReviewMind-Competitor-Agent").warning(f"Failed to fetch recommendations: {e}")
+        return []
+    finally:
+        if 'cursor' in locals():
+            cursor.close()
+        conn.close()
+
+
 async def competitor_agent(state: AgentState) -> dict:
     """Competitor Agent: list or compare competitor hotels.
     
@@ -53,7 +80,7 @@ async def competitor_agent(state: AgentState) -> dict:
             }
 
         # 2. Get registered competitor hotels list
-        competitor_list = DBService.get_hotel_competitors(hotel_id)
+        competitor_list = await asyncio.to_thread(DBService.get_hotel_competitors, hotel_id)
         
         # 3. Handle NO COMPETITORS configured
         if not competitor_list:
@@ -115,10 +142,19 @@ async def competitor_agent(state: AgentState) -> dict:
         # Fetch comparison scores
         comp_scores = []
         try:
-            comp_data = DBService.query_data(hotel_id, "COMPETITOR_COMPARISON", filters)
+            comp_data = await asyncio.to_thread(DBService.query_data, hotel_id, "COMPETITOR_COMPARISON", filters)
             comp_scores = comp_data.get("competitor_comparisons", [])
         except Exception as e:
             logger.warning(f"Failed to fetch competitor comparison details: {e}")
+            
+        # Fetch our hotel's own issues and recommendations to ground the competitor comparison response
+        own_issues = []
+        own_recommendations = []
+        try:
+            own_issues = await asyncio.to_thread(DBService.get_issue_clusters, hotel_id)
+            own_recommendations = await asyncio.to_thread(_fetch_own_recommendations, hotel_id)
+        except Exception as own_err:
+            logger.warning(f"Failed to fetch own issues/recs for competitor analysis: {own_err}")
             
         context_parts = [
             "### KHÁCH SẠN ĐỐI THỦ CỦA CHÚNG TA:"
@@ -135,10 +171,27 @@ async def competitor_agent(state: AgentState) -> dict:
                     f"  - Đối thủ: {comp.get('competitor_name')} "
                     f"| Điểm của chúng ta: {comp.get('hotel_score')} "
                     f"| Điểm đối thủ: {score_str} "
-                    f"| Chênh lệch: {gap_str}"
+                    f"| Chênh lệch: {gap_str} | Khía cạnh: {comp.get('aspect_name')}"
                 )
         else:
             context_parts.append("\n(Chưa có bảng so sánh rating được tính toán sẵn cho các đối thủ này).")
+
+        if own_issues:
+            context_parts.append("\n### CÁC VẤN ĐỀ VẬN HÀNH NỘI BỘ CỦA KHÁCH SẠN CHÚNG TA:")
+            for idx, c in enumerate(own_issues, 1):
+                context_parts.append(
+                    f"  {idx}. Cụm lỗi: {c.get('cluster_name')} | Tần suất: {c.get('review_count')} lần "
+                    f"| Mức độ nghiêm trọng: {c.get('severity_level')} | Điểm ưu tiên: {c.get('priority_score') or c.get('impact_score') or 0.0}\n"
+                    f"     Tóm tắt: {c.get('cluster_summary') or c.get('issue_summary')}"
+                )
+                
+        if own_recommendations:
+            context_parts.append("\n### ĐỀ XUẤT HÀNH ĐỘNG CẢI THIỆN ĐÃ LẬP CHO KHÁCH SẠN CHÚNG TA:")
+            for idx, r in enumerate(own_recommendations, 1):
+                context_parts.append(
+                    f"  {idx}. Đề xuất: {r.get('title')} | Ưu tiên: {r.get('priority_level')} | Phụ trách: {r.get('owner_team')}\n"
+                    f"     Chi tiết: {r.get('action_detail')}"
+                )
 
         grounded_context = "\n".join(context_parts)
         
@@ -147,15 +200,17 @@ async def competitor_agent(state: AgentState) -> dict:
         persona_prompt = (
             "Bạn là ReviewAI, trợ lý phân tích dữ liệu và tư vấn vận hành cấp cao dành riêng cho QUẢN LÝ KHÁCH SẠN.\n"
             "Hãy tổng hợp và so sánh tình hình của khách sạn chúng ta với đối thủ cạnh tranh dựa trên dữ liệu được cung cấp.\n\n"
-            "QUY TẮC:\n"
-            "1. Tuyệt đối KHÔNG chào hỏi kiểu 'Kính chào Quý khách'.\n"
-            "2. Chỉ ra điểm mạnh, điểm yếu so với đối thủ và khuyến nghị hành động cải thiện cụ thể.\n"
-            "3. Giữ nguyên số liệu thật, không tự ý bịa đặt tên đối thủ hoặc thông số rating.\n"
+            "QUY TẮC PHẢN HỒI (BẮT BUỘC TUÂN THỦ):\n"
+            "1. Tuyệt đối KHÔNG chào hỏi xã giao kiểu 'Kính chào Quý khách'.\n"
+            "2. Chỉ ra điểm mạnh và điểm kém hơn so với đối thủ dựa trên bảng so sánh rating (chênh lệch âm là điểm yếu).\n"
+            "3. Đối chiếu trực tiếp các khía cạnh yếu đó với các cụm lỗi thực tế và hành động khắc phục tương ứng của khách sạn được cung cấp.\n"
+            "4. Đưa ra đề xuất cải tiến cụ thể, thiết thực để vượt qua đối thủ (ví dụ: 'Để cải thiện khía cạnh Room kém đối thủ 1.2 điểm, chúng ta cần xử lý cụm lỗi Vệ sinh phòng chưa tốt bằng cách...').\n"
+            "5. Không bịa đặt số liệu hay tên đối thủ nằm ngoài dữ liệu được cung cấp.\n"
         )
         
         user_msg = (
             f"Dữ liệu được cung cấp:\n{grounded_context}\n\n"
-            "Hãy soạn thảo báo cáo so sánh cạnh tranh chi tiết với đối thủ và các đề xuất cải thiện để nâng cao năng lực cạnh tranh."
+            "Hãy soạn thảo báo cáo so sánh cạnh tranh chi tiết với đối thủ và chỉ rõ các cụm lỗi cần sửa và hành động khắc phục cụ thể để nâng cao năng lực cạnh tranh."
         )
         
         messages_payload = [
@@ -166,10 +221,10 @@ async def competitor_agent(state: AgentState) -> dict:
         try:
             llm_response = await asyncio.wait_for(
                 llm.ainvoke(messages_payload),
-                timeout=12.0
+                timeout=45.0
             )
             ans = str(llm_response.content)
-        except asyncio.TimeoutError:
+        except (asyncio.TimeoutError, TimeoutError):
             logger.warning("Multi-Agent [Competitor Agent]: LLM timed out, using raw comparison data.")
             ans = f"Báo cáo so sánh đối thủ:\n{grounded_context}"
             

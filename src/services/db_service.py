@@ -65,6 +65,9 @@ class DBService:
     @classmethod
     def query_data(cls, hotel_id: Optional[str], intent: str, filters: Dict[str, Any]) -> Dict[str, Any]:
         """Query data based on intent and filters, using PostgreSQL."""
+        if intent == "POSITIVE_REVIEWS":
+            intent = "POSITIVE_ASPECTS"
+            
         conn = cls.get_connection()
         if not conn:
             logger.error("PostgreSQL database connection is not available.")
@@ -732,6 +735,87 @@ class DBService:
                             comp[k] = float(comp[k])
                     comp["comparison_date"] = str(comp["comparison_date"]) if comp.get("comparison_date") else ""
                 result = {"competitor_comparisons": comparisons}
+
+            elif intent == "HOTEL_ISSUES":
+                cursor.execute(
+                    """
+                    SELECT id as cluster_id, issue_name as cluster_name, severity_level, status, review_count, negative_review_count, impact_score, issue_summary
+                    FROM issue_clusters
+                    WHERE hotel_id = %s
+                    ORDER BY impact_score DESC
+                    """,
+                    (str(hotel_id),)
+                )
+                clusters = cursor.fetchall()
+                for c in clusters:
+                    c["impact_score"] = float(c["impact_score"]) if c.get("impact_score") is not None else 0.0
+                    c["review_count"] = int(c["review_count"]) if c.get("review_count") is not None else 0
+                    c["negative_review_count"] = int(c["negative_review_count"]) if c.get("negative_review_count") is not None else 0
+                    
+                    # Fetch sample reviews for this cluster
+                    cursor.execute(
+                        """
+                        SELECT r.id as review_id, r.review_text, r.normalized_rating as rating, p.name as platform, r.review_date
+                        FROM review_issue_mappings rim
+                        JOIN reviews r ON r.id = rim.review_id
+                        JOIN platforms p ON p.id = r.platform_id
+                        WHERE rim.issue_cluster_id = %s
+                        ORDER BY r.normalized_rating ASC LIMIT 3
+                        """,
+                        (c["cluster_id"],)
+                    )
+                    evidences = cursor.fetchall()
+                    for ev in evidences:
+                        ev["rating"] = float(ev["rating"]) if ev["rating"] is not None else 0.0
+                        ev["review_date"] = str(ev["review_date"]) if ev["review_date"] else ""
+                    c["evidences"] = evidences
+                result = {"issues": clusters}
+
+            elif intent == "ACTION_RECOMMENDATION":
+                cursor.execute(
+                    """
+                    SELECT id, title, action_detail, priority_level, expected_impact_score, estimated_effort, owner_team, status
+                    FROM recommendations
+                    WHERE hotel_id = %s
+                    ORDER BY expected_impact_score DESC
+                    """,
+                    (str(hotel_id),)
+                )
+                recs = cursor.fetchall()
+                for r in recs:
+                    r["expected_impact_score"] = float(r["expected_impact_score"]) if r.get("expected_impact_score") is not None else 0.0
+                result = {"recommendations": recs}
+
+            elif intent == "SUMMARY_LATEST":
+                # Fetch 10 latest reviews
+                cursor.execute(
+                    """
+                    SELECT r.id as review_id, r.review_text, r.normalized_rating as rating, p.name as platform, r.review_date
+                    FROM reviews r
+                    JOIN platforms p ON p.id = r.platform_id
+                    WHERE r.hotel_id = %s
+                    ORDER BY r.review_date DESC, r.id DESC
+                    LIMIT 10
+                    """,
+                    (hotel_id,)
+                )
+                reviews = cursor.fetchall()
+                for r in reviews:
+                    r["rating"] = float(r["rating"]) if r["rating"] is not None else 0.0
+                    r["review_date"] = str(r["review_date"]) if r["review_date"] else ""
+                result = {"reviews": reviews}
+
+            elif intent == "COMPETITOR_LIST":
+                cursor.execute(
+                    """
+                    SELECT id, name, address, star_rating, city, country
+                    FROM competitor_hotels
+                    WHERE hotel_id = %s
+                    """,
+                    (hotel_id,)
+                )
+                comps = cursor.fetchall()
+                result = {"competitors": comps}
 
             else:
                 result = {}
