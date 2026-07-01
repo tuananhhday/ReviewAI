@@ -1016,4 +1016,276 @@ class DBService:
             cursor.close()
             conn.close()
 
+    @classmethod
+    def get_review_stats(cls, hotel_id: str, filters: Dict[str, Any]) -> Dict[str, Any]:
+        """Query count, average rating and sentiment breakdown using raw SQL."""
+        conn = cls.get_connection()
+        if not conn:
+            return {}
+            
+        cursor = conn.cursor(cursor_factory=RealDictCursor)
+        pg_hotel_id = None
+        if str(hotel_id) in ["test_resort_danang_999"]:
+            pg_hotel_id = 1
+        else:
+            try:
+                pg_hotel_id = int(hotel_id)
+            except ValueError:
+                pg_hotel_id = 999999
+                
+        try:
+            sql = "SELECT COUNT(*) as total_reviews, AVG(normalized_rating) as avg_rating, MAX(review_date) as max_date FROM reviews WHERE hotel_id = %s"
+            params = [pg_hotel_id]
+            
+            time_filter = filters.get("time_filter") or filters.get("fromDate")
+            startDate, endDate = cls.parse_time_range(time_filter) if time_filter else (None, None)
+            if startDate and endDate:
+                sql += " AND review_date BETWEEN %s AND %s"
+                params.extend([startDate, endDate])
+                
+            platform = filters.get("platform")
+            if platform:
+                cursor.execute("SELECT id FROM platforms WHERE name ILIKE %s", (platform,))
+                row = cursor.fetchone()
+                if row:
+                    sql += " AND platform_id = %s"
+                    params.append(row["id"])
+                    
+            cursor.execute(sql, tuple(params))
+            base_stats = cursor.fetchone()
+            
+            sql_sent = (
+                "SELECT "
+                "  COUNT(CASE WHEN normalized_rating <= 6.5 THEN 1 END) as neg_cnt, "
+                "  COUNT(CASE WHEN normalized_rating > 7.5 THEN 1 END) as pos_cnt, "
+                "  COUNT(CASE WHEN normalized_rating > 6.5 AND normalized_rating <= 7.5 THEN 1 END) as neu_cnt "
+                "FROM reviews WHERE hotel_id = %s"
+            )
+            params_sent = [pg_hotel_id]
+            if startDate and endDate:
+                sql_sent += " AND review_date BETWEEN %s AND %s"
+                params_sent.extend([startDate, endDate])
+            if platform:
+                cursor.execute("SELECT id FROM platforms WHERE name ILIKE %s", (platform,))
+                row = cursor.fetchone()
+                if row:
+                    sql_sent += " AND platform_id = %s"
+                    params_sent.append(row["id"])
+                    
+            cursor.execute(sql_sent, tuple(params_sent))
+            sent_stats = cursor.fetchone()
+            
+            total_reviews = base_stats["total_reviews"] if base_stats else 0
+            avg_rating = float(base_stats["avg_rating"]) if base_stats and base_stats["avg_rating"] is not None else 0.0
+            max_date = str(base_stats["max_date"]) if base_stats and base_stats["max_date"] else None
+            
+            negative_count = sent_stats["neg_cnt"] if sent_stats else 0
+            positive_count = sent_stats["pos_cnt"] if sent_stats else 0
+            neutral_count = sent_stats["neu_cnt"] if sent_stats else 0
+            
+            return {
+                "total_reviews": total_reviews,
+                "average_rating": round(avg_rating, 2),
+                "negative_count": negative_count,
+                "positive_count": positive_count,
+                "neutral_count": neutral_count,
+                "latest_review_date": max_date,
+                "time_range_used": f"{startDate} to {endDate}" if startDate else "All time"
+            }
+        except Exception as e:
+            logger.error(f"Error in get_review_stats: {e}")
+            return {}
+        finally:
+            cursor.close()
+            conn.close()
+
+    @classmethod
+    def get_platform_breakdown(cls, hotel_id: str, filters: Dict[str, Any]) -> Dict[str, int]:
+        """Get the count of reviews for each platform under hotel_id and filters."""
+        conn = cls.get_connection()
+        if not conn:
+            return {}
+            
+        cursor = conn.cursor(cursor_factory=RealDictCursor)
+        pg_hotel_id = None
+        if str(hotel_id) in ["test_resort_danang_999"]:
+            pg_hotel_id = 1
+        else:
+            try:
+                pg_hotel_id = int(hotel_id)
+            except ValueError:
+                pg_hotel_id = 999999
+                
+        try:
+            sql = (
+                "SELECT p.name as platform_name, COUNT(r.id) as cnt "
+                "FROM reviews r "
+                "JOIN platforms p ON p.id = r.platform_id "
+                "WHERE r.hotel_id = %s"
+            )
+            params = [pg_hotel_id]
+            
+            time_filter = filters.get("time_filter") or filters.get("fromDate")
+            startDate, endDate = cls.parse_time_range(time_filter) if time_filter else (None, None)
+            if startDate and endDate:
+                sql += " AND r.review_date BETWEEN %s AND %s"
+                params.extend([startDate, endDate])
+                
+            sql += " GROUP BY p.name"
+            cursor.execute(sql, tuple(params))
+            rows = cursor.fetchall()
+            return {row["platform_name"]: row["cnt"] for row in rows}
+        except Exception as e:
+            logger.error(f"Error in get_platform_breakdown: {e}")
+            return {}
+        finally:
+            cursor.close()
+            conn.close()
+
+    @classmethod
+    def get_today_review_stats(cls, hotel_id: str, current_date: str) -> Dict[str, Any]:
+        """Fetch stats specifically for today's date."""
+        conn = cls.get_connection()
+        if not conn:
+            return {"today_count": 0}
+            
+        cursor = conn.cursor(cursor_factory=RealDictCursor)
+        pg_hotel_id = None
+        if str(hotel_id) in ["test_resort_danang_999"]:
+            pg_hotel_id = 1
+        else:
+            try:
+                pg_hotel_id = int(hotel_id)
+            except ValueError:
+                pg_hotel_id = 999999
+                
+        try:
+            cursor.execute(
+                "SELECT COUNT(*) as cnt, AVG(normalized_rating) as avg_rating FROM reviews WHERE hotel_id = %s AND review_date = %s",
+                (pg_hotel_id, current_date)
+            )
+            row = cursor.fetchone()
+            today_count = row["cnt"] if row else 0
+            avg_rating = float(row["avg_rating"]) if row and row["avg_rating"] is not None else 0.0
+            
+            # Sentiment breakdown for today
+            cursor.execute(
+                """
+                SELECT 
+                  COUNT(CASE WHEN normalized_rating <= 6.5 THEN 1 END) as neg_cnt,
+                  COUNT(CASE WHEN normalized_rating > 7.5 THEN 1 END) as pos_cnt,
+                  COUNT(CASE WHEN normalized_rating > 6.5 AND normalized_rating <= 7.5 THEN 1 END) as neu_cnt
+                FROM reviews WHERE hotel_id = %s AND review_date = %s
+                """,
+                (pg_hotel_id, current_date)
+            )
+            sent_row = cursor.fetchone()
+            
+            # Platform breakdown for today
+            cursor.execute(
+                """
+                SELECT p.name as platform_name, COUNT(r.id) as cnt
+                FROM reviews r
+                JOIN platforms p ON p.id = r.platform_id
+                WHERE r.hotel_id = %s AND r.review_date = %s
+                GROUP BY p.name
+                """,
+                (pg_hotel_id, current_date)
+            )
+            plat_rows = cursor.fetchall()
+            platform_breakdown = {pr["platform_name"]: pr["cnt"] for pr in plat_rows}
+            
+            return {
+                "today_count": today_count,
+                "average_rating": round(avg_rating, 2),
+                "negative_count": sent_row["neg_cnt"] if sent_row else 0,
+                "positive_count": sent_row["pos_cnt"] if sent_row else 0,
+                "neutral_count": sent_row["neu_cnt"] if sent_row else 0,
+                "platform_breakdown": platform_breakdown
+            }
+        except Exception as e:
+            logger.error(f"Error in get_today_review_stats: {e}")
+            return {"today_count": 0}
+        finally:
+            cursor.close()
+            conn.close()
+
+    @classmethod
+    def get_latest_review_date(cls, hotel_id: str) -> Optional[str]:
+        """Fetch the max review date for a hotel."""
+        conn = cls.get_connection()
+        if not conn:
+            return None
+            
+        cursor = conn.cursor(cursor_factory=RealDictCursor)
+        pg_hotel_id = None
+        if str(hotel_id) in ["test_resort_danang_999"]:
+            pg_hotel_id = 1
+        else:
+            try:
+                pg_hotel_id = int(hotel_id)
+            except ValueError:
+                pg_hotel_id = 999999
+                
+        try:
+            cursor.execute("SELECT MAX(review_date) as max_date FROM reviews WHERE hotel_id = %s", (pg_hotel_id,))
+            row = cursor.fetchone()
+            return str(row["max_date"]) if row and row["max_date"] else None
+        except Exception as e:
+            logger.error(f"Error in get_latest_review_date: {e}")
+            return None
+        finally:
+            cursor.close()
+            conn.close()
+
+    @classmethod
+    def get_latest_reviews(cls, hotel_id: str, limit: int = 5) -> List[Dict[str, Any]]:
+        """Fetch N latest reviews for a hotel."""
+        conn = cls.get_connection()
+        if not conn:
+            return []
+            
+        cursor = conn.cursor(cursor_factory=RealDictCursor)
+        pg_hotel_id = None
+        if str(hotel_id) in ["test_resort_danang_999"]:
+            pg_hotel_id = 1
+        else:
+            try:
+                pg_hotel_id = int(hotel_id)
+            except ValueError:
+                pg_hotel_id = 999999
+                
+        try:
+            cursor.execute(
+                """
+                SELECT r.id as review_id, r.review_text, r.normalized_rating as rating, p.name as platform, r.review_date
+                FROM reviews r
+                JOIN platforms p ON p.id = r.platform_id
+                WHERE r.hotel_id = %s
+                ORDER BY r.review_date DESC, r.id DESC
+                LIMIT %s
+                """,
+                (pg_hotel_id, limit)
+            )
+            rows = cursor.fetchall()
+            res = []
+            for row in rows:
+                row_dict = dict(row)
+                row_dict["rating"] = float(row_dict["rating"]) if row_dict["rating"] is not None else 0.0
+                row_dict["review_date"] = str(row_dict["review_date"]) if row_dict["review_date"] else ""
+                res.append(row_dict)
+            return res
+        except Exception as e:
+            logger.error(f"Error in get_latest_reviews: {e}")
+            return []
+        finally:
+            cursor.close()
+            conn.close()
+
+    @classmethod
+    def get_review_count_stats(cls, hotel_id: str, filters: Dict[str, Any]) -> Dict[str, Any]:
+        """Fetch general review count stats (alias to get_review_stats)."""
+        return cls.get_review_stats(hotel_id, filters)
+
+
 

@@ -3,8 +3,10 @@ from collections import defaultdict
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 
 from src.agents.graph import agent
+from src.agents.multi_agent_graph import multi_agent_graph
 from src.config import get_settings
 from src.models.schemas import (
     AnalyzeReviewBatchRequest,
@@ -17,6 +19,7 @@ from src.models.schemas import (
     OperationalErrorResult,
     ReviewAnalysisResult,
 )
+from src.schemas.multi_agent_chat import MultiAgentChatRequest, MultiAgentChatResponse
 from src.services.embedding import embed_texts
 from src.services.error_clustering import ErrorClusteringService
 from src.services.ingestion import IngestionService
@@ -88,6 +91,206 @@ async def chat(request: ChatRequest) -> ChatResponse:
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/chat/multi-agent", response_model=MultiAgentChatResponse)
+async def chat_multi_agent(request: MultiAgentChatRequest):
+    """Chat with the Multi-Agent RAG system."""
+    import uuid
+    import time
+    from src.services.db_service import DBService
+    from src.schemas.multi_agent_chat import EvidenceItem, ValidationResult
+    
+    # 1. Validate message is not empty
+    if not request.message or not request.message.strip():
+        raise HTTPException(status_code=422, detail="Message cannot be empty")
+        
+    start_time = time.perf_counter()
+    session_id = request.session_id or f"transient-{uuid.uuid4()}"
+    
+    try:
+        # recursion_limit=25 caps the tool-call loop to avoid infinite loops and random timeout errors
+        config = {"configurable": {"thread_id": session_id}, "recursion_limit": 25}
+
+        # Query hotel name
+        hotel_name = "Khách sạn"
+        pg_hotel_id = None
+        if request.hotel_id is not None:
+            try:
+                pg_hotel_id = int(request.hotel_id)
+            except ValueError:
+                pass
+        if pg_hotel_id is not None:
+            conn = DBService.get_connection()
+            if conn:
+                cursor = conn.cursor()
+                try:
+                    cursor.execute("SELECT name FROM hotels WHERE id = %s", (pg_hotel_id,))
+                    row = cursor.fetchone()
+                    if row:
+                        hotel_name = row[0]
+                except Exception:
+                    pass
+                finally:
+                    cursor.close()
+                    conn.close()
+
+        # Check if state is in checkpointer. If not, seed from PostgreSQL DB.
+        state_snapshot = await multi_agent_graph.aget_state(config)
+        
+        filters_dict = request.filters if request.filters else {}
+        options_dict = request.options if request.options else {}
+        
+        hotel_id_str = str(request.hotel_id) if request.hotel_id is not None else None
+        
+        if not state_snapshot.values:
+            messages, summary, previous_context = DBService.get_chat_history(session_id)
+            await multi_agent_graph.aupdate_state(
+                config,
+                {
+                    "messages": messages,
+                    "summary": summary,
+                    "previous_context": previous_context,
+                    "conversation_history": messages,
+                    "hotel_id": hotel_id_str,
+                    "session_id": session_id,
+                    "metadata": {
+                        "intent": "GENERAL",
+                        "filters": filters_dict,
+                        "options": options_dict
+                    }
+                }
+            )
+        else:
+            # Always update hotel_id and metadata in the state with request
+            await multi_agent_graph.aupdate_state(
+                config,
+                {
+                    "hotel_id": hotel_id_str,
+                    "metadata": {
+                        "filters": filters_dict,
+                        "options": options_dict
+                    }
+                }
+            )
+
+        result = await multi_agent_graph.ainvoke({
+            "query": request.message,
+            "context": "",
+        }, config=config)
+        
+        if result.get("error") and not result.get("response"):
+            raise Exception(result.get("error"))
+            
+        answer = result.get("response", "")
+        intent = result.get("metadata", {}).get("intent", "GENERAL")
+        short_circuit = result.get("metadata", {}).get("short_circuit", False)
+        
+        # Use real agent_path from state graph (populated by each agent node)
+        real_agent_path = result.get("agent_path", [])
+        if real_agent_path:
+            agent_path = real_agent_path
+        elif short_circuit:
+            agent_path = ["guardrail", "formatter", "memory_save"]
+        else:
+            agent_path = [
+                "guardrail", 
+                "memory_load", 
+                "intent_router", 
+                "rag_retrieval", 
+                "data_analyst", 
+                "validation", 
+                "formatter", 
+                "memory_save"
+            ]
+            
+        evidence_list = []
+        raw_evidence = result.get("evidence") or result.get("evidence_list") or []
+        for ev in raw_evidence:
+            if not isinstance(ev, dict):
+                continue
+            evidence_list.append(
+                EvidenceItem(
+                    review_id=ev.get("review_id") or ev.get("reviewId"),
+                    platform=ev.get("platform"),
+                    rating=ev.get("rating"),
+                    review_date=ev.get("review_date") or ev.get("reviewDate"),
+                    quote=ev.get("quote") or "",
+                    score=ev.get("score")
+                )
+            )
+            
+        actions = result.get("actions") or result.get("actions_list") or []
+        
+        val_res = result.get("validation_result", { "passed": True, "confidence": 1.0, "warnings": [] })
+        validation_result = ValidationResult(
+            passed=val_res.get("passed", True),
+            confidence=val_res.get("confidence", 1.0),
+            warnings=val_res.get("warnings", [])
+        )
+        
+        latency_ms = int((time.perf_counter() - start_time) * 1000)
+
+        # Build response metadata including hotel info and per-agent latency detail
+        agent_latency_detail = result.get("latency", {})
+        resp_metadata = {
+            "hotel_id": hotel_id_str,
+            "hotel_name": hotel_name
+        }
+        
+        # Include latency detail if client requested agent trace or always include it
+        options_dict_check = request.options if request.options else {}
+        if options_dict_check.get("returnAgentTrace") or options_dict_check.get("return_agent_trace"):
+            resp_metadata["latency"] = agent_latency_detail
+            resp_metadata["agent_path"] = agent_path
+        else:
+            # Always include latency summary
+            resp_metadata["latency"] = agent_latency_detail
+
+        return MultiAgentChatResponse(
+            answer=answer,
+            intent=intent,
+            agent_path=agent_path,
+            evidence=evidence_list,
+            actions=actions if actions else [],
+            validation=validation_result,
+            trace_id=session_id,
+            latency_ms=latency_ms,
+            metadata=resp_metadata
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        error_type = type(e).__name__
+        logger_msg = f"[chat_multi_agent] Error: {error_type}: {e}\n{traceback.format_exc()}"
+        import logging
+        logging.getLogger("ReviewMind-Routes").error(logger_msg)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "answer": "Hiện tại AI service gặp lỗi khi xử lý yêu cầu. Vui lòng thử lại sau.",
+                "intent": "GENERAL",
+                "agent_path": [],
+                "evidence": [],
+                "actions": [],
+                "validation": {
+                    "passed": False,
+                    "confidence": 0.0,
+                    "warnings": [error_type]
+                },
+                "trace_id": session_id,
+                "latency_ms": 0,
+                "metadata": {}
+            }
+        )
+
+
+@router.post("/chat/single-hotel-assistant", response_model=MultiAgentChatResponse)
+async def chat_single_hotel_assistant(request: MultiAgentChatRequest):
+    """Chat with the Single Hotel Assistant (delegates to multi-agent graph)."""
+    return await chat_multi_agent(request)
+
 
 
 @router.post("/ai/embeddings", response_model=EmbeddingResponse)

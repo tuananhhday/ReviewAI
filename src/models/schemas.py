@@ -71,3 +71,72 @@ class EmbeddingResponse(BaseModel):
     embeddings: list[list[float]] = Field(
         default_factory=list, description="One vector per input text"
     )
+
+
+class MultiAgentUser(BaseModel):
+    user_id: str
+    role: str
+    organization_id: str | None = None
+
+
+class MultiAgentChatFilters(BaseModel):
+    platform: str | None = None
+    aspect: str | None = None
+    sentiment: str | None = None
+    fromDate: str | None = None
+    toDate: str | None = None
+    ratingLt: float | None = None
+    ratingGt: float | None = None
+
+
+class MultiAgentChatOptions(BaseModel):
+    includeEvidence: bool | None = True
+    returnAgentTrace: bool | None = True
+    stream: bool | None = False
+
+
+class MultiAgentChatRequest(BaseModel):
+    message: str
+    hotel_id: str
+    session_id: str | None = None
+    user: MultiAgentUser
+    filters: MultiAgentChatFilters | None = None
+    options: MultiAgentChatOptions | None = None
+
+
+class MultiAgentEvidence(BaseModel):
+    reviewId: str
+    platform: str
+    rating: float
+    reviewDate: str
+    quote: str
+    score: float
+
+
+class MultiAgentAction(BaseModel):
+    title: str
+    priority: str
+    owner: str
+    reason: str
+    steps: list[str] = Field(default_factory=list)
+
+
+class MultiAgentValidation(BaseModel):
+    passed: bool
+    confidence: float
+    warnings: list[str] = Field(default_factory=list)
+
+
+class MultiAgentChatResponse(BaseModel):
+    hotelId: str
+    hotelName: str
+    question: str
+    answer: str
+    intent: str
+    agentPath: list[str] = Field(default_factory=list)
+    evidence: list[MultiAgentEvidence] = Field(default_factory=list)
+    actions: list[MultiAgentAction] | None = None
+    validation: MultiAgentValidation
+    traceId: str
+    latencyMs: float
+

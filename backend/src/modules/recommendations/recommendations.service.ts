@@ -44,7 +44,12 @@ export class RecommendationsService {
       });
 
       const generated = this.buildRecommendation(issue);
-      const descriptionWithSteps = generated.description + (generated.actionSteps ? '\n\n**Các hành động đề xuất:**\n' + generated.actionSteps.map(step => `- ${step}`).join('\n') : '');
+      const descriptionWithSteps =
+        generated.description +
+        (generated.actionSteps
+          ? '\n\n**Các hành động đề xuất:**\n' +
+            generated.actionSteps.map((step) => `- ${step}`).join('\n')
+          : '');
 
       if (!recommendation) {
         recommendation = this.recommendationRepository.create({

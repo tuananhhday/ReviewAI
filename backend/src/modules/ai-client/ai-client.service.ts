@@ -67,6 +67,56 @@ export class AiClientService {
     );
   }
 
+  async runMultiAgentChat(payload: any): Promise<any> {
+    const startTime = Date.now();
+    console.log(
+      `[AI-CLIENT] Requesting Multi-Agent Chat for hotel_id: ${payload.hotel_id}`,
+    );
+    try {
+      const response = await this.postJson<any>(
+        '/api/v1/chat/multi-agent',
+        payload,
+        120000,
+      );
+      const latencyMs = Date.now() - startTime;
+      console.log(
+        `[AI-CLIENT] Multi-Agent Chat succeeded. Latency: ${latencyMs}ms`,
+      );
+      return response;
+    } catch (error) {
+      const latencyMs = Date.now() - startTime;
+      console.error(
+        `[AI-CLIENT] Multi-Agent Chat failed after ${latencyMs}ms: ${error.message}`,
+      );
+      throw error;
+    }
+  }
+
+  async runSingleHotelAssistant(payload: any): Promise<any> {
+    const startTime = Date.now();
+    console.log(
+      `[AI-CLIENT] Requesting Single Hotel Assistant for hotel_id: ${payload.hotel_id}`,
+    );
+    try {
+      const response = await this.postJson<any>(
+        '/api/v1/chat/single-hotel-assistant',
+        payload,
+        120000,
+      );
+      const latencyMs = Date.now() - startTime;
+      console.log(
+        `[AI-CLIENT] Single Hotel Assistant succeeded. Latency: ${latencyMs}ms`,
+      );
+      return response;
+    } catch (error) {
+      const latencyMs = Date.now() - startTime;
+      console.error(
+        `[AI-CLIENT] Single Hotel Assistant failed after ${latencyMs}ms: ${error.message}`,
+      );
+      throw error;
+    }
+  }
+
   private async getJson<T>(path: string): Promise<T> {
     return this.requestJson<T>(path, { method: 'GET' });
   }

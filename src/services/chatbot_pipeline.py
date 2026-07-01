@@ -13,7 +13,7 @@ logger = logging.getLogger("ReviewMind-Chatbot-Pipeline")
 class IntentFilterOutput(BaseModel):
     intent: str = Field(
         ..., 
-        description="Intent của câu hỏi. Phải thuộc một trong các giá trị: REVIEW_COUNT, NEGATIVE_REVIEWS, POSITIVE_ASPECTS, ASPECT_ANALYSIS, EVIDENCE_QUOTES, REVIEW_REPLY, COMPETITOR_COMPARISON, GENERAL, SUMMARY_TODAY"
+        description="Intent của câu hỏi. Phải thuộc một trong các giá trị: REVIEW_COUNT, NEGATIVE_REVIEWS, POSITIVE_REVIEWS, ASPECT_ANALYSIS, EVIDENCE_QUOTES, REVIEW_REPLY, COMPETITOR_COMPARISON, GENERAL, SUMMARY_TODAY, SUMMARY_LATEST, HOTEL_ISSUES, ACTION_RECOMMENDATION, COMPETITOR_LIST, BLOCKED"
     )
     time_filter: Optional[str] = Field(None, description="Bộ lọc thời gian (ví dụ: tuần trước, tháng này, năm nay, 2026-06)")
     platform: Optional[str] = Field(None, description="Nền tảng (ví dụ: Booking, TripAdvisor, Agoda)")
@@ -33,7 +33,7 @@ class ChatbotAnalysisOutput(BaseModel):
     normalized_query: str = Field(..., description="Query đã chuẩn hóa, sửa lỗi chính tả tiếng Việt.")
     intent: str = Field(
         ..., 
-        description="Intent chính của câu hỏi. Phải thuộc một trong các giá trị: REVIEW_COUNT, NEGATIVE_REVIEWS, POSITIVE_ASPECTS, ASPECT_ANALYSIS, EVIDENCE_QUOTES, REVIEW_REPLY, COMPETITOR_COMPARISON, GENERAL, SUMMARY_TODAY"
+        description="Intent chính của câu hỏi. Phải thuộc một trong các giá trị: REVIEW_COUNT, NEGATIVE_REVIEWS, POSITIVE_REVIEWS, ASPECT_ANALYSIS, EVIDENCE_QUOTES, REVIEW_REPLY, COMPETITOR_COMPARISON, GENERAL, SUMMARY_TODAY, SUMMARY_LATEST, HOTEL_ISSUES, ACTION_RECOMMENDATION, COMPETITOR_LIST, BLOCKED"
     )
     intents: List[str] = Field(..., description="Danh sách các intents được nhận diện trong câu hỏi, hỗ trợ multi-intent.")
     filters: IntentFilterOutput = Field(..., description="Bộ lọc trích xuất được từ câu hỏi.")
@@ -147,15 +147,20 @@ class ChatbotPipelineService:
             "3. Phân loại Intent & Trích xuất bộ lọc (Filters):\n"
             "   - Nhận diện các intents phù hợp (trả về danh sách intents trong 'intents' và intent chính trong 'intent').\n"
             "   - Các Intents hợp lệ:\n"
-            "     - SUMMARY_TODAY: Yêu cầu tóm tắt tình hình dữ liệu, KPI, vấn đề và hành động hôm nay. Nhận diện các câu hỏi: 'tóm tắt hôm nay', 'tóm tắt nhanh hôm nay', 'hôm nay khách nói gì', 'tóm tắt tình hình hôm nay'.\n"
+            "     - SUMMARY_TODAY: Yêu cầu tóm tắt dữ liệu, tình hình review hôm nay (hôm nay có gì, review hôm nay).\n"
+            "     - SUMMARY_LATEST: Yêu cầu tóm tắt dữ liệu review mới nhất/gần nhất trong hệ thống (tóm tắt review mới nhất, dữ liệu gần nhất).\n"
             "     - REVIEW_COUNT: Hỏi về tổng số lượng đánh giá/review, hoặc điểm rating trung bình.\n"
-            "     - NEGATIVE_REVIEWS: Hỏi về các đánh giá xấu, tệ, phàn nàn, hoặc có rating thấp.\n"
-            "     - POSITIVE_ASPECTS: Hỏi về điểm mạnh, ưu điểm, khía cạnh được khen ngợi.\n"
+            "     - NEGATIVE_REVIEWS: Hỏi về các đánh giá tiêu cực, chê, phản hồi xấu, hoặc review 1-2 sao.\n"
+            "     - POSITIVE_REVIEWS: Hỏi về các đánh giá tích cực, khách khen gì, điểm mạnh, thích gì.\n"
+            "     - HOTEL_ISSUES: Hỏi về các vấn đề khách sạn cần cải thiện, điểm yếu, lỗi vận hành, phàn nàn lặp lại.\n"
+            "     - ACTION_RECOMMENDATION: Hỏi về khuyến nghị hành động cải thiện cụ thể, nên xử lý gì trước, ưu tiên 24h-48h tới.\n"
             "     - ASPECT_ANALYSIS: Phân tích sâu về khía cạnh cụ thể (phòng, đồ ăn, nhân viên, check-in, vị trí, giá cả...).\n"
             "     - EVIDENCE_QUOTES: Yêu cầu xem review gốc, bằng chứng thực tế, trích dẫn nguyên văn.\n"
-            "     - REVIEW_REPLY: Yêu cầu soạn thảo/gợi ý mẫu câu phản hồi cho review cụ thể, hoặc hướng xử lý phàn nàn của khách hàng.\n"
-            "     - COMPETITOR_COMPARISON: Hỏi so sánh giữa khách sạn hiện tại với đối thủ cạnh tranh.\n"
-            "     - GENERAL: Chào hỏi, tính toán toán học/độ ưu tiên lỗi, hoặc các câu hỏi chung chung khác không yêu cầu truy vấn dữ liệu đánh giá.\n"
+            "     - REVIEW_REPLY: Yêu cầu soạn thảo/gợi ý mẫu câu phản hồi cho review cụ thể.\n"
+            "     - COMPETITOR_LIST: Yêu cầu liệt kê danh sách đối thủ cạnh tranh.\n"
+            "     - COMPETITOR_COMPARISON: Yêu cầu so sánh cạnh tranh với đối thủ.\n"
+            "     - BLOCKED: Yêu cầu độc hại, nguy hiểm bị chặn (xóa DB, sửa rating, lộ token).\n"
+            "     - GENERAL: Chào hỏi, hướng dẫn sử dụng chatbot."
             "   - Trích xuất bộ lọc (Filters):\n"
             "     - aspect: Phải là một trong: Room.Amenities, Food.Beverage, Service.Staff, Facilities.Activities, Location.Transportation, Value, Cleanliness.Security, CheckIn.CheckOut.\n"
             "     - platform: Nền tảng (ví dụ: Booking, TripAdvisor, Agoda).\n"
