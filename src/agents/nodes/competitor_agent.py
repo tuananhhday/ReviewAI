@@ -9,6 +9,88 @@ from src.services.llm import get_llm
 logger = logging.getLogger("ReviewMind-Competitor-Agent")
 
 
+def _match_competitor_from_query(query: str, competitor_list: list) -> dict | None:
+    """Try to find a specific competitor mentioned by name in the user query."""
+    q_lower = query.lower()
+    best_match = None
+    best_score = 0
+    for comp in competitor_list:
+        name = (comp.get("name") or "").lower()
+        if not name:
+            continue
+        # Exact substring match
+        if name in q_lower:
+            score = len(name)
+            if score > best_score:
+                best_score = score
+                best_match = comp
+        else:
+            # Try matching individual words (at least 2 significant words)
+            words = [w for w in name.split() if len(w) > 2]
+            matched_words = sum(1 for w in words if w in q_lower)
+            if matched_words >= 2 and matched_words > best_score:
+                best_score = matched_words
+                best_match = comp
+    return best_match
+
+
+def _compute_rating_comparison(hotel_id, competitor_ids: list) -> list:
+    """Compute rating comparisons on-the-fly from the reviews table."""
+    import psycopg2.extras
+    conn = DBService.get_connection()
+    if not conn:
+        return []
+    try:
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        # Get our hotel stats
+        cursor.execute(
+            "SELECT AVG(normalized_rating) as avg_rating, COUNT(*) as count FROM reviews WHERE hotel_id = %s",
+            (int(hotel_id),)
+        )
+        our_stats = cursor.fetchone()
+        our_avg = float(our_stats["avg_rating"]) if our_stats and our_stats["avg_rating"] else 0.0
+        our_count = our_stats["count"] if our_stats else 0
+
+        comparisons = []
+        for comp_id in competitor_ids:
+            # Get competitor name
+            cursor.execute(
+                "SELECT name FROM competitor_hotels WHERE id = %s",
+                (comp_id,)
+            )
+            name_row = cursor.fetchone()
+            comp_name = name_row["name"] if name_row else f"Competitor {comp_id}"
+
+            # Check if competitor has reviews in our system
+            cursor.execute(
+                "SELECT AVG(normalized_rating) as avg_rating, COUNT(*) as count FROM reviews WHERE hotel_id = %s",
+                (comp_id,)
+            )
+            comp_stats = cursor.fetchone()
+            comp_avg = float(comp_stats["avg_rating"]) if comp_stats and comp_stats["avg_rating"] else None
+            comp_count = comp_stats["count"] if comp_stats else 0
+
+            comparisons.append({
+                "competitor_name": comp_name,
+                "competitor_id": comp_id,
+                "aspect_name": "General Rating",
+                "hotel_score": round(our_avg, 2),
+                "competitor_score": round(comp_avg, 2) if comp_avg is not None else None,
+                "score_gap": round(our_avg - comp_avg, 2) if comp_avg is not None else None,
+                "sample_size_hotel": our_count,
+                "sample_size_competitor": comp_count,
+                "comparison_date": str(__import__('datetime').date.today()),
+            })
+        return comparisons
+    except Exception as e:
+        logger.warning(f"Failed to compute rating comparison: {e}")
+        return []
+    finally:
+        if 'cursor' in locals():
+            cursor.close()
+        conn.close()
+
+
 def _fetch_own_recommendations(hotel_id):
     import psycopg2.extras
     from src.services.db_service import DBService
@@ -156,11 +238,28 @@ async def competitor_agent(state: AgentState) -> dict:
         except Exception as own_err:
             logger.warning(f"Failed to fetch own issues/recs for competitor analysis: {own_err}")
             
+        # Fetch our hotel name/info
+        hotel_info = await asyncio.to_thread(DBService.get_hotel_info, hotel_id)
+        hotel_name = hotel_info.get("name", "Khách sạn của chúng ta")
+
         context_parts = [
-            "### KHÁCH SẠN ĐỐI THỦ CỦA CHÚNG TA:"
+            f"### KHÁCH SẠN CỦA CHÚNG TA: {hotel_name}",
+            "\n### KHÁCH SẠN ĐỐI THỦ CỦA CHÚNG TA:"
         ]
         for comp in competitor_list:
             context_parts.append(f"- ID: {comp['id']} | Tên: {comp['name']}")
+
+        # Try to match a specific competitor from the user's query
+        specific_competitor = _match_competitor_from_query(
+            state.get("query", "") or state.get("raw_query", ""),
+            competitor_list
+        )
+        if specific_competitor:
+            logger.info(f"Matched specific competitor: {specific_competitor['name']} (ID: {specific_competitor['id']})")
+            filters_with_comp = dict(filters)
+            filters_with_comp["competitor_hotel_id"] = str(specific_competitor["id"])
+        else:
+            filters_with_comp = filters
             
         if comp_scores:
             context_parts.append("\n### THÔNG SỐ SO SÁNH ĐIỂM SỐ RATING:")
@@ -174,7 +273,25 @@ async def competitor_agent(state: AgentState) -> dict:
                     f"| Chênh lệch: {gap_str} | Khía cạnh: {comp.get('aspect_name')}"
                 )
         else:
-            context_parts.append("\n(Chưa có bảng so sánh rating được tính toán sẵn cho các đối thủ này).")
+            # No pre-computed scores: compute on-the-fly from reviews table
+            comp_ids = [c["id"] for c in ([specific_competitor] if specific_competitor else competitor_list)]
+            computed_scores = await asyncio.to_thread(_compute_rating_comparison, hotel_id, comp_ids)
+            if computed_scores:
+                comp_scores = computed_scores
+                context_parts.append("\n### THÔNG SỐ SO SÁNH ĐIỂM SỐ RATING (tính toán trực tiếp từ dữ liệu review):")
+                for comp in computed_scores:
+                    score_str = f"{comp['competitor_score']}" if comp.get("competitor_score") is not None else "Chưa có dữ liệu"
+                    gap_str = f"{comp['score_gap']:+.2f}" if comp.get("score_gap") is not None else "N/A"
+                    context_parts.append(
+                        f"  - Đối thủ: {comp['competitor_name']} "
+                        f"| Điểm của chúng ta: {comp['hotel_score']} "
+                        f"| Điểm đối thủ: {score_str} "
+                        f"| Chênh lệch: {gap_str}"
+                        f"| Số mẫu chúng ta: {comp['sample_size_hotel']}"
+                        f"| Số mẫu đối thủ: {comp['sample_size_competitor']}"
+                    )
+            else:
+                context_parts.append("\n(Chưa có bảng so sánh rating được tính toán sẵn cho các đối thủ này).")
 
         if own_issues:
             context_parts.append("\n### CÁC VẤN ĐỀ VẬN HÀNH NỘI BỘ CỦA KHÁCH SẠN CHÚNG TA:")
@@ -194,9 +311,28 @@ async def competitor_agent(state: AgentState) -> dict:
                 )
 
         grounded_context = "\n".join(context_parts)
+
+        # Detect if user is asking for improvement plan
+        user_query = state.get("query", "") or state.get("raw_query", "")
+        q_lower = user_query.lower()
+        wants_improvement = any(k in q_lower for k in [
+            "cải thiện", "cai thien", "cần làm gì", "phải làm gì", "nâng cao",
+            "khắc phục", "hành động", "kế hoạch"
+        ])
         
         # Call LLM to summarize comparisons
         llm = get_llm()
+        
+        improvement_instruction = ""
+        if wants_improvement:
+            improvement_instruction = (
+                "\n6. BẮT BUỘC đưa ra KẾ HOẠCH HÀNH ĐỘNG CỤ THỂ với format:\n"
+                "   - Hành động trong 24h: [hành động cụ thể + bộ phận phụ trách]\n"
+                "   - Hành động trong 48h: [hành động cụ thể + bộ phận phụ trách]\n"
+                "   - Hành động trong 1 tuần: [hành động cụ thể + bộ phận phụ trách]\n"
+                "   - KPI đo lường: [chỉ số cụ thể để đánh giá hiệu quả]\n"
+            )
+        
         persona_prompt = (
             "Bạn là ReviewAI, trợ lý phân tích dữ liệu và tư vấn vận hành cấp cao dành riêng cho QUẢN LÝ KHÁCH SẠN.\n"
             "Hãy tổng hợp và so sánh tình hình của khách sạn chúng ta với đối thủ cạnh tranh dựa trên dữ liệu được cung cấp.\n\n"
@@ -205,7 +341,8 @@ async def competitor_agent(state: AgentState) -> dict:
             "2. Chỉ ra điểm mạnh và điểm kém hơn so với đối thủ dựa trên bảng so sánh rating (chênh lệch âm là điểm yếu).\n"
             "3. Đối chiếu trực tiếp các khía cạnh yếu đó với các cụm lỗi thực tế và hành động khắc phục tương ứng của khách sạn được cung cấp.\n"
             "4. Đưa ra đề xuất cải tiến cụ thể, thiết thực để vượt qua đối thủ (ví dụ: 'Để cải thiện khía cạnh Room kém đối thủ 1.2 điểm, chúng ta cần xử lý cụm lỗi Vệ sinh phòng chưa tốt bằng cách...').\n"
-            "5. Không bịa đặt số liệu hay tên đối thủ nằm ngoài dữ liệu được cung cấp.\n"
+            "5. Không bịa đặt số liệu hay tên đối thủ nằm ngoài dữ liệu được cung cấp. Tuyệt đối KHÔNG dùng 'Nếu...' khi đã có dữ liệu thực tế.\n"
+            f"{improvement_instruction}"
         )
         
         user_msg = (

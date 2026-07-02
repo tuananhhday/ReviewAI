@@ -47,6 +47,17 @@ class FallbackLLM:
             raise ValueError("No LLM provider supports structured output.")
         return FallbackLLM(structured_llms)
 
+    def bind_tools(self, tools, *args, **kwargs):
+        bound_llms = []
+        for llm in self.llms:
+            try:
+                bound_llms.append(llm.bind_tools(tools, *args, **kwargs))
+            except Exception as e:
+                print(f"[Warning] LLM provider does not support bind_tools: {e}")
+        if not bound_llms:
+            return self
+        return FallbackLLM(bound_llms)
+
 
 def get_llm(model_name: str = None, temperature: float = None) -> Any:
     settings = get_settings()

@@ -14,15 +14,6 @@ _FAST_PATH_INTENTS = {
     "SUMMARY_LATEST",
     "EVIDENCE_QUOTES",
     "COMPETITOR_LIST",
-    "ACTION_RECOMMENDATION",
-    "HOTEL_ISSUES",
-    "COMPETITOR_COMPARISON",
-    "NEGATIVE_REVIEWS",
-    "POSITIVE_ASPECTS",
-    "POSITIVE_REVIEWS",
-    "ASPECT_ANALYSIS",
-    "REVIEW_REPLY",
-    "GENERAL",
 }
 
 # Extended greeting keywords
@@ -85,8 +76,27 @@ async def formatter_agent(state: AgentState) -> dict:
         from langchain_core.messages import SystemMessage, HumanMessage
         try:
             llm = get_llm()
+            hotel_id = state.get("hotel_id")
+            context = state.get("context", "")
+            hotel_info_str = ""
+            
+            if context and "Hotel Name" in context:
+                hotel_info_str = f"\nTHÔNG TIN KHÁCH SẠN BẠN ĐANG HỖ TRỢ:\n{context}\n"
+            elif hotel_id:
+                from src.services.db_service import DBService
+                hotel_info = DBService.get_hotel_info(hotel_id)
+                if hotel_info:
+                    hotel_info_str = (
+                        f"\nTHÔNG TIN KHÁCH SẠN BẠN ĐANG HỖ TRỢ:\n"
+                        f"- Tên khách sạn: {hotel_info.get('name', 'N/A')}\n"
+                        f"- Địa chỉ: {hotel_info.get('address', 'N/A')}, {hotel_info.get('city', 'N/A')}\n"
+                        f"- Hạng sao: {hotel_info.get('star_rating', 'N/A')} sao\n"
+                        f"- Mô tả: {hotel_info.get('description', 'N/A')}\n"
+                    )
+            
             persona_prompt = (
                 "Bạn là ReviewAI, trợ lý phân tích dữ liệu và tư vấn vận hành cấp cao dành riêng cho QUẢN LÝ KHÁCH SẠN.\n"
+                f"Hãy sử dụng thông tin khách sạn dưới đây để trả lời các câu hỏi về tên khách sạn hoặc thông tin cơ bản về khách sạn nếu người dùng hỏi. {hotel_info_str}\n"
                 "Hãy trả lời câu hỏi giao tiếp hoặc câu hỏi chung của người dùng một cách ngắn gọn, chuyên nghiệp và thân thiện.\n"
                 "Tuyệt đối KHÔNG chào hỏi xã giao kiểu 'Kính chào Quý khách'. Trả lời bằng tiếng Việt."
             )

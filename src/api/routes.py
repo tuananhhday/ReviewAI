@@ -112,8 +112,9 @@ async def chat_multi_agent(request: MultiAgentChatRequest):
         # recursion_limit=25 caps the tool-call loop to avoid infinite loops and random timeout errors
         config = {"configurable": {"thread_id": session_id}, "recursion_limit": 25}
 
-        # Query hotel name
+        # Query hotel details
         hotel_name = "Khách sạn"
+        hotel_info_context = ""
         pg_hotel_id = None
         if request.hotel_id is not None:
             try:
@@ -125,10 +126,21 @@ async def chat_multi_agent(request: MultiAgentChatRequest):
             if conn:
                 cursor = conn.cursor()
                 try:
-                    cursor.execute("SELECT name FROM hotels WHERE id = %s", (pg_hotel_id,))
+                    cursor.execute("SELECT name, address, city, country, star_rating, description FROM hotels WHERE id = %s", (pg_hotel_id,))
                     row = cursor.fetchone()
                     if row:
                         hotel_name = row[0]
+                        address = row[1] or "N/A"
+                        city = row[2] or "N/A"
+                        country = row[3] or "Vietnam"
+                        star_rating = row[4] or "N/A"
+                        description = row[5] or "N/A"
+                        hotel_info_context = (
+                            f"Hotel Name: {hotel_name}\n"
+                            f"Address: {address}, {city}, {country}\n"
+                            f"Star Rating: {star_rating} stars\n"
+                            f"Description: {description}"
+                        )
                 except Exception:
                     pass
                 finally:
@@ -153,6 +165,7 @@ async def chat_multi_agent(request: MultiAgentChatRequest):
                     "previous_context": previous_context,
                     "conversation_history": messages,
                     "hotel_id": hotel_id_str,
+                    "context": hotel_info_context,
                     "session_id": session_id,
                     "metadata": {
                         "intent": "GENERAL",
@@ -167,6 +180,7 @@ async def chat_multi_agent(request: MultiAgentChatRequest):
                 config,
                 {
                     "hotel_id": hotel_id_str,
+                    "context": hotel_info_context,
                     "metadata": {
                         "filters": filters_dict,
                         "options": options_dict
@@ -176,7 +190,7 @@ async def chat_multi_agent(request: MultiAgentChatRequest):
 
         result = await multi_agent_graph.ainvoke({
             "query": request.message,
-            "context": "",
+            "context": hotel_info_context,
         }, config=config)
         
         if result.get("error") and not result.get("response"):

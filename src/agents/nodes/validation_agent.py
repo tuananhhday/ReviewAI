@@ -55,14 +55,21 @@ async def validation_agent(state: AgentState) -> dict:
                 warnings.append("Không tìm thấy dữ liệu đánh giá nào trong hệ thống")
                 final_answer = "Khoảng thời gian này chưa có review mới."
                 
+        # Rule 1.5: REVIEW_COUNT
+        elif intent == "REVIEW_COUNT":
+            if not stats or "totalReviews" not in stats:
+                validation_passed = False
+                confidence_score = 0.0
+                warnings.append("Thiếu số liệu thống kê trong stats")
+
         # Rule 2: NEGATIVE_REVIEWS / POSITIVE_REVIEWS / ASPECT_ANALYSIS / EVIDENCE_QUOTES
         elif intent in ["NEGATIVE_REVIEWS", "POSITIVE_REVIEWS", "ASPECT_ANALYSIS", "EVIDENCE_QUOTES"]:
             # Check if there is any review quote or stat in evidence, or if we retrieved reviews
             has_evidence = any(ev.get("type") in ["review_quote", "stat"] for ev in evidence) or len(retrieved_reviews) > 0
             if not has_evidence:
                 validation_passed = False
-                confidence_score = 0.4
-                warnings.append("Không tìm thấy evidence review hay thống kê phù hợp")
+                confidence_score = 0.0
+                warnings.append("Không tìm thấy evidence phù hợp")
                 final_answer = (
                     "Hiện tại hệ thống chưa tìm thấy đủ dữ liệu review phù hợp để kết luận. "
                     "Anh/chị có thể thử mở rộng khoảng thời gian hoặc bỏ bớt bộ lọc."
@@ -72,11 +79,28 @@ async def validation_agent(state: AgentState) -> dict:
         elif intent in ["HOTEL_ISSUES", "ACTION_RECOMMENDATION"]:
             issues_list = state.get("issues", [])
             has_quote = any(ev.get("type") in ["review_quote", "issue"] for ev in evidence)
+            has_retrieved_reviews = len(retrieved_reviews) > 0
+            # Known fallback messages that should NOT count as real answers
+            _KNOWN_FALLBACKS = {
+                "Chưa đủ dữ liệu để kết luận.",
+                "Hiện tại chưa ghi nhận cụm lỗi hay review phù hợp với khía cạnh được hỏi.",
+            }
+            draft_has_real_content = (
+                len(draft_answer) > 50
+                and draft_answer not in _KNOWN_FALLBACKS
+            )
             
-            if issues_list and not has_quote:
+            if issues_list or has_quote:
+                # Standard pass: we have structured issues or evidence quotes
                 validation_passed = True
-                warnings.append("Một số vấn đề chưa có evidence đầy đủ")
-            elif not issues_list and not has_quote:
+                if issues_list and not has_quote:
+                    warnings.append("Một số vấn đề chưa có evidence đầy đủ")
+            elif draft_has_real_content or has_retrieved_reviews:
+                # issue_agent produced meaningful content (grounded fallback or LLM answer)
+                # even without structured issues_list — pass validation
+                validation_passed = True
+                warnings.append("Dữ liệu từ review evidence, chưa có cụm lỗi có cấu trúc")
+            else:
                 validation_passed = False
                 confidence_score = 0.3
                 warnings.append("Không tìm thấy cụm lỗi hoặc đánh giá phù hợp")

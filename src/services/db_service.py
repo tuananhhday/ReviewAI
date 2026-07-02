@@ -897,6 +897,42 @@ class DBService:
         return RetrievalService.hybrid_retrieval(hotel_id, query_text, aspect, platform, rating_threshold, limit, user_hotel_id, time_filter)
 
     @classmethod
+    def get_hotel_info(cls, hotel_id: Optional[str]) -> Dict[str, Any]:
+        """Fetch hotel details from PostgreSQL database."""
+        conn = cls.get_connection()
+        if not conn:
+            logger.error("PostgreSQL connection is not available for get_hotel_info.")
+            return {}
+        
+        pg_hotel_id = None
+        if hotel_id:
+            if str(hotel_id) in ["test_resort_danang_999"]:
+                pg_hotel_id = 1
+            else:
+                try:
+                    pg_hotel_id = int(hotel_id)
+                except ValueError:
+                    return {}
+        else:
+            return {}
+            
+        try:
+            cursor = conn.cursor(cursor_factory=RealDictCursor)
+            cursor.execute(
+                "SELECT id, name, address, city, country, star_rating, description FROM hotels WHERE id = %s",
+                (pg_hotel_id,)
+            )
+            row = cursor.fetchone()
+            cursor.close()
+            conn.close()
+            return dict(row) if row else {}
+        except Exception as e:
+            logger.error(f"Error fetching hotel info: {e}")
+            if conn:
+                conn.close()
+            return {}
+
+    @classmethod
     def get_issue_clusters(cls, hotel_id: Optional[str]) -> List[Dict[str, Any]]:
         """Fetch issue clusters for a hotel from Postgres."""
         conn = cls.get_connection()

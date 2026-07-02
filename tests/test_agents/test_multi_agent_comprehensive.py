@@ -138,7 +138,7 @@ async def test_rag_agent_with_data():
     mock_llm.ainvoke = mock_ainvoke
     
     with patch("src.services.db_service.DBService.hybrid_retrieval", return_value=mock_reviews), \
-         patch("src.services.llm.get_llm", return_value=mock_llm):
+         patch("src.agents.nodes.rag_agent.get_llm", return_value=mock_llm):
         res = await rag_agent(state)
         assert len(res["retrieved_reviews"]) > 0
         assert len(res["evidence"]) > 0

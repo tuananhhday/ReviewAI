@@ -148,7 +148,15 @@ async def issue_agent(state: AgentState) -> dict:
         # 2. Get issue clusters from DB
         raw_clusters = await asyncio.to_thread(DBService.get_issue_clusters, hotel_id)
         matching_clusters = [c for c in raw_clusters if _cluster_matches_aspect(c, aspect)]
-        selected_clusters = matching_clusters if aspect else raw_clusters
+        # Fallback: if aspect filter yields zero matches but raw_clusters exist,
+        # return ALL clusters so the user still gets useful data.
+        if aspect and not matching_clusters and raw_clusters:
+            logger.info(f"No clusters matched aspect '{aspect}', falling back to all {len(raw_clusters)} clusters.")
+            selected_clusters = raw_clusters
+        elif aspect:
+            selected_clusters = matching_clusters
+        else:
+            selected_clusters = raw_clusters
 
         # 3. Fetch review evidence for the requested aspect. Always retrieve
         # some reviews to make sure we have actual quote evidence in state/context.
@@ -244,10 +252,12 @@ async def issue_agent(state: AgentState) -> dict:
                     "source_table": "reviews"
                 })
 
-        # 6. Aspect-specific recommendations are formatted deterministically
-        # from DB evidence. This prevents an optional LLM timeout or unrelated
-        # content from turning available staff/room data into a generic answer.
-        if intent == "ACTION_RECOMMENDATION" and aspect:
+        # 6. Generate grounded answer deterministically when we have data.
+        # For ACTION_RECOMMENDATION with aspect, always produce grounded answer.
+        # For HOTEL_ISSUES, also produce grounded answer when we have clusters.
+        if intent == "ACTION_RECOMMENDATION" and (aspect or selected_clusters):
+            ans = _grounded_fallback_answer(intent, aspect, selected_clusters, negative_reviews)
+        elif intent == "HOTEL_ISSUES" and selected_clusters:
             ans = _grounded_fallback_answer(intent, aspect, selected_clusters, negative_reviews)
         else:
             ans = ""

@@ -18,14 +18,16 @@ def _detect_aspect(query: str) -> str | None:
         return "Service.Staff"
     if any(k in q for k in ["phòng", "phong", "room", "giường", "giuong", "toilet", "wifi", "buồng", "ồn", "tiếng ồn", "noise", "cách âm", "cach am", "noisy"]):
         return "Room.Amenities"
-    if any(k in q for k in ["vệ sinh", "ve sinh", "sạch", "sach", "bẩn", "ban"]):
+    if any(k in q for k in ["vệ sinh", "ve sinh", "sạch", "sach", "bẩn"]) or any(f" {w} " in f" {q} " for w in ["ban"]):
         return "Cleanliness.Security"
     if any(k in q for k in ["đồ ăn", "do an", "buffet", "bữa sáng", "bua sang", "ăn uống", "an uong"]):
         return "Food.Beverage"
     if any(k in q for k in ["check-in", "check-out", "nhận phòng", "nhan phong", "trả phòng", "tra phong"]):
         return "CheckIn.CheckOut"
-    if any(k in q for k in ["giá", "gia", "value", "đắt", "dat", "rẻ", "re"]):
-        return "Value"
+    if any(k in q for k in ["giá", "gia", "value", "đắt", "dat", "rẻ"]) or any(f" {w} " in f" {q} " for w in ["re"]):
+        # Prevent false-positive match on "đánh giá" or "danh gia"
+        if not any(k in q for k in ["đánh giá", "danh gia"]):
+            return "Value"
     if any(k in q for k in ["vị trí", "vi tri", "location", "di chuyển", "di chuyen"]):
         return "Location.Transportation"
     if any(k in q for k in ["cơ sở vật chất", "co so vat chat", "tiện ích", "tien ich", "facilities"]):
@@ -52,6 +54,8 @@ def rule_based_router(query: str, has_history: bool) -> dict | None:
         return None
 
     def _make(intent, aspect=None, platform=None, time_filter=None, sentiment=None, rating=6.5, text=None):
+        if intent == "POSITIVE_REVIEWS":
+            intent = "POSITIVE_ASPECTS"
         filters = {
             "aspect": aspect,
             "platform": platform,
@@ -91,15 +95,35 @@ def rule_based_router(query: str, has_history: bool) -> dict | None:
     # 2. COMPETITOR_LIST / COMPETITOR_COMPARISON
     # Rule: If query has "đối thủ" + "danh sách/liệt kê/gồm những ai" -> COMPETITOR_LIST
     # Rule: If query has "đối thủ" + "so sánh/cải thiện" -> COMPETITOR_COMPARISON
-    if "đối thủ" in q or "competitor" in q:
+    # Rule: If query has "cải thiện" + "đối thủ/so sánh/khách sạn khác" -> COMPETITOR_COMPARISON (priority over ACTION_RECOMMENDATION)
+    competitor_indicators = ["đối thủ", "competitor", "so với khách sạn", "khách sạn khác", "so sánh với", "cạnh tranh"]
+    has_competitor_context = any(k in q for k in competitor_indicators)
+    
+    # When query mentions both "improve" AND "competitor" → COMPETITOR_COMPARISON
+    improvement_indicators = ["cải thiện", "cai thien", "cần làm gì", "phải làm gì", "nên làm gì", "tốt hơn", "nâng cao"]
+    has_improvement_context = any(k in q for k in improvement_indicators)
+    
+    if has_competitor_context:
         if any(k in q for k in ["danh sách", "liệt kê", "gồm những ai", "danh sach", "liet ke", "gồm những gì", "những đối thủ nào"]):
             return _make("COMPETITOR_LIST")
-        if any(k in q for k in ["so sánh", "so voi", "cải thiện", "cai thien", "tốt hơn", "tot hon"]):
+        if has_improvement_context or any(k in q for k in ["so sánh", "so voi", "tốt hơn", "tot hon"]):
             return _make("COMPETITOR_COMPARISON")
         # Default competitor fallbacks
         if any(k in q for k in ["so sánh với đối thủ", "so sánh đối thủ", "so với khách sạn đối thủ", "so sánh cạnh tranh", "đối thủ làm tốt hơn gì"]):
             return _make("COMPETITOR_COMPARISON")
         return _make("COMPETITOR_LIST")
+
+    # 8. NEGATIVE_REVIEWS (moved up)
+    if any(k in q for k in ["review tiêu cực", "khách chê", "phản hồi xấu", "đánh giá thấp", "review 1 sao", "review 2 sao", "cho tôi 5 review tiêu cực", "tiêu cực", "chê", "xấu", "tệ"]):
+        plat = "TripAdvisor" if "tripadvisor" in q else "Booking" if "booking" in q else "Agoda" if "agoda" in q else "Google" if "google" in q else None
+        asp = _detect_aspect(q)
+        return _make("NEGATIVE_REVIEWS", aspect=asp, platform=plat, sentiment="negative")
+
+    # 9. POSITIVE_ASPECTS (moved up)
+    if any(k in q for k in ["khách khen gì", "review tích cực", "điểm mạnh", "khách thích gì", "tích cực", "khen", "thích nhất", "đánh giá tốt", "tốt", "tốt nhất"]):
+        plat = "TripAdvisor" if "tripadvisor" in q else "Booking" if "booking" in q else "Agoda" if "agoda" in q else "Google" if "google" in q else None
+        asp = _detect_aspect(q)
+        return _make("POSITIVE_ASPECTS", aspect=asp, platform=plat, sentiment="positive")
 
     # 3. HOTEL_ISSUES
     # Rule: If query has "vấn đề khách sạn", "điểm yếu", "vấn đề tệ" -> HOTEL_ISSUES
@@ -109,14 +133,14 @@ def rule_based_router(query: str, has_history: bool) -> dict | None:
         "khách sạn đang bị chê gì", "lỗi vận hành", "vấn đề nổi bật",
         "khách chê gì nhiều nhất", "vấn đề khách sạn", "điểm yếu", "vấn đề tệ",
         "nhược điểm", "cụm lỗi", "nhóm lỗi", "lỗi phổ biến", "vấn đề lặp lại",
-        "lặp đi lặp lại", "phàn nàn lặp lại", "gặp nhiều nhất", "phàn nàn",
+        "lặp đi lặp lại", "phàn nàn lặp lại", "gặp nhiều nhất",
         "phàn nàn nhiều nhất", "bị phàn nàn", "khách phàn nàn"
     ]
     if any(k in q for k in issue_keywords):
         return _make("HOTEL_ISSUES")
 
     # 4. ACTION_RECOMMENDATION
-    # Rule: If query has "cần cải thiện" but NOT "đối thủ" -> ACTION_RECOMMENDATION
+    # Rule: If query has "cần cải thiện" but NOT competitor context -> ACTION_RECOMMENDATION
     action_keywords = [
         "cần cải thiện gì", "nên xử lý gì trước", "hành động ưu tiên", "đề xuất cải thiện",
         "khuyến nghị cải thiện", "cần khắc phục gì", "ưu tiên 24h tới", "ưu tiên 48h tới",
@@ -143,17 +167,9 @@ def rule_based_router(query: str, has_history: bool) -> dict | None:
         plat = "TripAdvisor" if "tripadvisor" in q else "Booking" if "booking" in q else "Agoda" if "agoda" in q else "Google" if "google" in q else None
         return _make("REVIEW_COUNT", platform=plat)
 
-    # 8. NEGATIVE_REVIEWS
-    if any(k in q for k in ["review tiêu cực", "khách chê", "phản hồi xấu", "đánh giá thấp", "review 1 sao", "review 2 sao", "cho tôi 5 review tiêu cực", "tiêu cực", "chê", "xấu", "tệ"]):
-        plat = "TripAdvisor" if "tripadvisor" in q else "Booking" if "booking" in q else "Agoda" if "agoda" in q else "Google" if "google" in q else None
-        asp = _detect_aspect(q)
-        return _make("NEGATIVE_REVIEWS", aspect=asp, platform=plat, sentiment="negative")
-
-    # 9. POSITIVE_REVIEWS
-    if any(k in q for k in ["khách khen gì", "review tích cực", "điểm mạnh", "khách thích gì", "tích cực", "khen", "thích nhất"]):
-        plat = "TripAdvisor" if "tripadvisor" in q else "Booking" if "booking" in q else "Agoda" if "agoda" in q else "Google" if "google" in q else None
-        asp = _detect_aspect(q)
-        return _make("POSITIVE_REVIEWS", aspect=asp, platform=plat, sentiment="positive")
+    # 7.5 EVIDENCE_QUOTES
+    if any(k in q for k in ["review gốc", "review goc", "evidence", "quote", "dẫn chứng", "dan chung", "cho xem review"]):
+        return _make("EVIDENCE_QUOTES")
 
     # 10. REVIEW_REPLY
     if any(k in q for k in ["soạn phản hồi", "trả lời khách", "viết phản hồi cho review này", "phản hồi đánh giá này", "soạn câu trả lời"]):
@@ -209,15 +225,24 @@ async def intent_router_agent(state: AgentState) -> dict:
                 new_path = append_agent_path(state, agent_name)
                 new_latency = add_latency(state, agent_name, latency_ms)
 
+                intent = cached["intent"]
+                intents = cached["intents"]
+                if intent == "POSITIVE_REVIEWS":
+                    intent = "POSITIVE_ASPECTS"
+                    intents = [
+                        "POSITIVE_ASPECTS" if x == "POSITIVE_REVIEWS" else x
+                        for x in intents
+                    ]
+
                 return {
                     "query": cached["normalized_query"],
                     "normalized_query": cached["normalized_query"],
-                    "intent": cached["intent"],
-                    "intents": cached["intents"],
+                    "intent": intent,
+                    "intents": intents,
                     "filters": cached["filters"],
                     "confidence": cached["confidence"],
                     "metadata": {
-                        "intent": cached["intent"],
+                        "intent": intent,
                         "filters": cached["filters"],
                         "confidence": cached["confidence"]
                     },
@@ -248,6 +273,14 @@ async def intent_router_agent(state: AgentState) -> dict:
             filters = analysis.filters.model_dump() if analysis.filters else {}
             confidence = analysis.confidence
             logger.info(f"Multi-Agent [Intent Router]: Fallback LLM match: {intent}")
+
+        # Normalization: map POSITIVE_REVIEWS to POSITIVE_ASPECTS
+        if intent == "POSITIVE_REVIEWS":
+            intent = "POSITIVE_ASPECTS"
+            intents = [
+                "POSITIVE_ASPECTS" if x == "POSITIVE_REVIEWS" else x
+                for x in intents
+            ]
 
         latency_ms = (time.perf_counter() - start_time) * 1000
         new_path = append_agent_path(state, agent_name)
