@@ -1,0 +1,44 @@
+[
+  {
+    "name": "Phòng",
+    "positive": 37,
+    "neutral": 51,
+    "negative": 12,
+    "score": 6.1
+  },
+  {
+    "name": "Dịch vụ",
+    "positive": 17,
+    "neutral": 70,
+    "negative": 13,
+    "score": 5.3
+  },
+  {
+    "name": "Ẩm thực",
+    "positive": 37,
+    "neutral": 56,
+    "negative": 7,
+    "score": 6.3
+  },
+  {
+    "name": "Check-in",
+    "positive": 30,
+    "neutral": 60,
+    "negative": 10,
+    "score": 5.9
+  },
+  {
+    "name": "Vị trí",
+    "positive": 44,
+    "neutral": 51,
+    "negative": 5,
+    "score": 6.6
+  },
+  {
+    "name": "Giá trị",
+    "positive": 55,
+    "neutral": 42,
+    "negative": 3,
+    "score": 7
+  }
+]

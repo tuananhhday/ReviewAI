@@ -181,7 +181,6 @@ export class AnalysisService {
       'cham',
       'slow',
       'ồn',
-      'on',
       'noisy',
       'noise',
       'bẩn',
@@ -237,8 +236,15 @@ export class AnalysisService {
       'friendly',
     ];
 
-    const hasNegative = negativeWords.some((word) => text.includes(word));
-    const hasPositive = positiveWords.some((word) => text.includes(word));
+    const hasWord = (src: string, searchWord: string) => {
+      const escaped = searchWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const pattern = `(?<![a-zA-Z0-9\\u00C0-\\u1EF9])${escaped}(?![a-zA-Z0-9\\u00C0-\\u1EF9])`;
+      const regex = new RegExp(pattern, 'i');
+      return regex.test(src);
+    };
+
+    const hasNegative = negativeWords.some((word) => hasWord(text, word));
+    const hasPositive = positiveWords.some((word) => hasWord(text, word));
 
     if (hasNegative && !hasPositive) {
       sentimentLabel = SentimentLabel.NEGATIVE;
@@ -531,17 +537,28 @@ export class AnalysisService {
   }
 
   async getHotelAspectSentiment(hotelId: string) {
-    const aspects = await this.aspectRepository.find({ where: { isActive: true } });
-    
+    const aspects = await this.aspectRepository.find({
+      where: { isActive: true },
+    });
+
     const rawMetrics = await this.reviewAspectRepository
       .createQueryBuilder('ra')
       .innerJoin('ra.review', 'r')
       .innerJoin('ra.aspect', 'a')
       .innerJoin('ra.sentimentResult', 'sr')
       .select('a.id', 'aspectId')
-      .addSelect("SUM(CASE WHEN LOWER(sr.sentimentLabel) = 'positive' THEN 1 ELSE 0 END)", 'positive')
-      .addSelect("SUM(CASE WHEN LOWER(sr.sentimentLabel) = 'neutral' THEN 1 ELSE 0 END)", 'neutral')
-      .addSelect("SUM(CASE WHEN LOWER(sr.sentimentLabel) = 'negative' THEN 1 ELSE 0 END)", 'negative')
+      .addSelect(
+        "SUM(CASE WHEN LOWER(sr.sentimentLabel) = 'positive' THEN 1 ELSE 0 END)",
+        'positive',
+      )
+      .addSelect(
+        "SUM(CASE WHEN LOWER(sr.sentimentLabel) = 'neutral' THEN 1 ELSE 0 END)",
+        'neutral',
+      )
+      .addSelect(
+        "SUM(CASE WHEN LOWER(sr.sentimentLabel) = 'negative' THEN 1 ELSE 0 END)",
+        'negative',
+      )
       .addSelect('AVG(CAST(sr.sentimentScore AS DECIMAL))', 'avgScore')
       .where('r.hotelId = :hotelId', { hotelId })
       .groupBy('a.id')
@@ -566,9 +583,12 @@ export class AnalysisService {
       const negativeCount = Number(metric.negative);
       const totalCount = positiveCount + neutralCount + negativeCount;
 
-      const positivePct = totalCount > 0 ? Math.round((positiveCount / totalCount) * 100) : 0;
-      const neutralPct = totalCount > 0 ? Math.round((neutralCount / totalCount) * 100) : 0;
-      const negativePct = totalCount > 0 ? Math.max(0, 100 - positivePct - neutralPct) : 0;
+      const positivePct =
+        totalCount > 0 ? Math.round((positiveCount / totalCount) * 100) : 0;
+      const neutralPct =
+        totalCount > 0 ? Math.round((neutralCount / totalCount) * 100) : 0;
+      const negativePct =
+        totalCount > 0 ? Math.max(0, 100 - positivePct - neutralPct) : 0;
 
       const rawAvg = metric.avgScore !== null ? Number(metric.avgScore) : 0;
       const score = Number(((rawAvg + 1) * 5).toFixed(1));
@@ -584,8 +604,10 @@ export class AnalysisService {
   }
 
   async getHotelAspectEvidence(hotelId: string) {
-    const aspects = await this.aspectRepository.find({ where: { isActive: true } });
-    
+    const aspects = await this.aspectRepository.find({
+      where: { isActive: true },
+    });
+
     const evidenceList: any[] = [];
 
     for (const aspect of aspects) {
@@ -609,10 +631,13 @@ export class AnalysisService {
       }
 
       const confidenceSum = reviewAspects.reduce(
-        (sum, ra) => sum + (ra.confidenceScore ? Number(ra.confidenceScore) : 0.85),
+        (sum, ra) =>
+          sum + (ra.confidenceScore ? Number(ra.confidenceScore) : 0.85),
         0,
       );
-      const confidence = Math.round((confidenceSum / reviewAspects.length) * 100);
+      const confidence = Math.round(
+        (confidenceSum / reviewAspects.length) * 100,
+      );
 
       const reviewTexts = reviewAspects.map((ra) => {
         const textSnippet =

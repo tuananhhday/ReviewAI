@@ -1,0 +1,7 @@
+{
+  "hotelId": "9086",
+  "hotelName": "Hotel Pennsylvania New York",
+  "question": "Tóm tắt nhanh hôm nay",
+  "answer": "Tóm tắt nhanh hôm nay:\n1. Tình trạng dữ liệu\n   - Hôm nay chưa có review mới trong dữ liệu. Đánh giá mới nhất trong hệ thống là ngày 2012-12-19.\n2. KPI chính\n   - Tổng review: 1\n   - Rating trung bình: 2.0/10\n   - Nền tảng có nhiều review nhất: TripAdvisor\n3. Vấn đề nổi bật\n   - Vấn đề lớn nhất: Nhân viên lễ tân không thân thiện (2 review liên quan, mức độ ưu tiên: Critical, bộ phận xử lý: Front Office).\n4. Review cần chú ý\n   - [ID: 72869 | Platform: TripAdvisor | Rating: 2.0/10 | Ngày: 2012-12-19] \"The front desk girl was extremely rude and wouldn't let us check into the room. We were stranded in manhattan and really needed a place to stay although since we made our reservations online she said...\"\n5. Hành động ưu tiên hôm nay\n   - Đào tạo lại nhân viên lễ tân về kỹ năng giao tiếp và phục vụ khách hàng (Front Office).\n   - Thiết lập quy trình xử lý tình huống cho khách hàng gặp khó khăn khi check-in (Front Office).\n   - Theo dõi và đánh giá sự cải thiện trong thái độ phục vụ của nhân viên lễ tân (Management).\n6. Độ tin cậy\n   - Cao (dữ liệu mới, đủ nhiều, có dẫn chứng).",
+  "analysis": "Intent: SUMMARY_TODAY\nFilters: {\"intent\": \"SUMMARY_TODAY\", \"time_filter\": \"hôm nay\", \"platform\": null, \"aspect\": null, \"sentiment\": null, \"rating_threshold\": 6.5, \"reply_review_text\": null, \"reply_tone\": null, \"competitor_hotel_id\": null}"
+}

@@ -3,8 +3,10 @@ from collections import defaultdict
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 
 from src.agents.graph import agent
+from src.agents.multi_agent_graph import multi_agent_graph
 from src.config import get_settings
 from src.models.schemas import (
     AnalyzeReviewBatchRequest,
@@ -17,6 +19,7 @@ from src.models.schemas import (
     OperationalErrorResult,
     ReviewAnalysisResult,
 )
+from src.schemas.multi_agent_chat import MultiAgentChatRequest, MultiAgentChatResponse
 from src.services.embedding import embed_texts
 from src.services.error_clustering import ErrorClusteringService
 from src.services.ingestion import IngestionService
@@ -63,6 +66,16 @@ async def chat(request: ChatRequest) -> ChatResponse:
                     "session_id": session_id
                 }
             )
+        else:
+            # Always update hotel_id in the state with request.hotel_id if it changes
+            current_state = state_snapshot.values
+            if request.hotel_id is not None and current_state.get("hotel_id") != str(request.hotel_id):
+                await agent.aupdate_state(
+                    config,
+                    {
+                        "hotel_id": str(request.hotel_id)
+                    }
+                )
 
         result = await agent.ainvoke({
             "query": request.message,
@@ -78,6 +91,223 @@ async def chat(request: ChatRequest) -> ChatResponse:
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/chat/multi-agent", response_model=MultiAgentChatResponse)
+async def chat_multi_agent(request: MultiAgentChatRequest):
+    """Chat with the Multi-Agent RAG system."""
+    import uuid
+    import time
+    from src.services.db_service import DBService
+    from src.schemas.multi_agent_chat import EvidenceItem, ValidationResult
+    
+    # 1. Validate message is not empty
+    if not request.message or not request.message.strip():
+        raise HTTPException(status_code=422, detail="Message cannot be empty")
+        
+    start_time = time.perf_counter()
+    session_id = request.session_id or f"transient-{uuid.uuid4()}"
+    
+    try:
+        # recursion_limit=25 caps the tool-call loop to avoid infinite loops and random timeout errors
+        config = {"configurable": {"thread_id": session_id}, "recursion_limit": 25}
+
+        # Query hotel details
+        hotel_name = "Khách sạn"
+        hotel_info_context = ""
+        pg_hotel_id = None
+        if request.hotel_id is not None:
+            try:
+                pg_hotel_id = int(request.hotel_id)
+            except ValueError:
+                pass
+        if pg_hotel_id is not None:
+            conn = DBService.get_connection()
+            if conn:
+                cursor = conn.cursor()
+                try:
+                    cursor.execute("SELECT name, address, city, country, star_rating, description FROM hotels WHERE id = %s", (pg_hotel_id,))
+                    row = cursor.fetchone()
+                    if row:
+                        hotel_name = row[0]
+                        address = row[1] or "N/A"
+                        city = row[2] or "N/A"
+                        country = row[3] or "Vietnam"
+                        star_rating = row[4] or "N/A"
+                        description = row[5] or "N/A"
+                        hotel_info_context = (
+                            f"Hotel Name: {hotel_name}\n"
+                            f"Address: {address}, {city}, {country}\n"
+                            f"Star Rating: {star_rating} stars\n"
+                            f"Description: {description}"
+                        )
+                except Exception:
+                    pass
+                finally:
+                    cursor.close()
+                    conn.close()
+
+        # Check if state is in checkpointer. If not, seed from PostgreSQL DB.
+        state_snapshot = await multi_agent_graph.aget_state(config)
+        
+        filters_dict = request.filters if request.filters else {}
+        options_dict = request.options if request.options else {}
+        
+        hotel_id_str = str(request.hotel_id) if request.hotel_id is not None else None
+        
+        if not state_snapshot.values:
+            messages, summary, previous_context = DBService.get_chat_history(session_id)
+            await multi_agent_graph.aupdate_state(
+                config,
+                {
+                    "messages": messages,
+                    "summary": summary,
+                    "previous_context": previous_context,
+                    "conversation_history": messages,
+                    "hotel_id": hotel_id_str,
+                    "context": hotel_info_context,
+                    "session_id": session_id,
+                    "metadata": {
+                        "intent": "GENERAL",
+                        "filters": filters_dict,
+                        "options": options_dict
+                    }
+                }
+            )
+        else:
+            # Always update hotel_id and metadata in the state with request
+            await multi_agent_graph.aupdate_state(
+                config,
+                {
+                    "hotel_id": hotel_id_str,
+                    "context": hotel_info_context,
+                    "metadata": {
+                        "filters": filters_dict,
+                        "options": options_dict
+                    }
+                }
+            )
+
+        result = await multi_agent_graph.ainvoke({
+            "query": request.message,
+            "context": hotel_info_context,
+        }, config=config)
+        
+        if result.get("error") and not result.get("response"):
+            raise Exception(result.get("error"))
+            
+        answer = result.get("response", "")
+        intent = result.get("metadata", {}).get("intent", "GENERAL")
+        short_circuit = result.get("metadata", {}).get("short_circuit", False)
+        
+        # Use real agent_path from state graph (populated by each agent node)
+        real_agent_path = result.get("agent_path", [])
+        if real_agent_path:
+            agent_path = real_agent_path
+        elif short_circuit:
+            agent_path = ["guardrail", "formatter", "memory_save"]
+        else:
+            agent_path = [
+                "guardrail", 
+                "memory_load", 
+                "intent_router", 
+                "rag_retrieval", 
+                "data_analyst", 
+                "validation", 
+                "formatter", 
+                "memory_save"
+            ]
+            
+        evidence_list = []
+        raw_evidence = result.get("evidence") or result.get("evidence_list") or []
+        for ev in raw_evidence:
+            if not isinstance(ev, dict):
+                continue
+            evidence_list.append(
+                EvidenceItem(
+                    review_id=ev.get("review_id") or ev.get("reviewId"),
+                    platform=ev.get("platform"),
+                    rating=ev.get("rating"),
+                    review_date=ev.get("review_date") or ev.get("reviewDate"),
+                    quote=ev.get("quote") or "",
+                    score=ev.get("score")
+                )
+            )
+            
+        actions = result.get("actions") or result.get("actions_list") or []
+        
+        val_res = result.get("validation_result", { "passed": True, "confidence": 1.0, "warnings": [] })
+        validation_result = ValidationResult(
+            passed=val_res.get("passed", True),
+            confidence=val_res.get("confidence", 1.0),
+            warnings=val_res.get("warnings", [])
+        )
+        
+        latency_ms = int((time.perf_counter() - start_time) * 1000)
+
+        # Build response metadata including hotel info and per-agent latency detail
+        agent_latency_detail = result.get("latency", {})
+        resp_metadata = {
+            "hotel_id": hotel_id_str,
+            "hotel_name": hotel_name
+        }
+        
+        # Include latency detail if client requested agent trace or always include it
+        options_dict_check = request.options if request.options else {}
+        if options_dict_check.get("returnAgentTrace") or options_dict_check.get("return_agent_trace"):
+            resp_metadata["latency"] = agent_latency_detail
+            resp_metadata["agent_path"] = agent_path
+        else:
+            # Always include latency summary
+            resp_metadata["latency"] = agent_latency_detail
+
+        return MultiAgentChatResponse(
+            answer=answer,
+            intent=intent,
+            agent_path=agent_path,
+            agentPath=agent_path,
+            evidence=evidence_list,
+            actions=actions if actions else [],
+            validation=validation_result,
+            trace_id=session_id,
+            traceId=session_id,
+            latency_ms=latency_ms,
+            latencyMs=latency_ms,
+            metadata=resp_metadata
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        error_type = type(e).__name__
+        logger_msg = f"[chat_multi_agent] Error: {error_type}: {e}\n{traceback.format_exc()}"
+        import logging
+        logging.getLogger("ReviewMind-Routes").error(logger_msg)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "answer": "Hiện tại AI service gặp lỗi khi xử lý yêu cầu. Vui lòng thử lại sau.",
+                "intent": "GENERAL",
+                "agent_path": [],
+                "evidence": [],
+                "actions": [],
+                "validation": {
+                    "passed": False,
+                    "confidence": 0.0,
+                    "warnings": [error_type]
+                },
+                "trace_id": session_id,
+                "latency_ms": 0,
+                "metadata": {}
+            }
+        )
+
+
+@router.post("/chat/single-hotel-assistant", response_model=MultiAgentChatResponse)
+async def chat_single_hotel_assistant(request: MultiAgentChatRequest):
+    """Chat with the Single Hotel Assistant (delegates to multi-agent graph)."""
+    return await chat_multi_agent(request)
+
 
 
 @router.post("/ai/embeddings", response_model=EmbeddingResponse)
@@ -336,16 +566,75 @@ def _is_real_key(value: str | None, placeholders: list[str]) -> bool:
 def _build_recommendations(clusters: list[dict[str, Any]]) -> list[dict[str, Any]]:
     recommendations: list[dict[str, Any]] = []
     for cluster in clusters:
-        cluster_name = str(cluster.get("cluster_name") or "Operational issue")
+        cluster_name = str(cluster.get("cluster_name") or "Operational issue").lower()
+        
+        if "check-in" in cluster_name or "nhận phòng" in cluster_name or "lễ tân" in cluster_name:
+            title = "Tối ưu quy trình check-in giờ cao điểm"
+            rec = (
+                "Khách đang phản ánh check-in chậm. Cần giảm thời gian chờ và chuẩn bị thông tin khách trước khi đến.\n\n"
+                "**Các hành động đề xuất:**\n"
+                "- Bố trí thêm nhân sự lễ tân vào khung giờ cao điểm\n"
+                "- Chuẩn bị pre-checkin cho khách đã đặt phòng\n"
+                "- Tạo quầy ưu tiên cho khách gia đình hoặc khách đoàn\n"
+                "- Theo dõi thời gian check-in trung bình mỗi ngày"
+            )
+        elif "ồn" in cluster_name or "cách âm" in cluster_name:
+            title = "Giảm tiếng ồn và cải thiện cách âm phòng"
+            rec = (
+                "Khách phản ánh phòng ồn. Đây là vấn đề ảnh hưởng trực tiếp đến giấc ngủ và điểm rating.\n\n"
+                "**Các hành động đề xuất:**\n"
+                "- Kiểm tra các phòng bị phản ánh nhiều về tiếng ồn\n"
+                "- Ưu tiên xếp phòng yên tĩnh cho khách gia đình\n"
+                "- Bổ sung gioăng cửa hoặc rèm cách âm nếu cần\n"
+                "- Ghi chú phòng có nguy cơ ồn trong hệ thống vận hành"
+            )
+        elif "vệ sinh" in cluster_name or "dơ" in cluster_name or "bẩn" in cluster_name or "sạch" in cluster_name:
+            title = "Tăng kiểm soát chất lượng vệ sinh phòng"
+            rec = (
+                "Khách hàng phàn nàn về vệ sinh phòng. Cần nâng cao tiêu chuẩn làm sạch và quy trình kiểm tra phòng.\n\n"
+                "**Các hành động đề xuất:**\n"
+                "- Tổ chức đào tạo lại quy trình vệ sinh phòng tiêu chuẩn\n"
+                "- Thực hiện kiểm tra chéo giữa các tầng/khu vực\n"
+                "- Sử dụng checklist kiểm tra vệ sinh phòng nghiêm ngặt trước khi bàn giao\n"
+                "- Thay thế ngay trang thiết bị buồng phòng cũ hỏng"
+            )
+        elif "ẩm thực" in cluster_name or "ăn sáng" in cluster_name or "đồ ăn" in cluster_name or "nhà hàng" in cluster_name:
+            title = "Cải thiện chất lượng bữa sáng và đồ ăn"
+            rec = (
+                "Khách hàng chưa hài lòng về đồ ăn/bữa sáng. Cần rà soát chất lượng thực phẩm và thái độ phục vụ tại nhà hàng.\n\n"
+                "**Các hành động đề xuất:**\n"
+                "- Đa dạng hóa thực đơn bữa sáng buffet hàng ngày\n"
+                "- Giám sát kỹ nhiệt độ và độ tươi ngon của thức ăn\n"
+                "- Đào tạo kỹ năng phục vụ và giao tiếp cho nhân viên nhà hàng\n"
+                "- Thu thập ý kiến trực tiếp của khách tại nhà hàng để cải tiến ngay"
+            )
+        elif "giá" in cluster_name or "chi phí" in cluster_name or "tương xứng" in cluster_name:
+            title = "Xử lý vấn đề: Giá trị chưa tương xứng"
+            rec = (
+                "Khách cảm thấy giá chưa tương xứng với trải nghiệm. Cần tối ưu dịch vụ đi kèm hoặc nâng cấp trải nghiệm khách hàng để tăng cảm giác giá trị.\n\n"
+                "**Các hành động đề xuất:**\n"
+                "- Rà soát chính sách giá bán so với các đối thủ cạnh tranh trực tiếp\n"
+                "- Bổ sung các dịch vụ miễn phí đi kèm (welcome drink, buffet sáng...)\n"
+                "- Tăng cường chất lượng chăm sóc khách hàng trong suốt thời gian lưu trú\n"
+                "- Đề xuất voucher giảm giá cho lần đặt phòng tiếp theo"
+            )
+        else:
+            title = f"Xử lý vấn đề: {cluster.get('cluster_name') or 'Vấn đề vận hành'}"
+            rec = (
+                "Khách phản ánh vấn đề vận hành liên quan. Cần rà soát quy trình, phân công nhân sự chịu trách nhiệm xử lý và theo dõi đánh giá phản hồi sau khắc phục.\n\n"
+                "**Các hành động đề xuất:**\n"
+                "- Xác minh bằng chứng từ các review phản ánh\n"
+                "- Chỉ định trưởng bộ phận liên quan chịu trách nhiệm trực tiếp\n"
+                "- Lập kế hoạch khắc phục sự cố trong vòng 48 giờ\n"
+                "- Đánh giá lại mức độ hài lòng của khách hàng sau khi triển khai"
+            )
+
         recommendations.append(
             {
                 "cluster_id": cluster.get("cluster_id"),
-                "title": f"Address: {cluster_name}",
+                "title": title,
                 "priority_score": cluster.get("priority_score", 0),
-                "recommendation": (
-                    "Review the related operational workflow, assign an owner, "
-                    "and verify the fix against the affected review evidence."
-                ),
+                "recommendation": rec,
             }
         )
     return recommendations

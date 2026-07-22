@@ -81,3 +81,7 @@ frontend/_next_stale_*
 
 # SQL backups
 *.sql
+
+# Agent outputs & scratch files
+analysis_outputs/
+scratch/

@@ -9,7 +9,12 @@ import { CompetitorComparisonsService } from './competitor-comparisons.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([CompetitorComparison, CompetitorHotel, Hotel, Review]),
+    TypeOrmModule.forFeature([
+      CompetitorComparison,
+      CompetitorHotel,
+      Hotel,
+      Review,
+    ]),
   ],
   controllers: [CompetitorComparisonsController],
   providers: [CompetitorComparisonsService],

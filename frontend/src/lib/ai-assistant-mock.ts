@@ -117,7 +117,6 @@ Tôi có thể soạn phản hồi AI cho từng review nếu bạn chọn.`,
 
 **Đối thủ:** Sunrise Beach Resort vượt lên 4.5 sao — chủ yếu nhờ cải thiện tiện ích.`,
       links: [
-        { label: 'Xu hướng', route: '/trends' },
         { label: 'So sánh đối thủ', route: '/competitor' },
       ],
       topics: ['Xu hướng rating', 'So sánh đối thủ'],

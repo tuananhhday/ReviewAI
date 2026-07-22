@@ -13,13 +13,14 @@ from src.services.db_service import DBService
 
 logger = logging.getLogger("ReviewMind-Retrieval-Service")
 
+# Disable FAISS by default to rely on highly-optimized native pgvector index in database.
+# This prevents extremely slow on-the-fly index compilation on large datasets (878k records).
+HAS_FAISS = False
 try:
     import faiss
     import numpy as np
-    HAS_FAISS = True
 except ImportError:
-    HAS_FAISS = False
-    logger.warning("FAISS is not installed. FAISS-based retrieval will be disabled.")
+    pass
 
 
 class RetrievalService:
@@ -185,6 +186,10 @@ class RetrievalService:
     @classmethod
     async def rewrite_query(cls, query: str, chat_history: Optional[List[Any]] = None) -> str:
         """Module 3.1: Query rewriter utilizing a lightweight LLM (gpt-4o-mini)."""
+        if not chat_history:
+            logger.info(f"Query rewrite skipped (no chat history): '{query}'")
+            return query
+
         clean_q = query.strip().lower()
         clean_q_clean = re.sub(r"[^\w\s]", "", clean_q).strip()
         greetings = {
@@ -255,24 +260,12 @@ class RetrievalService:
     @classmethod
     def rerank_results(cls, query_text: str, candidates: List[Dict[str, Any]], limit: int = 5) -> List[Dict[str, Any]]:
         """Rerank candidates based on semantic similarity of review text with the query."""
+        # Warmed-up speed improvement: candidates are already retrieved via semantic search,
+        # so they are already sorted by similarity or RRF. We directly return them to avoid
+        # expensive local model re-inference on candidate texts.
         if not candidates:
             return []
-        
-        texts = [c["review_text"] for c in candidates]
-        try:
-            _, _, vectors = embed_texts([query_text] + texts)
-            query_vector = vectors[0]
-            review_vectors = vectors[1:]
-            
-            for idx, item in enumerate(candidates):
-                rev_vec = review_vectors[idx]
-                sim = sum(q * r for q, r in zip(query_vector, rev_vec))
-                item["similarity"] = sim
-        except Exception as e:
-            logger.warning(f"Reranking embedding calculation failed: {e}. Falling back to default order.")
-        
-        sorted_candidates = sorted(candidates, key=lambda x: x.get("similarity", 0.0), reverse=True)
-        return sorted_candidates[:limit]
+        return candidates[:limit]
 
     @classmethod
     async def compress_context(cls, query_text: str, reviews: List[Dict[str, Any]]) -> str:
@@ -318,7 +311,7 @@ class RetrievalService:
         try:
             cursor = conn.cursor()
             pg_user_hotel_id = None
-            if str(user_hotel_id) in ["test_resort_danang_999", "9086"]:
+            if str(user_hotel_id) in ["test_resort_danang_999"]:
                 pg_user_hotel_id = 1
             else:
                 try:
@@ -348,7 +341,7 @@ class RetrievalService:
         try:
             cursor = conn.cursor()
             pg_user_hotel_id = None
-            if str(user_hotel_id) in ["test_resort_danang_999", "9086"]:
+            if str(user_hotel_id) in ["test_resort_danang_999"]:
                 pg_user_hotel_id = 1
             else:
                 try:
@@ -406,7 +399,7 @@ class RetrievalService:
         
         pg_hotel_id = None
         if hotel_id:
-            if str(hotel_id) in ["test_resort_danang_999", "9086"]:
+            if str(hotel_id) in ["test_resort_danang_999"]:
                 pg_hotel_id = 1
             else:
                 try:
@@ -427,23 +420,37 @@ class RetrievalService:
                 conn = DBService.get_connection()
                 if not conn:
                     raise Exception("No Postgres connection available for FAISS id fetching.")
-                
+
                 cursor = conn.cursor()
                 sql_ids = "SELECT id FROM reviews WHERE hotel_id = %s"
                 params_ids = [pg_hotel_id]
                 if startDate and endDate:
                     sql_ids += " AND review_date BETWEEN %s AND %s"
                     params_ids.extend([startDate, endDate])
+
+                # When aspect is provided, narrow allowed IDs by aspect keywords for precision
+                if aspect:
+                    aspect_kws = DBService.get_aspect_keywords(aspect, query_text)
+                    if aspect_kws:
+                        ilike_parts = [f"review_text ILIKE %s" for _ in aspect_kws]
+                        sql_ids += " AND (" + " OR ".join(ilike_parts) + ")"
+                        params_ids.extend([f"%{kw}%" for kw in aspect_kws])
+
+                # Also filter by rating_threshold when provided
+                if rating_threshold is not None:
+                    sql_ids += " AND normalized_rating <= %s"
+                    params_ids.append(rating_threshold)
+
                 cursor.execute(sql_ids, tuple(params_ids))
                 allowed_review_ids = [int(r[0]) for r in cursor.fetchall()]
                 cursor.close()
                 conn.close()
-                
+
                 if not allowed_review_ids:
                     return []
-                
+
                 # Search on FAISS with allowed_review_ids constraint
-                faiss_hits = cls.faiss_search(query_vector, allowed_review_ids, limit=20)
+                faiss_hits = cls.faiss_search(query_vector, allowed_review_ids, limit=30)
                 
                 if faiss_hits:
                     # Fetch metadata for the top FAISS hits from database

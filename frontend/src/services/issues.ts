@@ -68,3 +68,30 @@ async function buildMockIssues() {
     evidence: getIssueEvidence(issue.id),
   }));
 }
+
+export async function updateIssuesStatus(
+  ids: string[],
+  status: string,
+): Promise<ServiceResult<{ success: boolean }>> {
+  const hotelId = getBackendHotelId();
+
+  if (isBackendConfigured() && hotelId) {
+    try {
+      await Promise.all(
+        ids.map((id) =>
+          fetchBackend<unknown>(`/api/issues/${id}/status`, {
+            method: 'PATCH',
+            auth: true,
+            body: JSON.stringify({ status }),
+          }),
+        ),
+      );
+      return backendResult({ success: true });
+    } catch (error) {
+      throw error;
+    }
+  }
+
+  return mockResult({ success: true });
+}
+

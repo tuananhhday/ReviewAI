@@ -70,6 +70,7 @@ interface NormalizedIssue {
   recency: number;
   ratingImpact: number;
   evidenceReviews: EvidenceReview[];
+  status: string;
 }
 
 interface AnalysisOverviewResponse {
@@ -164,6 +165,7 @@ function mapIssueView(view: IssueView): NormalizedIssue {
     recency: view.issue.recencyScore,
     ratingImpact: view.issue.ratingImpactScore,
     evidenceReviews,
+    status: view.issue.status ?? 'open',
   };
 }
 
@@ -601,7 +603,7 @@ export function AiAnalysisHome() {
                     </div>
                   </summary>
                   <ul className="mt-3 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-600">
-                    {item.reviews.map((review) => (
+                    {item.reviews.map((review: any) => (
                       <li key={review}>{review}</li>
                     ))}
                   </ul>
@@ -638,12 +640,19 @@ export function RecurringIssuesHome() {
   useEffect(() => {
     let active = true;
 
+    const mapStatusToLabel = (status: string, severity: string) => {
+      if (status === 'resolved') return 'Đã duyệt';
+      if (status === 'in_progress') return 'Đang xử lý';
+      if (status === 'ignored') return 'Từ chối';
+      return severity === 'Cao' ? 'Chờ duyệt' : 'Theo dõi';
+    };
+
     const applyIssues = (mapped: NormalizedIssue[], fallback: boolean) => {
       if (!active) return;
       setIssues(mapped);
       setUsingFallback(fallback);
       setIssueStatus(
-        Object.fromEntries(mapped.map((issue) => [issue.id, issue.severity === 'Cao' ? 'Chờ duyệt' : 'Theo dõi'])),
+        Object.fromEntries(mapped.map((issue) => [issue.id, mapStatusToLabel(issue.status, issue.severity)])),
       );
       setSelectedId((prev) => prev ?? mapped[0]?.id ?? null);
     };
@@ -677,13 +686,28 @@ export function RecurringIssuesHome() {
 
   const approveIssue = (id: string) => {
     setIssueStatus((current) => ({ ...current, [id]: 'Đã duyệt' }));
+
+    fetch('/api/dashboard/issues', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: [id], status: 'resolved' }),
+    }).catch((err) => console.error('Failed to save issue status update:', err));
   };
 
   const approveHighRisk = () => {
+    const targetIssues = sorted.slice(0, 2);
+    const ids = targetIssues.map((issue) => issue.id);
+
     setIssueStatus((current) => ({
       ...current,
-      ...Object.fromEntries(sorted.slice(0, 2).map((issue) => [issue.id, 'Đã duyệt'])),
+      ...Object.fromEntries(ids.map((id) => [id, 'Đã duyệt'])),
     }));
+
+    fetch('/api/dashboard/issues', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids, status: 'resolved' }),
+    }).catch((err) => console.error('Failed to save batch issue status update:', err));
   };
 
   return (
@@ -817,7 +841,7 @@ export function RecurringIssuesHome() {
                   <button type="button" onClick={() => approveIssue(selected.id)} className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
                     Duyệt cụm vấn đề
                   </button>
-                  <Link href="/priorities" className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
+                  <Link href={`/priorities?issueId=${selected.id}`} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
                     <Target className="h-4 w-4" />
                     Tạo hành động
                   </Link>

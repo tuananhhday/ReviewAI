@@ -22,7 +22,6 @@ export const APP_NAV_MAIN: NavItem[] = [
     icon: 'report_problem',
     route: '/recurring-issues',
   },
-  { id: 'trends', label: 'Xu hướng', icon: 'trending_up', route: '/trends' },
   { id: 'competitor', label: 'So sánh đối thủ', icon: 'compare_arrows', route: '/competitor' },
   { id: 'priorities', label: 'Ưu tiên hành động', icon: 'priority_high', route: '/priorities' },
 ];
@@ -38,7 +37,6 @@ export const PAGE_TITLES: Record<string, string> = {
   'ai-analysis': 'Phân tích AI',
   'ai-assistant': 'Trợ lý AI',
   'recurring-issues': 'Vấn đề lặp lại',
-  trends: 'Xu hướng',
   competitor: 'So sánh đối thủ',
   priorities: 'Ưu tiên hành động',
   alerts: 'Trung tâm cảnh báo',

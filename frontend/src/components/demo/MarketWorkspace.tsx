@@ -328,12 +328,6 @@ export function CompetitorHome() {
         eyebrow="Phân tích cạnh tranh"
         title="So sánh với đối thủ trong khu vực"
         description="Theo dõi điểm mạnh/yếu của ReviewAI Resort so với các khách sạn cạnh tranh theo điểm đánh giá và khía cạnh dịch vụ."
-        action={
-          <Link href="/trends" className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-            <CalendarDays className="h-4 w-4" />
-            Xem xu hướng
-          </Link>
-        }
       />
 
       <div className="grid gap-4 md:grid-cols-4">

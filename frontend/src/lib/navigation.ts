@@ -3,7 +3,6 @@ export const NAV_ICON_ROUTES: Record<string, string> = {
   rate_review: '/reviews',
   psychology: '/ai-analysis',
   report_problem: '/recurring-issues',
-  trending_up: '/trends',
   compare_arrows: '/competitor',
   priority_high: '/priorities',
   settings: '/settings',

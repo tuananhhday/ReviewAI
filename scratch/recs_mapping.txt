@@ -1,0 +1,1 @@
+[(42, 42, 'Xử lý vấn đề: Dịch vụ nhân viên chưa ổn định'), (38, 38, 'Tối ưu quy trình check-in giờ cao điểm'), (39, 39, 'Giảm tiếng ồn và cải thiện cách âm phòng'), (40, 40, 'Tăng kiểm soát chất lượng vệ sinh phòng'), (41, 41, 'Cải thiện chất lượng bữa sáng và đồ ăn'), (43, 43, 'Xử lý vấn đề: Giá trị chưa tương xứng')]

@@ -1,0 +1,7 @@
+{
+  "hotelId": "9086",
+  "hotelName": "Hotel Pennsylvania New York",
+  "question": "Khách sạn hiện tại đang có các đánh giá trên nền tảng nào?",
+  "answer": "Khách sạn hiện tại đang có đánh giá trên nền tảng TripAdvisor.",
+  "analysis": "Intent: REVIEW_COUNT\nFilters: {\"intent\": \"REVIEW_COUNT\", \"time_filter\": null, \"platform\": null, \"aspect\": null, \"sentiment\": null, \"rating_threshold\": 6.5, \"reply_review_text\": null, \"reply_tone\": null, \"competitor_hotel_id\": null}"
+}

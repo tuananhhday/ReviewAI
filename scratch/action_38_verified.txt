@@ -1,0 +1,7 @@
+Khách đang phản ánh check-in chậm. Cần giảm thời gian chờ và chuẩn bị thông tin khách trước khi đến.
+
+**Các hành động đề xuất:**
+- Bố trí thêm nhân sự lễ tân vào khung giờ cao điểm
+- Chuẩn bị pre-checkin cho khách đã đặt phòng
+- Tạo quầy ưu tiên cho khách gia đình hoặc khách đoàn
+- Theo dõi thời gian check-in trung bình mỗi ngày

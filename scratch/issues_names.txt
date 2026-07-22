@@ -1,0 +1,1 @@
+[(38, 'Check-in chậm'), (39, 'Phòng ồn'), (40, 'Vệ sinh phòng chưa tốt'), (41, 'Chất lượng ẩm thực cần cải thiện'), (42, 'Dịch vụ nhân viên chưa ổn định'), (43, 'Giá trị chưa tương xứng')]

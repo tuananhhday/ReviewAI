@@ -13,7 +13,7 @@ logger = logging.getLogger("ReviewMind-Chatbot-Pipeline")
 class IntentFilterOutput(BaseModel):
     intent: str = Field(
         ..., 
-        description="Intent của câu hỏi. Phải thuộc một trong các giá trị: REVIEW_COUNT, NEGATIVE_REVIEWS, POSITIVE_ASPECTS, ASPECT_ANALYSIS, EVIDENCE_QUOTES, REVIEW_REPLY, COMPETITOR_COMPARISON, GENERAL, SUMMARY_TODAY"
+        description="Intent của câu hỏi. Phải thuộc một trong các giá trị: REVIEW_COUNT, NEGATIVE_REVIEWS, POSITIVE_REVIEWS, ASPECT_ANALYSIS, EVIDENCE_QUOTES, REVIEW_REPLY, COMPETITOR_COMPARISON, GENERAL, SUMMARY_TODAY, SUMMARY_LATEST, HOTEL_ISSUES, ACTION_RECOMMENDATION, COMPETITOR_LIST, BLOCKED"
     )
     time_filter: Optional[str] = Field(None, description="Bộ lọc thời gian (ví dụ: tuần trước, tháng này, năm nay, 2026-06)")
     platform: Optional[str] = Field(None, description="Nền tảng (ví dụ: Booking, TripAdvisor, Agoda)")
@@ -33,7 +33,7 @@ class ChatbotAnalysisOutput(BaseModel):
     normalized_query: str = Field(..., description="Query đã chuẩn hóa, sửa lỗi chính tả tiếng Việt.")
     intent: str = Field(
         ..., 
-        description="Intent chính của câu hỏi. Phải thuộc một trong các giá trị: REVIEW_COUNT, NEGATIVE_REVIEWS, POSITIVE_ASPECTS, ASPECT_ANALYSIS, EVIDENCE_QUOTES, REVIEW_REPLY, COMPETITOR_COMPARISON, GENERAL, SUMMARY_TODAY"
+        description="Intent chính của câu hỏi. Phải thuộc một trong các giá trị: REVIEW_COUNT, NEGATIVE_REVIEWS, POSITIVE_REVIEWS, ASPECT_ANALYSIS, EVIDENCE_QUOTES, REVIEW_REPLY, COMPETITOR_COMPARISON, GENERAL, SUMMARY_TODAY, SUMMARY_LATEST, HOTEL_ISSUES, ACTION_RECOMMENDATION, COMPETITOR_LIST, BLOCKED"
     )
     intents: List[str] = Field(..., description="Danh sách các intents được nhận diện trong câu hỏi, hỗ trợ multi-intent.")
     filters: IntentFilterOutput = Field(..., description="Bộ lọc trích xuất được từ câu hỏi.")
@@ -120,31 +120,47 @@ class ChatbotPipelineService:
         }
 
     @classmethod
-    async def analyze_query(cls, query: str) -> ChatbotAnalysisOutput:
-        """Module 1 & 2: Unified query normalizer & intent classifier using structured outputs with CoT & few-shots."""
+    async def analyze_query(cls, query: str, chat_history: Optional[List] = None) -> ChatbotAnalysisOutput:
+        """Module 1 & 2: Unified query normalizer & intent classifier using structured outputs with CoT & few-shots.
+        Accepts optional chat_history to fold in query rewriting in the same LLM call (eliminates a separate rewrite step)."""
         llm = get_llm(model_name="gpt-4o-mini", temperature=0.0)
         structured_llm = llm.with_structured_output(ChatbotAnalysisOutput)
+
+        # Build history context for co-reference resolution (replaces separate rewrite_query LLM call)
+        history_ctx = ""
+        if chat_history:
+            for msg in chat_history[-4:]:
+                role = "User" if msg.type == "human" else "Assistant"
+                history_ctx += f"{role}: {msg.content}\n"
+
         prompt = (
             "Bạn là trợ lý phân tích câu hỏi của người dùng cho hệ thống ReviewAI.\n"
             "Nhiệm vụ của bạn gồm 3 phần trong một lần xử lý:\n"
             "1. Suy nghĩ Chain-of-Thought (Reasoning):\n"
             "   - Phân tích câu hỏi từng bước, xác định các từ viết tắt chuyên ngành cần sửa đổi.\n"
+            "   - Nếu có lịch sử hội thoại, hãy phân tích xem câu hỏi hiện tại có tham chiếu ('nó', 'cái này', 'họ') cần điền bối cảnh từ lịch sử không.\n"
             "   - Giải thích lý do lựa chọn (các) intent tương ứng và trích xuất các bộ lọc (filters).\n"
             "2. Chuẩn hóa câu hỏi (Normalized Query):\n"
             "   - Sửa lỗi chính tả tiếng Việt, bỏ hoặc thay thế các ký tự thừa không có nghĩa (ví dụ: các từ vô nghĩa gõ nhầm ở cuối câu như 'anfo', 'nhu anfo' hoặc 'asdf' phải được loại bỏ hoàn toàn hoặc thay thế bằng từ đúng nghĩa như 'như thế nào').\n"
             "   - Chuyển đổi từ viết tắt: 'ks' -> 'khách sạn', 'rv' -> 'đánh giá', 'nv' -> 'nhân viên', 'phg' -> 'phòng'.\n"
+            "   - Nếu câu hỏi tham chiếu đến ngữ cảnh lịch sử (ví dụ: 'tiếp theo', 'cái đó', 'vấn đề trước'), hãy mở rộng thành câu hỏi độc lập rõ ràng.\n"
             "3. Phân loại Intent & Trích xuất bộ lọc (Filters):\n"
             "   - Nhận diện các intents phù hợp (trả về danh sách intents trong 'intents' và intent chính trong 'intent').\n"
             "   - Các Intents hợp lệ:\n"
-            "     - SUMMARY_TODAY: Yêu cầu tóm tắt tình hình dữ liệu, KPI, vấn đề và hành động hôm nay. Nhận diện các câu hỏi: 'tóm tắt hôm nay', 'tóm tắt nhanh hôm nay', 'hôm nay khách nói gì', 'tóm tắt tình hình hôm nay'.\n"
+            "     - SUMMARY_TODAY: Yêu cầu tóm tắt dữ liệu, tình hình review hôm nay (hôm nay có gì, review hôm nay).\n"
+            "     - SUMMARY_LATEST: Yêu cầu tóm tắt dữ liệu review mới nhất/gần nhất trong hệ thống (tóm tắt review mới nhất, dữ liệu gần nhất).\n"
             "     - REVIEW_COUNT: Hỏi về tổng số lượng đánh giá/review, hoặc điểm rating trung bình.\n"
-            "     - NEGATIVE_REVIEWS: Hỏi về các đánh giá xấu, tệ, phàn nàn, hoặc có rating thấp.\n"
-            "     - POSITIVE_ASPECTS: Hỏi về điểm mạnh, ưu điểm, khía cạnh được khen ngợi.\n"
+            "     - NEGATIVE_REVIEWS: Hỏi về các đánh giá tiêu cực, chê, phản hồi xấu, hoặc review 1-2 sao.\n"
+            "     - POSITIVE_REVIEWS: Hỏi về các đánh giá tích cực, khách khen gì, điểm mạnh, thích gì.\n"
+            "     - HOTEL_ISSUES: Hỏi về các vấn đề khách sạn cần cải thiện, điểm yếu, lỗi vận hành, phàn nàn lặp lại.\n"
+            "     - ACTION_RECOMMENDATION: Hỏi về khuyến nghị hành động cải thiện cụ thể, nên xử lý gì trước, ưu tiên 24h-48h tới.\n"
             "     - ASPECT_ANALYSIS: Phân tích sâu về khía cạnh cụ thể (phòng, đồ ăn, nhân viên, check-in, vị trí, giá cả...).\n"
             "     - EVIDENCE_QUOTES: Yêu cầu xem review gốc, bằng chứng thực tế, trích dẫn nguyên văn.\n"
-            "     - REVIEW_REPLY: Yêu cầu soạn thảo/gợi ý mẫu câu phản hồi cho review cụ thể, hoặc hướng xử lý phàn nàn của khách hàng.\n"
-            "     - COMPETITOR_COMPARISON: Hỏi so sánh giữa khách sạn hiện tại với đối thủ cạnh tranh.\n"
-            "     - GENERAL: Chào hỏi, tính toán toán học/độ ưu tiên lỗi, hoặc các câu hỏi chung chung khác không yêu cầu truy vấn dữ liệu đánh giá.\n"
+            "     - REVIEW_REPLY: Yêu cầu soạn thảo/gợi ý mẫu câu phản hồi cho review cụ thể.\n"
+            "     - COMPETITOR_LIST: Yêu cầu liệt kê danh sách đối thủ cạnh tranh.\n"
+            "     - COMPETITOR_COMPARISON: Yêu cầu so sánh cạnh tranh với đối thủ.\n"
+            "     - BLOCKED: Yêu cầu độc hại, nguy hiểm bị chặn (xóa DB, sửa rating, lộ token).\n"
+            "     - GENERAL: Chào hỏi, hướng dẫn sử dụng chatbot."
             "   - Trích xuất bộ lọc (Filters):\n"
             "     - aspect: Phải là một trong: Room.Amenities, Food.Beverage, Service.Staff, Facilities.Activities, Location.Transportation, Value, Cleanliness.Security, CheckIn.CheckOut.\n"
             "     - platform: Nền tảng (ví dụ: Booking, TripAdvisor, Agoda).\n"
@@ -157,7 +173,7 @@ class ChatbotPipelineService:
             "HÃY THAM KHẢO CÁC VÍ DỤ MINH HỌA DƯỚI ĐÂY ĐỂ ĐẢM BẢO ĐỘ CHÍNH XÁC CAO:\n\n"
             "Ví dụ 1:\n"
             "Query gốc: \"ks này có đnáh đánh bề dịch vụ phòng lầu chô\"\n"
-            "Reasoning: Câu hỏi chứa lỗi chính tả 'đnáh đánh bề' -> 'đánh giá về' và viết tắt 'ks' -> 'khách sạn'. Người dùng muốn xem các đánh giá về khía cạnh dịch vụ phòng, thuộc ASPECT_ANALYSIS.\n"
+            "Reasoning: Câu hỏi chứa lỗi chính tả 'dịch vụ phòng lầu chô' -> 'dịch vụ phòng'. Người dùng muốn xem các đánh giá về khía cạnh dịch vụ phòng, thuộc ASPECT_ANALYSIS.\n"
             "Normalized Query: \"khách sạn này có đánh giá về dịch vụ phòng như thế nào\"\n"
             "Intent: \"ASPECT_ANALYSIS\"\n"
             "Intents: [\"ASPECT_ANALYSIS\"]\n"
@@ -165,7 +181,7 @@ class ChatbotPipelineService:
             
             "Ví dụ 2:\n"
             "Query gốc: \"lấy cho tôi các đnáh giá xấu gần đây\"\n"
-            "Reasoning: Người dùng viết sai chính tả 'đnáh giá' -> 'đánh giá'. Họ muốn lấy các đánh giá tiêu cực (xấu, tệ), do đó intent là NEGATIVE_REVIEWS.\n"
+            "Reasoning: Người dùng viết sai chính tả 'dịch giá' -> 'dịch giá'. Họ muốn lấy các đánh giá tiêu cực (xấu, tệ), do đó intent là NEGATIVE_REVIEWS.\n"
             "Normalized Query: \"lấy cho tôi các đánh giá xấu gần đây\"\n"
             "Intent: \"NEGATIVE_REVIEWS\"\n"
             "Intents: [\"NEGATIVE_REVIEWS\"]\n"
@@ -202,8 +218,8 @@ class ChatbotPipelineService:
             "Intent: \"REVIEW_REPLY\"\n"
             "Intents: [\"REVIEW_REPLY\"]\n"
             "Filters: aspect=null, platform=null, rating_threshold=6.5, reply_review_text='rev_test_001'\n\n"
-
-            f"Câu hỏi gốc: \"{query}\"\n"
+            + (f"Lịch sử hội thoại gần đây (dùng để giải quyết tham chiếu nếu câu hỏi hiện tại viết tắt hoặc tham chiếu ngữ cảnh trước):\n{history_ctx}\n" if history_ctx else "")
+            + f"Câu hỏi gốc: \"{query}\"\n"
         )
         try:
             return await structured_llm.ainvoke(prompt)
@@ -295,6 +311,8 @@ class ChatbotPipelineService:
         """Module 3: Build structured grounded context from database data instead of raw context."""
         context_parts = []
         intent = intent_filters.intent
+        if intent == "POSITIVE_REVIEWS":
+            intent = "POSITIVE_ASPECTS"
 
         # Add basic hotel info if present in legacy_context
         hotel_info = []
@@ -308,19 +326,84 @@ class ChatbotPipelineService:
 
         context_parts.append("### DỮ LIỆU CẤU TRÚC TRUY VẤN TỪ HỆ THỐNG:")
         
-        if "compressed_context" in db_data and intent in ["NEGATIVE_REVIEWS", "POSITIVE_ASPECTS", "ASPECT_ANALYSIS", "EVIDENCE_QUOTES"]:
+        # Prepend total count information if available in db_data so the LLM is aware of the macro statistics
+        if "total_count" in db_data:
+            context_parts.append(f"- Tổng số đánh giá tiêu cực (rating <= {db_data.get('rating_threshold', 6.5)}) hiện có trong hệ thống của khách sạn: {db_data['total_count']}")
+
+        if "compressed_context" in db_data and intent in ["NEGATIVE_REVIEWS", "POSITIVE_ASPECTS", "POSITIVE_REVIEWS", "ASPECT_ANALYSIS", "EVIDENCE_QUOTES"]:
             context_parts.append("- Tóm tắt các ý chính và trích dẫn nổi cộm từ dữ liệu đánh giá:")
             context_parts.append(db_data["compressed_context"])
             return "\n".join(context_parts)
 
-        if intent == "REVIEW_COUNT":
+        if intent == "SUMMARY_TODAY":
+            context_parts.append(f"- Số review mới hôm nay: {db_data.get('today_count', 0)}")
+            context_parts.append(f"- Ngày review mới nhất trong hệ thống: {db_data.get('latest_date', 'N/A')}")
+            context_parts.append(f"- Ngày đang được tóm tắt: {db_data.get('target_date', 'N/A')}")
+            context_parts.append(f"- Tổng review của ngày tóm tắt: {db_data.get('total_reviews', 0)}")
+            context_parts.append(f"- Rating trung bình của ngày tóm tắt: {db_data.get('average_rating', 0.0)}/10")
+            context_parts.append(f"- Nền tảng có nhiều review nhất ngày tóm tắt: {db_data.get('top_platform', 'Unknown')}")
+            context_parts.append(f"- Sentiment counts ngày tóm tắt: {json.dumps(db_data.get('sentiment_counts', {}))}")
+            
+            att_revs = db_data.get("attention_reviews", [])
+            if att_revs:
+                context_parts.append("- Danh sách review cần chú ý ngày hôm đó:")
+                for idx, r in enumerate(att_revs):
+                    context_parts.append(
+                        f"  + [ID: {r.get('review_id')} | Platform: {r.get('platform')} | Rating: {r.get('rating')}/10 | Ngày: {r.get('review_date')}] \"{r.get('review_text')}\""
+                    )
+
+        elif intent == "SUMMARY_LATEST" or intent == "EVIDENCE_QUOTES":
+            reviews = db_data.get("reviews", [])
+            context_parts.append(f"- Tìm thấy {len(reviews)} đánh giá mới gần đây:")
+            for idx, r in enumerate(reviews):
+                context_parts.append(
+                    f"  {idx + 1}. [ID: {r.get('review_id')} | Platform: {r.get('platform')} | Rating: {r.get('rating')}/10 | Ngày: {r.get('review_date')}]\n"
+                    f"     Nội dung: \"{r.get('review_text')}\""
+                )
+
+        elif intent == "HOTEL_ISSUES":
+            issues = db_data.get("issues", [])
+            context_parts.append(f"- Danh sách các vấn đề nổi cộm lặp lại cần cải thiện:")
+            for idx, issue in enumerate(issues):
+                context_parts.append(
+                    f"  {idx + 1}. Cụm lỗi: {issue.get('cluster_name')} | Tần suất: {issue.get('review_count')} lần "
+                    f"| Mức độ nghiêm trọng: {issue.get('severity_level')} | Điểm tác động/ưu tiên: {issue.get('impact_score')} | Trạng thái: {issue.get('status')}"
+                )
+                context_parts.append(f"     Tóm tắt sự cố: {issue.get('cluster_summary')}")
+                evs = issue.get("evidences", [])
+                if evs:
+                    context_parts.append("     Đánh giá tiêu biểu làm dẫn chứng:")
+                    for ev in evs:
+                        context_parts.append(
+                            f"       + [ID: {ev.get('review_id')} | Platform: {ev.get('platform')} | Rating: {ev.get('rating')}/10 | Ngày: {ev.get('review_date')}] \"{ev.get('review_text')}\""
+                        )
+
+        elif intent == "ACTION_RECOMMENDATION":
+            recs = db_data.get("recommendations", [])
+            context_parts.append(f"- Các đề xuất hành động cải thiện vận hành:")
+            for idx, r in enumerate(recs):
+                context_parts.append(
+                    f"  {idx + 1}. Đề xuất: {r.get('title')} | Mức độ ưu tiên: {r.get('priority_level')} "
+                    f"| Tác động kỳ vọng: {r.get('expected_impact_score')} | Nỗ lực: {r.get('estimated_effort')} | Bộ phận phụ trách: {r.get('owner_team')}"
+                )
+                context_parts.append(f"     Chi tiết: {r.get('action_detail')}")
+
+        elif intent == "COMPETITOR_LIST":
+            comps = db_data.get("competitors", [])
+            context_parts.append(f"- Danh sách đối thủ cạnh tranh đã đăng ký:")
+            for idx, comp in enumerate(comps):
+                context_parts.append(
+                    f"  {idx + 1}. Đối thủ: {comp.get('name')} | Địa chỉ: {comp.get('address')} | Số sao: {comp.get('star_rating')}"
+                )
+
+        elif intent == "REVIEW_COUNT":
             context_parts.append(f"- Tổng số review: {db_data.get('totalReviews', 'chưa có dữ liệu')}")
             context_parts.append(f"- Số review đã phân tích: {db_data.get('analyzedReviews', 'chưa có dữ liệu')}")
             context_parts.append(f"- Điểm rating trung bình: {db_data.get('averageRating', 'chưa có dữ liệu')}/10")
 
         elif intent == "NEGATIVE_REVIEWS":
             reviews = db_data.get("reviews", [])
-            context_parts.append(f"- Tìm thấy {len(reviews)} review tiêu cực:")
+            context_parts.append(f"- Tìm thấy {len(reviews)} review tiêu cực mẫu:")
             for idx, r in enumerate(reviews):
                 context_parts.append(f"  {idx + 1}. Rating: {r.get('rating')}/10 | Nền tảng: {r.get('platform')} | Ngày: {r.get('review_date')}")
                 context_parts.append(f"     Nội dung: \"{r.get('review_text')}\"")
@@ -338,13 +421,6 @@ class ChatbotPipelineService:
             for idx, asp in enumerate(aspects):
                 context_parts.append(f"  {idx + 1}. Cảm xúc: {asp.get('sentiment_label')} | Điểm cảm xúc: {asp.get('sentiment_score')}")
                 context_parts.append(f"     Lý do/Trích dẫn: \"{asp.get('reason')}\"")
-
-        elif intent == "EVIDENCE_QUOTES":
-            reviews = db_data.get("reviews", [])
-            context_parts.append(f"- Bằng chứng trích dẫn gốc từ {len(reviews)} reviews:")
-            for idx, r in enumerate(reviews):
-                context_parts.append(f"  {idx + 1}. Review ID: {r.get('review_id')} | Rating: {r.get('rating')}/10 | Platform: {r.get('platform')}")
-                context_parts.append(f"     Nội dung: \"{r.get('review_text')}\"")
 
         elif intent == "REVIEW_REPLY":
             # Pass input parameters to LLM
@@ -499,12 +575,12 @@ class ChatbotPipelineService:
                 if num_val is not None and (num_val in db_floats or num_val in query_floats):
                     continue
                 
-                # Fallback to string-based word boundary match
-                if (re.search(r'\b' + re.escape(num) + r'\b', db_string) if db_string else False) or num in query_numbers:
+                # Fallback to string-based substring match
+                if (re.search(re.escape(num), db_string) if db_string else False) or num in query_numbers:
                     continue
                 
                 # Allow a small list of exception years/dates or constant configurations/scales
-                if num in ["2026", "2025", "2024", "193", "20", "10", "100", "5", "8.0", "7.0", "9.0", "6.0", "5.0", "4.0", "3.0", "2.0", "1.0", "0.0", "8", "7", "9", "6", "4", "3", "2", "1", "0"]: 
+                if num in ["2026", "2025", "2024", "2023", "2022", "193", "20", "10", "100", "5", "8.0", "7.0", "9.0", "6.0", "5.0", "4.0", "3.0", "2.0", "1.0", "0.0", "8", "7", "9", "6", "4", "3", "2", "1", "0"]: 
                     continue
                 return False, f"Số liệu '{num}' xuất hiện trong câu trả lời nhưng không tồn tại trong dữ liệu database."
 

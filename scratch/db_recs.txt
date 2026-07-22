@@ -1,0 +1,1 @@
+[(42, 'Xử lý vấn đề: Dịch vụ nhân viên chưa ổn định', None, 'todo'), (38, 'Tối ưu quy trình check-in giờ cao điểm', None, 'done'), (39, 'Giảm tiếng ồn và cải thiện cách âm phòng', None, 'in_progress'), (40, 'Tăng kiểm soát chất lượng vệ sinh phòng', None, 'in_progress'), (41, 'Cải thiện chất lượng bữa sáng và đồ ăn', None, 'done')]

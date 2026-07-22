@@ -1,4 +1,4 @@
-﻿import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Recommendation } from '../../database/entities/recommendation.entity';
@@ -44,13 +44,19 @@ export class RecommendationsService {
       });
 
       const generated = this.buildRecommendation(issue);
+      const descriptionWithSteps =
+        generated.description +
+        (generated.actionSteps
+          ? '\n\n**Các hành động đề xuất:**\n' +
+            generated.actionSteps.map((step) => `- ${step}`).join('\n')
+          : '');
 
       if (!recommendation) {
         recommendation = this.recommendationRepository.create({
           hotelId,
           issueClusterId: issue.id,
           title: generated.title,
-          description: generated.description,
+          description: descriptionWithSteps,
 
           priorityLevel: generated.priorityLevel,
           impactScore: generated.impactScore,
@@ -59,7 +65,7 @@ export class RecommendationsService {
         });
       } else {
         recommendation.title = generated.title;
-        recommendation.description = generated.description;
+        recommendation.description = descriptionWithSteps;
 
         recommendation.priorityLevel = generated.priorityLevel;
         recommendation.impactScore = generated.impactScore;

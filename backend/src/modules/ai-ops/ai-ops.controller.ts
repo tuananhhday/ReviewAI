@@ -23,7 +23,9 @@ export class AiOpsController {
   async getAnalysisSummary(@Param('hotelId') hotelId: string) {
     const jobs = await this.service.findJobsByHotel(hotelId);
     const runGroups = await Promise.all(
-      jobs.map((job) => this.service.findModelRunsByJob(job.id).catch(() => [])),
+      jobs.map((job) =>
+        this.service.findModelRunsByJob(job.id).catch(() => []),
+      ),
     );
     const modelRuns = runGroups.flat();
     const promptVersions = await this.service.findPrompts();
